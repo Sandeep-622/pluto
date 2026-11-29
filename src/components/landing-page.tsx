@@ -1,7 +1,7 @@
 "use client";
 
 import { GoogleSignInButton } from "./google-auth";
-import { Icon, PlutoMark } from "./icon";
+import { Icon, MedeulaMark } from "./icon";
 
 export function LandingPage({
   error,
@@ -17,8 +17,8 @@ export function LandingPage({
   return <div className="landing-shell">
     <header className="landing-header">
       <div className="brand">
-        <PlutoMark />
-        <span>pluto<span className="brand-dot">.</span></span>
+        <MedeulaMark />
+        <span>medeula<span className="brand-dot">.</span></span>
       </div>
       <div className="landing-badge"><span />MEDICAL READING ROOM<b>POC</b></div>
     </header>
@@ -56,7 +56,7 @@ export function LandingPage({
         </ul>
       </section>
 
-      <section className="landing-card" aria-label="Sign in to Pluto">
+      <section className="landing-card" aria-label="Sign in to Medeula">
         <div className="landing-card-eyebrow">GOOGLE AUTHENTICATION</div>
         <h2>Sign in to continue</h2>
         <p className="landing-card-copy">

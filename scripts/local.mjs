@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 for (const port of [3201, 7071]) {
   await new Promise((resolve, reject) => {
     const server = net.createServer();
-    server.once("error", () => reject(new Error(`Port ${port} is already in use. Stop that preview before starting Pluto.`)));
+    server.once("error", () => reject(new Error(`Port ${port} is already in use. Stop that preview before starting Medeula.`)));
     server.listen(port, "127.0.0.1", () => server.close(resolve));
   });
 }
@@ -30,4 +30,4 @@ for (const child of children) {
   child.on("exit", (code) => stop(code ?? 1));
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => stop(0));
-console.log("Pluto frontend: http://localhost:3201; Functions API: http://localhost:7071");
+console.log("Medeula frontend: http://localhost:3201; Functions API: http://localhost:7071");
