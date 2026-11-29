@@ -1,4 +1,4 @@
-# Pluto
+# Medeula
 
 A medical-book study chatbot with a **static Next.js/React frontend** and a separate **TypeScript Azure Functions API**, hosted on **Static Web Apps Free** and **Functions Flex Consumption**.
 

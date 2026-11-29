@@ -1,10 +1,10 @@
 import ReactMarkdown from "react-markdown";
 import { safeUrl, type AnswerSection } from "@/lib/contract";
-import { Icon, PlutoMark } from "./icon";
+import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({ sections, includeWeb, loading }: { sections: AnswerSection[]; includeWeb: boolean; loading: boolean }) {
   return <div className="assistant-answer">
-    <div className="answer-byline"><PlutoMark small /><strong>Pluto</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
+    <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
     {sections.length === 0 && loading && <p className="thinking" role="status">Finding supporting sources<span className="dots">...</span></p>}
     {sections.map((section) => <Section key={section.kind} section={section} includeWeb={includeWeb} />)}
   </div>;
