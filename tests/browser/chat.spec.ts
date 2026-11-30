@@ -88,7 +88,7 @@ test("first sign-in shows role cards once, saves the profile and never asks agai
   await page.getByRole("button", { name: "Sign in with Google" }).click();
   await expect(page.getByRole("heading", { name: "Tell us a little about you" })).toBeVisible();
   await expect(page.getByLabel("Your medical book question")).toHaveCount(0);
-  const submit = page.getByRole("button", { name: "Continue to Pluto" });
+  const submit = page.getByRole("button", { name: "Continue to Medeula" });
   await expect(submit).toBeDisabled();
   await page.getByText("MBBS student", { exact: true }).click();
   await expect(submit).toBeDisabled();

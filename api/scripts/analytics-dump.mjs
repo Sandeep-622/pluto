@@ -25,5 +25,5 @@ for (const name of tables) {
   }
   rows.sort((a, b) => String(b._written).localeCompare(String(a._written)));
   console.log(`\n=== ${name}: ${rows.length} row(s) ===`);
-  for (const row of rows.slice(0, limit)) { const { _written, ...rest } = row; console.log(JSON.stringify(rest)); }
+  for (const row of rows.slice(0, limit)) { const { _written, ...rest } = row; void _written; console.log(JSON.stringify(rest)); }
 }
