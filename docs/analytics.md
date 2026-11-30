@@ -52,15 +52,20 @@ history_cleared, citation_clicked, query_stopped, feedback_reason_shown, sign_ou
 
 ## Connecting Power BI
 
-1. Power BI Desktop → Get data → Azure → **Azure Table Storage**, enter the storage account name and a key.
-   Use a dedicated read-only SAS or rotate the key if the report is shared.
-2. Load all six tables. In Power Query expand each `Content` column and set types: ISO `*At` columns to Date/Time,
-   `*Date` columns to Date, counts and `*Ms`/`*Seconds` to Whole number.
-3. Relationships (all many-to-one into `plutousers[userId]`): `plutosessions`, `plutoactivity`, `plutoanalytics`, `plutofeedback`, `plutoevents`.
-   Add `plutofeedback[messageId]` → `plutoanalytics[messageId]` as a second relationship.
-4. Add a Date table and relate it to `plutoactivity[activityDate]`.
-5. Table Storage supports import mode only and each refresh reads the whole table. If refreshes get slow, add a nightly
-   rollup into Azure SQL and point Power BI at that.
+Ready-to-paste Power Query M scripts (for both **Power BI Desktop on Windows** and **Power BI Service Dataflows on macOS/Web**), the full DAX measure library, and Azure SAS setup instructions live in `powerbi/README.md`, `powerbi/queries/`, and `powerbi/measures.dax`.
+
+Before connecting Power BI to a fresh Storage Account, pre-create all six tables so unused tables do not return 404:
+
+```bash
+npm --prefix api run analytics:init
+```
+
+Key model rules:
+1. Power BI Desktop or Power BI Service Dataflows → Azure Table Storage (`https://<account>.table.core.windows.net`), using a dedicated read-only Table SAS or Account Key.
+2. Load all six tables + the `Date` query from `powerbi/queries/` so optional columns omitted by `clean()` expand safely as `null` with proper types.
+3. Active many-to-one relationships: all five fact tables (`plutosessions`, `plutoactivity`, `plutoanalytics`, `plutofeedback`, `plutoevents`) into `plutousers[userId]` and into `Date[Date]`.
+4. Keep `plutofeedback[messageId]` → `plutoanalytics[messageId]` and `plutousers[firstSeenDate]` → `Date[Date]` as **inactive** relationships (activated via `USERELATIONSHIP`) to avoid ambiguous filter paths.
+5. Table Storage supports import mode only and each refresh reads the whole table. If refreshes get slow, add a nightly rollup into Azure SQL and point Power BI at that.
 
 ## Starter measures
 
