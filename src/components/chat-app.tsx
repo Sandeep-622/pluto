@@ -270,7 +270,7 @@ export function ChatApp() {
 
   if (profileStatus === "checking") {
     return <div className="landing-shell landing-loading" aria-busy="true">
-      <div className="brand"><PlutoMark /><span>pluto<span className="brand-dot">.</span></span></div>
+      <div className="brand"><MedeulaMark /><span>pluto<span className="brand-dot">.</span></span></div>
     </div>;
   }
 

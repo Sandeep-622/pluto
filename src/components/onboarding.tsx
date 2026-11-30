@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ageBandOptions, roleOptions, type AgeBand, type ProfileRequest, type Role } from "@/lib/contract";
-import { Icon, PlutoMark } from "./icon";
+import { Icon, MedeulaMark } from "./icon";
 
 export function Onboarding({ name, saving, error, onSubmit }: {
   name?: string;
@@ -16,7 +16,7 @@ export function Onboarding({ name, saving, error, onSubmit }: {
 
   return <div className="landing-shell onboarding-shell">
     <header className="landing-header">
-      <div className="brand"><PlutoMark /><span>pluto<span className="brand-dot">.</span></span></div>
+      <div className="brand"><MedeulaMark /><span>pluto<span className="brand-dot">.</span></span></div>
       <div className="landing-badge"><span />ONE-TIME SETUP</div>
     </header>
     <main className="onboarding-main">
