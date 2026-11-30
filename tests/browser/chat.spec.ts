@@ -15,7 +15,7 @@ function makeTestJwt(overrides: Record<string, unknown> = {}) {
   const payload = Buffer.from(JSON.stringify({
     sub: "google-reader-1",
     email: "reader@example.com",
-    name: "Pluto Reader",
+    name: "Medeula Reader",
     email_verified: true,
     exp: Math.floor(Date.now() / 1000) + 3600,
     ...overrides

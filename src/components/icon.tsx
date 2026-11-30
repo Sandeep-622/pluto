@@ -24,6 +24,6 @@ export function Icon({ name, size = 20, style }: { name: keyof typeof paths; siz
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}><path d={paths[name]} /></svg>;
 }
 
-export function PlutoMark({ small = false }: { small?: boolean }) {
-  return <span className={`pluto-mark ${small ? "small" : ""}`} aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg></span>;
+export function MedeulaMark({ small = false }: { small?: boolean }) {
+  return <span className={`medeula-mark ${small ? "small" : ""}`} aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg></span>;
 }

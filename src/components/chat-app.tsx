@@ -9,7 +9,7 @@ import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
 import { useSessionTracking } from "@/lib/tracking";
 import { Answer } from "./answer";
-import { Icon, PlutoMark } from "./icon";
+import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
 
@@ -255,7 +255,7 @@ export function ChatApp() {
 
   if (!ready) {
     return <div className="landing-shell landing-loading" aria-busy="true">
-      <div className="brand"><PlutoMark /><span>pluto<span className="brand-dot">.</span></span></div>
+      <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
     </div>;
   }
 
@@ -281,7 +281,7 @@ export function ChatApp() {
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
-      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><PlutoMark /><span>pluto<span className="brand-dot">.</span></span></a>
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
       <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
       <div className="history-heading">YOUR CONVERSATIONS<span>{conversations.length.toString().padStart(2, "0")}</span></div>

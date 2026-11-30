@@ -9,7 +9,7 @@ export async function startLocalStorage(folder) {
   for (const port of [10010, 10011, 10012]) {
     await new Promise((resolve, reject) => {
       const server = net.createServer();
-      server.once("error", () => reject(new Error(`Local storage port ${port} is already in use. Stop that preview before starting Pluto.`)));
+      server.once("error", () => reject(new Error(`Local storage port ${port} is already in use. Stop that preview before starting Medeula.`)));
       server.listen(port, "127.0.0.1", () => server.close(resolve));
     });
   }

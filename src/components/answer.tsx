@@ -1,6 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { feedbackReasonOptions, safeUrl, type AnswerSection, type FeedbackReason, type FeedbackValue } from "@/lib/contract";
-import { Icon, PlutoMark } from "./icon";
+import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({
   sections,
@@ -22,7 +22,7 @@ export function Answer({
   onCitationClick?: () => void;
 }) {
   return <div className="assistant-answer">
-    <div className="answer-byline"><PlutoMark small /><strong>Pluto</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
+    <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
     {sections.length === 0 && loading && <p className="thinking" role="status">Finding supporting sources<span className="dots">...</span></p>}
     {sections.map((section) => <Section key={section.kind} section={section} includeWeb={includeWeb} onCitationClick={onCitationClick} />)}
     {!loading && sections.length > 0 && onFeedback && <div className="feedback-bar" aria-label="Answer feedback">
