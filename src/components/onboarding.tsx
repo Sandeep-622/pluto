@@ -16,14 +16,14 @@ export function Onboarding({ name, saving, error, onSubmit }: {
 
   return <div className="landing-shell onboarding-shell">
     <header className="landing-header">
-      <div className="brand"><MedeulaMark /><span>pluto<span className="brand-dot">.</span></span></div>
+      <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
       <div className="landing-badge"><span />ONE-TIME SETUP</div>
     </header>
     <main className="onboarding-main">
       <form className="onboarding-card" aria-label="Tell us about you" onSubmit={(event) => { event.preventDefault(); if (role && ageBand) onSubmit({ role, ageBand }); }}>
         <div className="landing-card-eyebrow">WELCOME{name ? `, ${name.split(" ")[0].toUpperCase()}` : ""}</div>
         <h2>Tell us a little about you</h2>
-        <p className="landing-card-copy">This helps us understand who Pluto is helping. You&apos;ll only be asked once. We record usage statistics, but never the text of your questions.</p>
+        <p className="landing-card-copy">This helps us understand who Medeula is helping. You&apos;ll only be asked once. We record usage statistics, but never the text of your questions.</p>
 
         <fieldset className="role-fieldset">
           <legend>I am a…</legend>
@@ -46,7 +46,7 @@ export function Onboarding({ name, saving, error, onSubmit }: {
         </div>
 
         {error && <div className="request-error landing-error" role="alert"><span>{error}</span></div>}
-        <button className="onboarding-submit" type="submit" disabled={!ready || saving}>{saving ? "Saving…" : "Continue to Pluto"}<Icon name="chevron" size={16} /></button>
+        <button className="onboarding-submit" type="submit" disabled={!ready || saving}>{saving ? "Saving…" : "Continue to Medeula"}<Icon name="chevron" size={16} /></button>
       </form>
     </main>
   </div>;
