@@ -1,8 +1,10 @@
-export type BookScope = "mixed" | "adult-focused" | "pediatric" | "obstetric" | "unknown";
+export type BookScope = "mixed" | "adult-focused" | "adult-only" | "pediatric" | "obstetric" | "unknown";
 export type BookMetadata = {
   bookId: string;
   filename: string;
   specialties: string[];
+  keywords: string[];
+  sourceType: "textbook" | "review" | "casebook" | "unknown";
   populationScope: BookScope;
   verification: "title-scope" | "filename-only";
   references: string[];
@@ -10,7 +12,7 @@ export type BookMetadata = {
 };
 
 // References establish title-level scope, not the edition or contents of an uploaded PDF.
-export const bookCatalog: readonly BookMetadata[] = [
+const catalogueEntries: readonly Omit<BookMetadata, "keywords" | "sourceType">[] = [
   { bookId: "fitzpatrick-dermatology", filename: "1.FITZPATRICK`s Dermatology in General Medicine.pdf", specialties: ["dermatology"], populationScope: "mixed", verification: "title-scope", references: ["https://searchworks.stanford.edu/view/L302470"] },
   { bookId: "100-cases-clinical-medicine", filename: "100 Cases in Clinical Medicine (gnv64).pdf", specialties: ["clinical medicine"], populationScope: "mixed", verification: "title-scope", references: ["https://www.routledge.com/100-Cases-in-Clinical-Medicine/Shamil-Ravi/p/book/9781032363790"] },
   { bookId: "100-cases-surgery", filename: "100 Cases in Surgery.pdf", specialties: ["surgery"], populationScope: "mixed", verification: "title-scope", references: ["https://www.routledge.com/100-Cases-in-Surgery/Burnand-Gossage-Modarai-Sahai-Worth/p/book/9781444174274"] },
@@ -36,6 +38,39 @@ export const bookCatalog: readonly BookMetadata[] = [
   { bookId: "road-map-emergency-medicine", filename: "USMLE Road Map Emergency Medicine.pdf", specialties: ["emergency medicine", "exam review"], populationScope: "mixed", verification: "title-scope", references: ["https://www.mheducation.com/highered/mhp/product/usmle-road-map-emergency-medicine.html"] },
   { bookId: "williams-obstetrics", filename: "williams-obstetrics.pdf", specialties: ["obstetrics"], populationScope: "obstetric", verification: "title-scope", references: ["https://searchworks.stanford.edu/view/L342793"], note: "Maternal/fetal scope, with newborn content; edition of the uploaded file is unknown." }
 ];
+
+export const specialtyVocabulary = ["clinical medicine", "internal medicine", "dermatology", "surgery", "obstetrics", "gynecology", "psychiatry", "anesthesiology", "anatomy", "basic science", "critical care", "cardiology", "electrocardiography", "exam review", "pediatrics", "neonatology", "adolescent health", "sexually transmitted infections", "ophthalmology", "biochemistry", "pathology", "microbiology", "immunology", "infectious disease", "emergency medicine", "physiotherapy", "rehabilitation", "neurology", "orthopedics", "respiratory medicine"] as const;
+
+const aliases: Record<string, string[]> = {
+  "clinical medicine": ["general medicine", "clinical cases"],
+  "internal medicine": ["general medicine", "adult medicine", "clinical diagnosis"],
+  dermatology: ["skin", "cutaneous disease"], surgery: ["operative care", "perioperative care"],
+  obstetrics: ["pregnancy", "maternal health", "fetal health", "childbirth"], gynecology: ["reproductive health"],
+  psychiatry: ["mental health"], anesthesiology: ["anaesthesia", "anesthesia"], anatomy: ["gross anatomy"],
+  "critical care": ["intensive care", "icu"], cardiology: ["heart", "cardiovascular"], electrocardiography: ["ecg", "ekg"],
+  pediatrics: ["paediatrics", "child health", "infants", "children"], neonatology: ["newborn", "neonate"],
+  "sexually transmitted infections": ["sti", "std"], ophthalmology: ["eye", "vision"],
+  "infectious disease": ["infection"], "emergency medicine": ["emergency care", "acute care"]
+};
+const casebooks = new Set(["100-cases-clinical-medicine", "100-cases-surgery", "case-files-critical-care"]);
+const reviews = new Set(["anesthesiology-examination", "brs-gross-anatomy", "first-aid-qa-step1", "ali-dermatology-board-review", "pathoma-pathology", "lippincott-biochemistry", "levinson-medical-microbiology", "road-map-emergency-medicine"]);
+
+export const bookCatalog: readonly BookMetadata[] = catalogueEntries.map((book) => ({
+  ...book,
+  keywords: [...new Set(book.specialties.flatMap((specialty) => [specialty, ...(aliases[specialty] ?? [])]))].sort(),
+  sourceType: book.verification === "filename-only" ? "unknown" : casebooks.has(book.bookId) ? "casebook" : reviews.has(book.bookId) ? "review" : "textbook"
+}));
+
+export const metadataVersion = "1";
+export const metadataFields = ["book_id", "specialties", "keywords", "population_scope", "source_type", "metadata_version", "metadata_status"] as const;
+
+export function indexedMetadata(book: BookMetadata) {
+  return {
+    book_id: book.bookId, specialties: book.specialties, keywords: book.keywords,
+    population_scope: book.populationScope, source_type: book.sourceType,
+    metadata_version: metadataVersion, metadata_status: "reviewed"
+  };
+}
 
 export function normalizeBookTitle(title: string): string {
   return title.normalize("NFKC").toLowerCase().trim().replace(/\.pdf$/i, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();

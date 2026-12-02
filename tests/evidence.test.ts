@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { citedBookSources, hasUnknownBookCitations, isReadable, selectEvidence } from "@api/server/evidence";
 import { safeUrl } from "@/lib/contract";
-import { bookCatalog, bookMetadata } from "@api/server/book-catalog";
 
 const readable = "A headache can have several causes. This passage contains readable medical text and preserves symbols such as α, β, µ and ≥ for educational study. ";
 describe("book evidence", () => {
@@ -19,17 +18,11 @@ describe("book evidence", () => {
     expect(selected[0].title).toBe("Book 0");
     expect(new Set(selected.map((item) => item.text)).size).toBe(selected.length);
   });
-  it("prefers applicable source scope over a pediatric-only book and labels narrow evidence", () => {
-    const pediatric = bookCatalog.find((book) => book.bookId === "ghai-pediatrics")!.filename;
-    const general = bookCatalog.find((book) => book.bookId === "harrison-internal-medicine")!.filename;
+  it("uses indexed metadata, not filename guesses or paragraph-age heuristics", () => {
     const chunks = [
-      { chunk_id: "child", title: pediatric, chunk: `${readable} This describes children and infants.` },
-      { chunk_id: "adult", title: general, chunk: `${readable} This describes adult clinical presentations.` }
+      { chunk_id: "child", title: "Renamed source", chunk: `${readable} This describes children and infants.`, book_id: "real-id", population_scope: "mixed" as const, specialties: ["physiotherapy", "rehabilitation"], keywords: ["exercise"] }
     ];
-    expect(selectEvidence(chunks, "adult")[0].bookId).toBe("harrison-internal-medicine");
-    expect(selectEvidence(chunks)[0].bookId).toBe("harrison-internal-medicine");
-    expect(selectEvidence([chunks[0]])[0]).toMatchObject({ populationScope: "pediatric", passagePopulation: "pediatric" });
-    expect(bookMetadata("A different pediatrics book.pdf")).toBeUndefined();
+    expect(selectEvidence(chunks)[0]).toMatchObject({ bookId: "real-id", populationScope: "mixed", specialties: ["physiotherapy", "rehabilitation"], keywords: ["exercise"] });
   });
   it("removes overlapping excerpts and prevents one book from occupying all evidence slots", () => {
     const chunks = Array.from({ length: 10 }, (_, index) => ({ chunk_id: `${index}`, title: index < 8 ? "Dominant book.pdf" : `Other ${index}.pdf`, chunk: Array.from({ length: 100 }, (_, word) => `subject${index}term${word} information`).join(" ") }));

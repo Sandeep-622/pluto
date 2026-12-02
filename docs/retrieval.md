@@ -1,86 +1,120 @@
-# Medical retrieval and conversation context
+# Medical retrieval, indexed metadata and conversation context
 
-## What this release changes
+## Architecture
 
-The runtime uses the source-controlled [book catalogue](../api/src/server/book-catalog.ts) to enrich retrieved chunks by normalized **exact filename/title**, including case, punctuation and `.pdf` normalization. It does not guess a book from a partial title. Each catalogue entry contains the exact blob filename, stable book ID, specialties, broad population scope, verification status and public bibliographic references. Unknown/new filenames remain `unknown` rather than being classified automatically.
+`reviewed PDF metadata -> indexer parent-field transforms -> metadata on every child chunk -> structured LLM query plan -> ONE filtered/boosted hybrid Search request -> grounded streamed answer`
 
-**This release does not change Azure index fields, blobs, the indexer, access permissions or production settings.** Catalogue enrichment works with the existing `chunk_id`, `parent_id`, `title`, `chunk` and `text_vector` schema. The same catalogue can drive a separately reviewed ingestion migration later.
+The source-controlled [catalogue](../api/src/server/book-catalog.ts) supplies stable book IDs, exact filenames, multiple specialties/keywords, source type, broad population coverage, verification notes and public bibliographic references. The migration CLI writes these labels to Azure Blob metadata and existing Search chunks. Runtime retrieval uses the **indexed fields**, not a filename guess or a second recovery search. Normal book mode makes one planning-model call, one Search request (with existing query vectorization), and one answer-model call when evidence exists.
 
-### Source inventory
+No additional Azure service, agent framework, model deployment or database is required. The planner uses the existing chat deployment. Strict structured-output compatibility with that deployment must be checked manually after application deployment; automatic verification mocks providers and does not establish live model support or clinical retrieval quality. A refusal, unsupported format, timeout, malformed plan or Search failure is an explicit book-section error, never a silent broad-search/general-knowledge fallback.
 
-The `medicinebooks` container contains these 24 PDFs. The catalogue holds their full exact filenames and source URLs; shortened titles below are for readability. Publisher/library descriptions verify a title's subject, **not the uploaded PDF's identity, exact edition, extraction quality or every passage's patient population**. A page for a newer edition does not establish that edition is uploaded. Training level (MBBS, USMLE, board review) is not patient age.
+## Metadata contract
 
-| Source | Subjects | Broad scope |
+Blob values are strings. Collection values are canonical JSON arrays, not comma-separated text masquerading as collections.
+
+| Blob metadata key | Child index field | Type / meaning |
 | --- | --- | --- |
-| Fitzpatrick's Dermatology in General Medicine | Dermatology | Mixed |
-| 100 Cases in Clinical Medicine | Clinical medicine | Mixed |
-| 100 Cases in Surgery | Surgery | Mixed |
-| A Practical Guide to Obstetrics & Gynecology, Richa Saxena | Obstetrics, gynecology | Obstetric/reproductive |
-| A Short Course in Psychiatry | Psychiatry (filename only) | Unknown; exact title unresolved |
-| Anesthesiology Examination and Board Review, 7E | Anesthesiology | Mixed; filename year unverified |
-| BRS Gross Anatomy, Chung, 7E | Anatomy, basic science | Mixed |
-| Bailey & Love's Short Practice of Surgery, 25E | Surgery | Mixed |
-| Case Files: Critical Care | Critical care | Mixed |
-| ECG Problems (150) | Cardiology, ECG | Unknown; likely title match, PDF identity unverified |
-| First Aid Q&A for the USMLE Step 1 | Basic science, exam review | Mixed |
-| Ghai Essential Pediatrics | Pediatrics, neonatology, adolescent health | Pediatric |
-| Goljan High Yield Questions for USMLE | Exam review (filename only) | Unknown; exact publication unresolved |
-| Harrison's Principles of Internal Medicine, 19E | Internal medicine | Adult-focused, not adult-exclusive |
-| Illustrated Synopsis of Dermatology and STDs, Neena Khanna | Dermatology, sexually transmitted infections | Mixed |
-| Kanski's Clinical Ophthalmology, 8E | Ophthalmology | Mixed |
-| Lippincott Biochemistry, 6E | Biochemistry, basic science | Mixed |
-| McGraw-Hill Specialty Board Review: Dermatology, Asra Ali | Dermatology, exam review | Mixed; includes pediatric dermatology |
-| Pathoma: Fundamentals of Pathology | Pathology, basic science | Mixed; educational review, not patient-care instructions |
-| Review of Medical Microbiology, 13E | Microbiology, immunology, infectious disease | Mixed |
-| Robbins & Cotran Pathologic Basis of Disease, 9E | Pathology, basic science | Mixed |
-| Rosen's Emergency Medicine, 8E | Emergency medicine | Mixed |
-| USMLE Road Map: Emergency Medicine | Emergency medicine, exam review | Mixed |
-| Williams Obstetrics | Obstetrics | Maternal/fetal; may also discuss newborns |
+| `pluto_book_id` | `book_id` | Stable string ID |
+| `pluto_specialties` | `specialties` | `Collection(Edm.String)`; multiple subjects |
+| `pluto_keywords` | `keywords` | `Collection(Edm.String)`; topics, synonyms and aliases |
+| `pluto_population_scope` | `population_scope` | `mixed`, `adult-focused`, `adult-only`, `pediatric`, `obstetric`, `unknown` |
+| `pluto_source_type` | `source_type` | `textbook`, `review`, `casebook`, `unknown` |
+| `pluto_metadata_version` | `metadata_version` | Schema version `1` |
+| `pluto_metadata_status` | `metadata_status` | `reviewed` after catalogue/owner review |
 
-`mixed` means no exclusive patient population was established, **not** that each passage is age-neutral. `adult-focused` is an orientation, not a hard pediatric exclusion. `obstetric` does not mean every gynecology passage concerns pregnancy. No numeric age range is assigned to a book from its title. The three filename-only entries are deliberately not used to invent an exclusive population.
+For example, `pluto_specialties` can be `["physiotherapy","rehabilitation"]` and `pluto_keywords` can be `["exercise","mobility","physical therapy"]`. This illustrates a future specialist source; the current library does not contain a verified dedicated physiotherapy book. Do not assign those labels to an unrelated general textbook merely to improve a test result.
 
-## Retrieval and evidence selection
+All fields are retrievable/filterable; collections are also searchable. Indexer-level `jsonArrayToStringCollection` mappings decode the two JSON fields **before enrichment**. Explicit child projections then read `/document/specialties`, `/document/keywords` and the other mapped parent fields. Mapping functions are not placed inside projection selectors. A live metadata-only probe with one synthetic text blob verified both collection values reaching a child document on this service, without any embedding/model skill; its temporary definitions/blob were removed. The existing split and embedding skills, vector profile/dimensions, child/parent keys, text/title and `RbacScope` mappings are preserved.
 
-1. Construct one bounded query from the current question. For explicit follow-ups (for example, "why?", "explain the second point", "what about a 40-year-old?"), add recent user questions back to the latest standalone topic, within the supplied six-entry history. Assistant text is never included in the retrieval query. A fresh standalone question does not automatically inherit earlier topics or patient ages.
-2. Run hybrid text/vector search over `chunk,title`, with vector `k: 50` and `top: 50`. Query vectorization uses the existing vectorizer; no separate planner or embedding call is added by the application.
-3. If at least five of the first ten candidates come from a catalogued pediatric book for an adult/unspecified question, run one supplemental query excluding those titles. If an explicitly pediatric question has no catalogued pediatric source in its first ten candidates, run one supplemental query restricted to pediatric titles. The supplemental query returns at most 30 candidates, uses `preFilter`, and shares the original 45-second deadline. Filters use the documented `search.ismatch` function on the **existing searchable `title`** field; the title need not be filterable. Unknown titles remain eligible in the broad query.
-4. Fuse broad/scoped result positions using reciprocal rank fusion, deduplicating chunk IDs. Never compare raw scores from different query pools as if they were clinical confidence. A supplemental request failure is a retrieval error, not a successful no-evidence answer.
-5. Reject unreadable text; label book scope and explicit passage population cues; apply bounded rank penalties to mismatched narrow populations. Prefer suitable evidence without hard-deleting all population-specific material. Penalize repeated selection from the same book, cap each book at three passages, remove exact/near-duplicate excerpts, and admit at most eight excerpts of 4,000 characters, 32,000 characters total. Diversity only reorders retrieved candidates; it does not fetch arbitrary unrelated books or establish that a passage supports an answer.
+`mixed` does not mean every paragraph is age-neutral. `adult-focused` is not adult-exclusive; no current book is classified `adult-only`. Obstetric/gynecology scope does not prove every passage concerns pregnancy. These are inherited **book-level** labels, not chapter-level clinical assertions. The answer must inspect each excerpt and label narrow applicability. No numeric book age bounds are invented from filenames. More granular chapter applicability requires a separately reviewed enrichment, not copying a broad book label and claiming paragraph-level certainty.
 
-The deterministic follow-up/population rules are deliberately conservative and are not an LLM query planner or clinical classifier. Explicit numeric ages in `year/month/week/day/hour old` and `age/aged` forms are recognized; under 18 versus 18+ is only a **retrieval preference convention**, not a universal clinical pediatric boundary. Comparisons, negations, ranges, or unsupported wording can stay mixed/unspecified. The model still receives the original question, exact age/unit and evidence and must state applicability limits. The reader's onboarding age band is never used as a patient's age. If context is ambiguous, ask for clarification rather than silently selecting a patient population.
+## Query planning and retrieval
 
-### Optional semantic reranking
+1. The existing chat model receives the original question, bounded safe thread context and the controlled specialty/book catalogue. Responses uses a strict JSON schema, storage disabled, no tools/retries, a 20-second deadline and 2,400-output-token ceiling. It produces a standalone question, expanded clinical search terms/aliases, population interpretation, specialty/keyword/source preferences, explicit book restrictions or a clarification question. It must preserve ages, units, negations and uncertainty; previous assistant claims cannot establish patient facts.
+2. The backend validates sizes, enums, book IDs and delimiter-safe tags. Hard adult/pediatric exclusions require an exact **whole user message** as provenance plus explicit population/age wording verified by a conservative guard. Under 18 versus 18+ is a routing convention, not a universal clinical cutoff; ambiguous/negated/ranged age wording stays unspecified/mixed. Named-book hard restrictions require a user-authored explicit restriction. No model-generated OData is accepted. Planning tokens contribute to the existing analytics totals, including completed responses later rejected by validation.
+3. If essential context is missing, show the planner's clarification without calling Search or the book-answer model. Absent age alone is not a reason to block a broad educational question. A fresh topic stays unspecified; genuine follow-ups can resolve references to prior book answers, but must be re-grounded in current evidence.
+4. Run exactly one hybrid request over `chunk,title,keywords,specialties`, with vector `k: 50`, `top: 50`, `preFilter` and the existing vectorizer. Preserve the original question alongside expanded search text. Require reviewed metadata version `1`. Explicit adult queries exclude confidently pediatric books; pediatric queries exclude only `adult-only` books, not merely adult-focused texts. Comparisons retain both. Unspecified population does not become an adult hard filter.
+5. The `medical-metadata` scoring profile boosts specialty/keyword matches, named books and source types. General/unspecified queries prefer mixed/general or adult-focused sources rather than silently assuming a patient age. Specialty is normally a preference, not an exclusion: relevant specialist material can outrank general material, while general sources remain eligible. Only an explicit user restriction becomes a book-ID filter. Search scores are relevance signals, not clinical confidence or proof of answerability. Hybrid rank fusion happens inside Azure Search; the application no longer fuses two query pools.
+6. Pack readable, nonduplicate excerpts from the returned ranked pool, allowing at most three passages per book, eight passages overall, 4,000 characters per passage and 32,000 total. Source diversity does not fetch another result pool or authorize irrelevant evidence. All medical claims must be grounded in these excerpts, not planner text or model memory.
 
-Leave `AZURE_SEARCH_SEMANTIC_CONFIGURATION` **absent** to preserve non-semantic hybrid search. To opt in later, verify semantic-ranker availability and pricing for the existing Search service, then set it to the actual semantic configuration name (the inspected index has `rag-1795508603194-semantic-configuration`). This adds `queryType: semantic`; `k: 50` supplies the semantic candidate pool. An existing semantic configuration does not by itself mean the app was using it, or that requests are free. Misconfiguration is surfaced as a retrieval failure, not silently downgraded.
+The optional web branch remains independent and displays first. It receives **only user-authored context**, never the planner's potentially book-derived rewrite, retrieved excerpts or generated book answers. Web failure does not invalidate an independently successful book section.
 
-No additional Azure resource is necessary. However, a supplemental query can incur another Search/query-vectorization operation, and larger evidence/history/output budgets can increase model tokens and latency. Optional semantic ranking can incur its own charges. No new deployment correctness jobs or automatic billable evaluations are added.
+### Optional semantic ranking and costs
 
-## History and answer behavior
+Leave `AZURE_SEARCH_SEMANTIC_CONFIGURATION` absent for non-semantic hybrid search. To opt in, verify availability/billing and set the actual configuration name (`rag-1795508603194-semantic-configuration` on the inspected index). Semantic ranking can reorder scoring-profile boosts; evaluate the resulting specialist/general balance before enabling it. Misconfiguration fails explicitly rather than silently downgrading.
 
-Browser persistence stays `pluto-chats-v1`: up to 30 conversations, 100 messages each, no server database or cross-device synchronization. Each request includes up to three recent user turns and their completed, cited, notice-free **book** answer sections, at most six entries. User text is clipped to 2,000 characters and book-answer context to 4,000; serialized history is capped at 50,000 UTF-8 bytes to leave room for the current question and request metadata under the existing HTTP body limit. Partial/stopped/uncited/unverified sections and web sections are excluded. For a combined answer, only its book section is included, with `includeWeb: false` describing that sanitized history entry's content, not the original UI mode.
+The planner is one additional billed LLM call per book query. Query vectorization, larger evidence/history/answer budgets and optional web/semantic ranking have their existing costs. No automatic correctness CI jobs or billable clinical/model evaluations are added. Planner + Search run while optional web research is active; book/web answer branches retain 90-second deadlines under the existing 190-second HTTP deadline. No response-time or cost guarantee is implied.
 
-Previous assistant text helps resolve pronouns and references such as "the second point", but **is not medical evidence**. Old citation IDs cannot be reused as sources for a new answer. The current book evidence must support every factual paragraph. A new conversation sends empty history. The web branch still gets only user-authored context; neither retrieved book excerpts nor earlier generated book/web answers are sent to public web search.
+## CLI migration and future maintenance
 
-Answers aim for a helpful 400-800 words when warranted by the question and supporting evidence, with supported structure rather than padding. Narrow follow-ups, definitions, requested brevity and insufficient evidence stay shorter. Maximum output tokens are 4,800 for books and 3,200 for web, including reasoning tokens; these are ceilings, not guaranteed lengths. Model calls retain the existing 90-second branch deadlines and no automatic retries.
+Use Node.js 24 and sign Azure CLI into the intended subscription. The CLI needs a Search **admin** credential for schema/document writes and the existing storage-account credential, never frontend credentials. It does not change permissions, create a hosted service, run/reset the original indexer or regenerate embeddings. Read-only application credentials remain preferable at runtime; do not grant the browser admin access.
 
-When population is unspecified, answers must remain general, explicitly label pediatric/adult/pregnancy-specific material and ask for age when it matters. Pediatric-only evidence must not become an unlabeled general recommendation. More detailed prompts do not authorize invented doses, diagnoses, clinical recommendations or general-knowledge fallback.
+From the repository root, an administrator can use:
 
-## Separate future index-metadata migration (not applied here)
+```powershell
+$env:AZURE_STORAGE_ACCOUNT_KEY = az storage account keys list --account-name plutostorageaccount0 --resource-group Pluto --query '[0].value' -o tsv
+if ($LASTEXITCODE -ne 0) { throw 'Storage authorization failed.' }
+$backup = Join-Path $env:USERPROFILE 'pluto-backups\rag-metadata-v1.json'
+try {
+  npm --prefix api run search:metadata -- --dry-run --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks
+  # Apply only after reviewing the dry-run; never overwrite a prior migration backup.
+  npm --prefix api run search:metadata -- --apply --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks --backup $backup
+} finally {
+  Remove-Item Env:\AZURE_STORAGE_ACCOUNT_KEY
+}
+```
 
-Before uploads or filtering by new fields, review the following as a separate cloud change:
+`api\.env` supplies the existing Search settings and OpenAI credential needed to preserve redacted vectorizer/embedding authentication during definition updates. No inference is performed to read those settings. Keep the backup and adjacent `.state.json` outside the repository and deployment artifacts. They preserve original definitions (credential values redacted), blob metadata/ETags, chunk IDs/old metadata and sampled content/vector hashes; no book passages or vectors are written to the backup.
 
-1. Export the existing index, skillset/projections, indexer and blob metadata for rollback, retaining all permission-related settings. Inventory indexed titles/counts and resolve filename mismatches; a blob inventory alone is not proof of indexed coverage.
-2. Add retrievable/filterable `book_id` (`Edm.String`), `population_scope` (`Edm.String`) and `specialties` (`Collection(Edm.String)`) fields, plus a catalogue-version marker. Preserve existing fields, vector dimensions/profiles and permission controls. Do not query/filter new fields before verifying them.
-3. Choose a tested metadata source for ingestion and project it into **every child chunk**. The inspected skillset projects `/document/pages/*` into the chunk index with `skipIndexingParentDocuments`; tagging a blob or mapping a parent field alone does not populate child documents. Inspect the actual enrichment-tree paths and collection encoding rather than guessing them. Preserve the existing chunk/vector/title and `RbacScope` mappings. Keep unknown books explicitly unknown and retain unrelated blob metadata.
-4. For existing chunks, an approved paginated metadata-only `merge` using the exact current `chunk_id` can avoid re-embedding. It must handle batch/document failures explicitly, verify the existing indexer can preserve those same values on subsequent runs, and record rollback values/counts. Do not upload empty text/vectors, use `mergeOrUpload` to create partial chunks, reset the indexer or rebuild embeddings just to attach metadata. Editing blob metadata can itself mark documents changed and trigger enrichment; assess schedules, caching and costs first.
-5. Verify per-book/chunk coverage, sampled labels, filter recall and a normal authorized indexer refresh before switching application filters to new fields. Use a reviewed versioned index/alias migration only if required by schema constraints; keep a rollback path. Do not delete the current index or weaken access controls.
+The default is dry-run. `--apply` creates a new backup, adds compatible fields/scoring, updates indexer field mappings and child projections, merges reviewed labels into blobs without replacing unrelated metadata, and sends metadata-only `merge` operations for **exact existing chunk IDs**. It never uses `mergeOrUpload`, uploads empty text/vectors, changes ACL fields, deletes the index or resets ingestion. ETags protect definitions/blobs, dependent indexer ETags are refreshed, document-level batch errors stop execution, and checkpoints permit recovery.
 
-This procedure is a design/runbook, not an executed or validated migration tool. Until such a migration, the checked-in catalogue is the runtime metadata authority and the existing schema remains sufficient.
+Use the same arguments/backup with `--resume` after inspecting a partial failure, `--verify` for coverage/integrity checks, or `--rollback` to restore original metadata and owned mappings/profile. Rollback retains added fields because safe in-place field deletion is unsupported; it does not restore unrelated settings over concurrent owner changes. Changed chunk IDs or concurrent blob edits require reconciliation, not forced overwrite. Keep the matching source revision with the backup; catalogue changes are rejected during resume/rollback.
 
-## Validation and limitations
+For a new book, review its bibliographic scope, add its exact filename/stable ID/labels to the catalogue, then run a new dry-run/apply with a **new** backup. The same parent-field transforms and projections support arbitrary valid collection values; no per-book utility skill or extra endpoint is needed. Owner-managed Portal/CLI metadata is also possible, provided all seven fields and proper JSON arrays are supplied. Do not mark an unreviewed book `reviewed`. Invalid/missing collection metadata must be corrected before indexing; the app does not guess replacements from a title.
 
-Offline regression tests cover general/adult/child selection, explicit ages and conflicts, supplemental-query construction/failures, duplicate/source crowding, chained follow-ups, topic switches, bounded history, and book/web provenance. A browser regression covers follow-up payloads after reload and isolation after New conversation. These tests use synthetic passages and mocked provider responses, not a medical quality benchmark or a live-index evaluation.
+**The original indexer is on-demand, with no schedule or enrichment cache.** The metadata tool does not start it. When deliberately run later, its existing split/embedding pipeline embeds new/changed chunks and repeats the parent labels on each child. Blob metadata writes update `Last-Modified`, so the **first later manual indexer run can reprocess/re-embed metadata-touched PDFs**, even though their content did not change. Budget for that before running it; a metadata-only CLI backfill itself preserves current embeddings. Do not reset the indexer merely to attach labels. Existing PDF extraction limits are not fixed by metadata.
 
-The original corpus had 32,862 chunks. Rosen's Emergency Medicine and Williams Obstetrics exceeded extraction limits; sampled Fitzpatrick text was garbled. A catalogue entry is not proof its PDF was successfully indexed. Metadata, larger candidate pools and prompts cannot recover text that was never extracted, validate OCR or guarantee clinical correctness. PDF repair/re-ingestion and a reviewed clinical retrieval benchmark remain separate work. There is no added pre-retrieval LLM call; revisit query rewriting only if measured failures warrant it.
+## Corpus inventory and migration baseline
 
-References: [hybrid queries](https://learn.microsoft.com/azure/search/hybrid-search-how-to-query), [full-text filter functions](https://learn.microsoft.com/azure/search/search-query-odata-full-text-search-functions), [child index projections](https://learn.microsoft.com/azure/search/search-how-to-define-index-projections), [semantic ranking billing](https://learn.microsoft.com/azure/search/semantic-search-overview#availability-and-pricing).
+The authorized live migration has been applied and administratively verified: all 24 PDFs carry reviewed metadata and all 32,862 existing chunk IDs have the expected labels. Sampled content/vector hashes were unchanged for each of the 21 indexed books. The original indexer's last run remained unchanged; no existing embedding was regenerated. Future-ingestion field mappings/projections are configured and the isolated metadata-only child-projection probe succeeded. This does not mean the revised application has been deployed or that clinical/model evaluation has run.
+
+Public catalogue references establish title-level scope, not the uploaded PDF's exact identity, edition, extraction quality or every paragraph's applicability. Training level (MBBS/USMLE/board review) is not patient age. Three ambiguous titles remain filename-only; they do not justify invented population restrictions.
+
+| Source | Subjects / scope | Existing chunks |
+| --- | --- | ---: |
+| Fitzpatrick's Dermatology | Dermatology / mixed | 9,322 |
+| 100 Cases in Clinical Medicine | Clinical medicine / mixed | 327 |
+| 100 Cases in Surgery | Surgery / mixed | 245 |
+| Saxena Obstetrics & Gynecology | Obstetrics, gynecology / obstetric | 1,250 |
+| A Short Course in Psychiatry | Psychiatry / unknown identity | 326 |
+| Anesthesiology Examination and Board Review | Anesthesiology / mixed | 984 |
+| BRS Gross Anatomy | Anatomy, basic science / mixed | 997 |
+| Bailey & Love Surgery | Surgery / mixed | 4,067 |
+| Case Files: Critical Care | Critical care / mixed | 822 |
+| ECG Problems (150) | Cardiology, ECG / unknown identity | 136 |
+| First Aid Q&A Step 1 | Basic science, exam review / mixed | 1,570 |
+| Ghai Pediatrics | Pediatrics, neonatology, adolescent health / pediatric | 2,321 |
+| Goljan High Yield Questions | Exam review / unknown identity | 0 |
+| Harrison's Internal Medicine | Internal medicine / adult-focused, not adult-exclusive | 18 |
+| Khanna Dermatology and STDs | Dermatology, STIs / mixed | 721 |
+| Kanski Ophthalmology | Ophthalmology / mixed | 1,582 |
+| Lippincott Biochemistry | Biochemistry, basic science / mixed | 1,051 |
+| Ali Dermatology Board Review | Dermatology, exam review / mixed | 1,410 |
+| Pathoma | Pathology, basic science / mixed | 330 |
+| Review of Medical Microbiology | Microbiology, immunology, infectious disease / mixed | 2 |
+| Robbins & Cotran Pathology | Pathology, basic science / mixed | 4,724 |
+| Rosen's Emergency Medicine | Emergency medicine / mixed | 0 |
+| Road Map Emergency Medicine | Emergency medicine, exam review / mixed | 657 |
+| Williams Obstetrics | Obstetrics / maternal-fetal | 0 |
+
+The baseline is **32,862 chunks, 21 indexed titles, 24 PDFs**. Zero or very small counts are not full-book coverage. Rosen/Williams previously exceeded extraction limits and sampled Fitzpatrick text was garbled. Metadata cannot recover missing text or repair bad embeddings/OCR. PDF repair/re-ingestion and a clinical retrieval benchmark remain separate work.
+
+## History, answers and verification boundaries
+
+Browser persistence remains `pluto-chats-v1`: up to 30 conversations/100 messages, no cross-device database. Requests carry up to three recent user turns plus completed, cited, notice-free book-answer sections (six entries maximum), clipped to 2,000/4,000 characters and 50,000 UTF-8 bytes of serialized history. Partial/stopped/uncited/unverified sections and web sections are excluded. Prior assistant text is reference-resolution context only; old claims/citation IDs are never new evidence. New conversation sends empty history.
+
+Answers aim for a helpful 400-800 words when supported, with evidence-backed structure rather than padding. Definitions, narrow follow-ups, requested brevity and insufficient evidence stay shorter. Answer ceilings remain 4,800 book / 3,200 web tokens, including reasoning. Unspecified population must remain general with narrow applicability labeled; no invented diagnoses, doses or general-knowledge fallback is authorized.
+
+Offline tests cover planning/schema/refusals/failures/provenance, one-request filters/boosts, indexed-metadata consumption, evidence limits/deduplication, history isolation, planner token accounting and persistent migration dry-run/partial failure/resume/verification/rollback. Host/browser tests use synthetic providers and block external fetches. Administrative live checks cover metadata propagation, keys/counts, label coverage and sampled vector/content preservation, **not** medical answer quality or deployed planner compatibility.
+
+References: [structured outputs](https://learn.microsoft.com/azure/foundry/openai/how-to/structured-outputs), [indexer mappings](https://learn.microsoft.com/azure/search/search-indexer-field-mappings), [child projections](https://learn.microsoft.com/azure/search/search-how-to-define-index-projections), [scoring profiles](https://learn.microsoft.com/azure/search/index-add-scoring-profiles), [hybrid queries](https://learn.microsoft.com/azure/search/hybrid-search-how-to-query).

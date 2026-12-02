@@ -1,11 +1,13 @@
 import type { Source } from "../../../src/lib/contract";
-import { bookMetadata, normalizeBookTitle, type BookScope } from "./book-catalog";
-import { patientPopulation, type PatientPopulation } from "./conversation";
+import { normalizeBookTitle, type BookScope } from "./book-catalog";
 
-export type Chunk = { chunk_id: string; parent_id?: string; title: string; chunk: string };
+export type Chunk = {
+  chunk_id: string; parent_id?: string; title: string; chunk: string;
+  book_id?: string; specialties?: string[]; keywords?: string[]; population_scope?: BookScope; source_type?: string;
+};
 export type Evidence = {
   id: string; title: string; text: string;
-  bookId?: string; specialties?: string[]; populationScope?: BookScope; passagePopulation?: PatientPopulation;
+  bookId?: string; specialties?: string[]; keywords?: string[]; populationScope?: BookScope; sourceType?: string;
 };
 
 export function isReadable(text: string): boolean {
@@ -27,15 +29,7 @@ function overlaps(left: Set<string>, right: Set<string>): boolean {
   return shared / Math.min(left.size, right.size) >= 0.9;
 }
 
-function scopePenalty(scope: BookScope, passage: PatientPopulation, population: PatientPopulation): number {
-  if (population === "mixed") return 0;
-  if (population === "adult" && (scope === "pediatric" || passage === "pediatric")) return 30;
-  if (population === "pediatric" && (scope === "adult-focused" || passage === "adult")) return 12;
-  if (population === "unspecified" && (scope === "pediatric" || passage === "pediatric")) return 10;
-  return 0;
-}
-
-export function selectEvidence(chunks: Chunk[], population: PatientPopulation = "unspecified"): Evidence[] {
+export function selectEvidence(chunks: Chunk[]): Evidence[] {
   const evidence: Evidence[] = [];
   const seen = new Set<string>();
   const selectedShingles: Set<string>[] = [];
@@ -44,24 +38,21 @@ export function selectEvidence(chunks: Chunk[], population: PatientPopulation = 
     const text = chunk.chunk.trim().slice(0, 4000);
     const normalized = text.replace(/\s+/gu, " ");
     if (!chunk.title.trim() || !isReadable(text)) return [];
-    const book = bookMetadata(chunk.title);
-    const passagePopulation = patientPopulation(text);
-    return [{ chunk, text, normalized, book, passagePopulation, rank, key: book?.bookId ?? normalizeBookTitle(chunk.title), shingles: shingles(text) }];
+    return [{ chunk, text, normalized, rank, key: chunk.book_id ?? normalizeBookTitle(chunk.title), shingles: shingles(text) }];
   });
   let remaining = 32000;
   while (candidates.length && evidence.length < 8 && remaining >= 200) {
     const priority = (candidate: typeof candidates[number]) => candidate.rank
-      + scopePenalty(candidate.book?.populationScope ?? "unknown", candidate.passagePopulation, population)
       + (bookCounts.get(candidate.key) ?? 0) * 8;
     candidates.sort((left, right) => priority(left) - priority(right));
     const candidate = candidates.shift()!;
-    const { chunk, text, book, passagePopulation, key } = candidate;
+    const { chunk, text, key } = candidate;
     if ((bookCounts.get(key) ?? 0) >= 3 || seen.has(candidate.normalized) || selectedShingles.some((other) => overlaps(other, candidate.shingles))) continue;
     const excerpt = text.slice(0, remaining);
     evidence.push({
       id: `B${evidence.length + 1}`, title: chunk.title, text: excerpt,
-      bookId: book?.bookId, specialties: book?.specialties,
-      populationScope: book?.populationScope ?? "unknown", passagePopulation
+      bookId: chunk.book_id, specialties: chunk.specialties, keywords: chunk.keywords,
+      populationScope: chunk.population_scope ?? "unknown", sourceType: chunk.source_type
     });
     selectedShingles.push(candidate.shingles);
     seen.add(candidate.normalized);

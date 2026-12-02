@@ -4,11 +4,11 @@ A medical-book study chatbot with a **static Next.js/React frontend** and a sepa
 
 ## Behavior
 
-- **Book only (default):** metadata-aware hybrid keyword/vector retrieval, detailed evidence-supported answers, and book-title citations. Unspecified patient age stays general; population-specific findings must be labeled.
+- **Book only (default):** structured LLM query planning, one metadata-filtered/boosted hybrid retrieval, detailed evidence-supported answers, and book-title citations. Multiple specialty/topic aliases guide source preference. Unspecified patient age stays general; population-specific findings must be labeled.
 - **Include web (opt-in):** website findings/citations appear first, followed by separate book findings/citations. Book passages are not sent to web search.
 - Google sign-in, browser-local conversations, new chat, deletion/clear, and stop-response controls. No database or document uploader.
 
-This educational PoC is not for diagnosis or prescribing. Sources can be incomplete, incorrect, or outdated. Do not enter identifiable patient information. See [retrieval and history](docs/retrieval.md) for the researched book catalogue, age/population handling, context limits, optional reranking and ingestion-migration boundaries.
+This educational PoC is not for diagnosis or prescribing. Sources can be incomplete, incorrect, or outdated. Do not enter identifiable patient information. See [retrieval and history](docs/retrieval.md) for the 24-book catalogue, blob/chunk metadata contract, planner, context limits, optional reranking and backed-up CLI migration/rollback. The planner uses the existing chat deployment and adds one model call; no new Azure resource or application environment variable is required. Metadata-only backfills retain existing vectors. Running the on-demand indexer later can re-embed metadata-touched PDFs, so review that cost before starting ingestion.
 
 ## Layout
 

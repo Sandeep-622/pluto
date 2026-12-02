@@ -28,7 +28,7 @@ describe("model request boundaries", () => {
     expect(books.input).toContain("A previous book explanation");
     expect(books.input).toContain("NOT evidence");
     expect(books.input).toContain("Current supporting passage");
-    expect(books.input).toContain("pediatric");
+    expect(books.input).toContain("Explain headache in a child");
     expect(modelRequest(request, evidence, true).input).not.toContain("previous book explanation");
   });
 });

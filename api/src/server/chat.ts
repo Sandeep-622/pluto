@@ -23,10 +23,10 @@ export async function runChat(
     outputTokens += usage.outputTokens;
     onMetrics?.({ inputTokens, outputTokens });
   };
-  const retrieval = retrieveBooks(request, signal).then(
-    (evidence) => {
+  const retrieval = retrieveBooks(request, signal, addUsage).then(
+    ({ evidence, plan }) => {
       onMetrics?.({ bookHits: evidence.length });
-      return { ok: true as const, evidence };
+      return { ok: true as const, evidence, plan };
     },
     (error: unknown) => ({ ok: false as const, error })
   );
@@ -47,16 +47,18 @@ export async function runChat(
   try {
     const result = await retrieval;
     if (!result.ok) throw result.error;
-    if (result.evidence.length === 0) {
+    if (result.plan.needsClarification) {
+      emit({ type: "delta", section: "books", text: result.plan.clarificationQuestion! });
+    } else if (result.evidence.length === 0) {
       emit({ type: "delta", section: "books", text: "I couldn't find readable supporting passages in the indexed books. Try a more specific book-related question. No answer has been filled in from general model knowledge." });
     } else {
-      await streamModel(request, result.evidence, false, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage);
+      await streamModel(request, result.evidence, false, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.plan);
     }
     emit({ type: "section-done", section: "books" });
   } catch (error) {
     if (signal.aborted) throw error;
     console.error("Book section failed", { type: error instanceof Error ? error.name : "unknown" });
-    emit({ type: "error", section: "books", message: "Book retrieval or generation failed. Any partial answer is incomplete. Please retry; this is not evidence that the books lack an answer." });
+    emit({ type: "error", section: "books", message: "Query planning, book retrieval, or generation failed. Any partial answer is incomplete. Please retry; this is not evidence that the books lack an answer." });
   }
   emit({ type: "done" });
 }

@@ -9,7 +9,7 @@ import { runChat } from "@api/server/chat";
 
 const request: ChatRequest = { question: "What causes headache?", includeWeb: false, history: [] };
 const evidence = [{ id: "B1", title: "Verified book", text: "Readable source" }];
-beforeEach(() => { vi.clearAllMocks(); mocks.retrieve.mockResolvedValue(evidence); mocks.model.mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); mocks.retrieve.mockResolvedValue({ evidence, plan: { needsClarification: false } }); mocks.model.mockResolvedValue(undefined); });
 
 describe("book and web orchestration", () => {
   it("does not invoke the web branch when off", async () => {
@@ -36,10 +36,22 @@ describe("book and web orchestration", () => {
     expect(events.at(-1)).toEqual({ type: "done" });
   });
   it("does not call the book model with empty evidence", async () => {
-    mocks.retrieve.mockResolvedValue([]);
+    mocks.retrieve.mockResolvedValue({ evidence: [], plan: { needsClarification: false } });
     const events: ChatEvent[] = [];
     await runChat(request, (event) => events.push(event), new AbortController().signal);
     expect(mocks.model).not.toHaveBeenCalled();
     expect(events).toContainEqual(expect.objectContaining({ type: "delta", section: "books", text: expect.stringContaining("couldn't find readable") }));
+  });
+  it("returns a planner clarification without a search-backed answer and counts planner usage", async () => {
+    mocks.retrieve.mockImplementationOnce(async (_request, _signal, usage) => {
+      usage({ inputTokens: 30, outputTokens: 10 });
+      return { evidence: [], plan: { needsClarification: true, clarificationQuestion: "Which condition do you mean?" } };
+    });
+    const metrics = vi.fn();
+    const events: ChatEvent[] = [];
+    await runChat(request, (event) => events.push(event), new AbortController().signal, metrics);
+    expect(mocks.model).not.toHaveBeenCalled();
+    expect(events).toContainEqual({ type: "delta", section: "books", text: "Which condition do you mean?" });
+    expect(metrics).toHaveBeenCalledWith({ inputTokens: 30, outputTokens: 10 });
   });
 });
