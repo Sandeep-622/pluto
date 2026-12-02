@@ -1,0 +1,4 @@
+name: medeula
+type: duckdb
+options:
+  filename: ":memory:"
