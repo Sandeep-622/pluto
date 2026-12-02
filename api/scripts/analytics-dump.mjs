@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { TableClient } from "@azure/data-tables";
+import { ANALYTICS_TABLES } from "./analytics-tables.mjs";
 
 // Prints row counts and the newest rows of every analytics table.
 // Usage: npm run analytics:dump [-- --rows=10] [-- --table=plutousers]
@@ -9,7 +10,7 @@ if (!connection) throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING in api
 const arg = (name) => process.argv.find((value) => value.startsWith(`--${name}=`))?.split("=")[1];
 const limit = Number(arg("rows") ?? 3);
 const only = arg("table");
-const tables = ["plutousers", "plutosessions", "plutoactivity", "plutoanalytics", "plutofeedback", "plutoevents"].filter((name) => !only || name === only);
+const tables = Object.keys(ANALYTICS_TABLES).filter((name) => !only || name === only);
 
 for (const name of tables) {
   const client = TableClient.fromConnectionString(connection, name, { allowInsecureConnection: connection.includes("http://") });
