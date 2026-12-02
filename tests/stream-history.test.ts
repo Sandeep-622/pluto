@@ -44,6 +44,26 @@ describe("chat transport and history", () => {
     ]);
     expect(requestHistory([user, { ...answer, sections: answer.sections.map((section) => ({ ...section, notice: "Unverified citation" })) }])).toHaveLength(1);
   });
+  it.each([
+    { name: "retains completed books after web failure", messageStatus: "error", bookStatus: "complete", cited: true, notice: undefined, retain: true },
+    { name: "excludes in-flight messages despite completed books", messageStatus: "loading", bookStatus: "complete", cited: true, notice: undefined, retain: false },
+    { name: "excludes stopped messages despite completed books", messageStatus: "stopped", bookStatus: "complete", cited: true, notice: undefined, retain: false },
+    { name: "excludes unfinished books after web failure", messageStatus: "error", bookStatus: "loading", cited: true, notice: undefined, retain: false },
+    { name: "excludes failed books after web failure", messageStatus: "error", bookStatus: "error", cited: true, notice: undefined, retain: false },
+    { name: "excludes stopped books after web failure", messageStatus: "error", bookStatus: "stopped", cited: true, notice: undefined, retain: false },
+    { name: "excludes uncited books after web failure", messageStatus: "error", bookStatus: "complete", cited: false, notice: undefined, retain: false },
+    { name: "excludes unverified books after web failure", messageStatus: "error", bookStatus: "complete", cited: true, notice: "Unverified citation", retain: false }
+  ] as const)("$name", ({ messageStatus, bookStatus, cited, notice, retain }) => {
+    const user: Message = { id: "user", role: "user", text: "Explain headache", includeWeb: true, status: "complete", sections: [] };
+    const answer: Message = { id: "answer", role: "assistant", text: "", includeWeb: true, status: messageStatus, sections: [
+      { kind: "web", text: "Partial web text must not enter history", status: "error", sources: [], notice: "Web research failed" },
+      { kind: "books", text: "Completed book context. [B1]", status: bookStatus, sources: cited ? [{ kind: "books", id: "B1", title: "Book" }] : [], notice }
+    ] };
+    expect(requestHistory([user, answer])).toEqual([
+      { role: "user", content: user.text, includeWeb: true },
+      ...(retain ? [{ role: "assistant" as const, content: "Completed book context. [B1]", includeWeb: false }] : [])
+    ]);
+  });
   it("bounds recent pairs and encoded history size and preserves local history compatibility", () => {
     const messages: Message[] = Array.from({ length: 10 }, (_, index) => [
       { id: `u${index}`, role: "user" as const, text: `Question ${index} ${"\u0000".repeat(2000)}`, includeWeb: false, status: "complete" as const, sections: [] },

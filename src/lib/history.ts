@@ -34,7 +34,7 @@ export function requestHistory(messages: Message[]): ChatRequest["history"] {
   const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {
     if (message.role === "user") return [{ role: "user", content: message.text.slice(0, 2000), includeWeb: message.includeWeb }];
     const books = message.sections.find((section) => section.kind === "books" && section.status === "complete" && !section.notice && section.sources.length > 0);
-    if (message.status !== "complete" || !books) return [];
+    if ((message.status !== "complete" && message.status !== "error") || !books) return [];
     // includeWeb describes this history content: only the book section is forwarded, even for combined answers.
     return [{ role: "assistant", content: books.text.slice(0, 4000), includeWeb: false }];
   }).slice(-6);

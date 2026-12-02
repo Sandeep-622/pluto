@@ -209,12 +209,18 @@ test("thread follow-ups retain book context after reload but new conversations r
   expect(requests[2].history).toEqual([]);
 });
 
-test("a failed web section is visible while the book answer remains usable", async ({ page }) => {
-  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode([
-    { type: "start", section: "web" },
-    { type: "error", section: "web", message: "Web research failed. This section is unverified." },
-    ...bookEvents
-  ]) }));
+test("a failed web section is visible while completed books remain available to follow-ups", async ({ page }) => {
+  const requests: ChatRequest[] = [];
+  await page.route("**/api/chat", (route) => {
+    const request: ChatRequest = route.request().postDataJSON();
+    requests.push(request);
+    return route.fulfill({ contentType: "application/x-ndjson", body: encode(request.includeWeb ? [
+      { type: "start", section: "web" },
+      { type: "delta", section: "web", text: "Partial web text must not enter history." },
+      { type: "error", section: "web", message: "Web research failed. This section is unverified." },
+      ...bookEvents
+    ] : bookEvents) });
+  });
   await page.goto("/");
   await signIn(page);
   await page.getByRole("checkbox", { name: "Include web" }).check();
@@ -222,6 +228,16 @@ test("a failed web section is visible while the book answer remains usable", asy
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Web research failed. This section is unverified.")).toBeVisible();
   await expect(page.getByLabel("Book citations")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Book citations")).toBeVisible();
+  await page.getByLabel("Your medical book question").fill("Explain the second point");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  expect(requests[1].history).toEqual([
+    { role: "user", content: "Headache", includeWeb: true },
+    { role: "assistant", content: "This is a supported book explanation of headache. [B1]", includeWeb: false }
+  ]);
 });
 
 test("interrupted responses are not presented as complete", async ({ page }) => {
