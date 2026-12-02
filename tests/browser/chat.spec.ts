@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ChatEvent } from "../../src/lib/contract";
+import type { ChatEvent, ChatRequest } from "../../src/lib/contract";
 
 const bookEvents: ChatEvent[] = [
   { type: "start", section: "books" },
@@ -159,6 +159,7 @@ test("opt-in web content and citations appear before books and restore with thei
     expect(route.request().postDataJSON().includeWeb).toBe(true);
     return route.fulfill({ contentType: "application/x-ndjson", body: encode(events) });
   });
+
   await page.goto("/");
   await signIn(page);
   await page.getByRole("checkbox", { name: "Include web" }).check();
@@ -173,6 +174,39 @@ test("opt-in web content and citations appear before books and restore with thei
   await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
   await page.getByRole("button", { name: "New conversation", exact: false }).click();
   await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
+});
+
+test("thread follow-ups retain book context after reload but new conversations remain isolated", async ({ page }) => {
+  const requests: ChatRequest[] = [];
+  await page.route("**/api/chat", (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ contentType: "application/x-ndjson", body: encode([
+      { type: "start", section: "web" },
+      { type: "delta", section: "web", text: "A previous web finding must not enter conversation context." },
+      { type: "section-done", section: "web" }, ...bookEvents
+    ]) });
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("checkbox", { name: "Include web" }).check();
+  await page.getByLabel("Your medical book question").fill("Explain headache in a child");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Book citations")).toBeVisible();
+  await page.getByLabel("Your medical book question").fill("Explain the second point");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  expect(requests[1].history).toEqual([
+    { role: "user", content: "Explain headache in a child", includeWeb: true },
+    { role: "assistant", content: "This is a supported book explanation of headache. [B1]", includeWeb: false }
+  ]);
+  expect(JSON.stringify(requests[1])).not.toContain("previous web finding");
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByLabel("Your medical book question").fill("Explain hypertension");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  expect(requests[2].history).toEqual([]);
 });
 
 test("a failed web section is visible while the book answer remains usable", async ({ page }) => {

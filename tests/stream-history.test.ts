@@ -30,4 +30,30 @@ describe("chat transport and history", () => {
     ];
     expect(requestHistory(messages)).toEqual([{ role: "user", content: "What is headache?", includeWeb: true }]);
   });
+  it("retains recent completed book turns as context, excluding web, partial and unverified sections", () => {
+    const user: Message = { id: "user", role: "user", text: "Explain headache", includeWeb: true, status: "complete", sections: [] };
+    const answer: Message = { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections: [
+      { kind: "web", text: "Private previous web finding", status: "complete", sources: [{ kind: "web", id: "W1", title: "Website", url: "https://example.test/" }] },
+      { kind: "books", text: "First point. Second point. [B1]", status: "complete", sources: [{ kind: "books", id: "B1", title: "Book" }] }
+    ] };
+    const messages = [user, answer, { ...user, text: "Explain the second point" }, { ...answer, status: "stopped" as const }];
+    expect(requestHistory(messages)).toEqual([
+      { role: "user", content: "Explain headache", includeWeb: true },
+      { role: "assistant", content: "First point. Second point. [B1]", includeWeb: false },
+      { role: "user", content: "Explain the second point", includeWeb: true }
+    ]);
+    expect(requestHistory([user, { ...answer, sections: answer.sections.map((section) => ({ ...section, notice: "Unverified citation" })) }])).toHaveLength(1);
+  });
+  it("bounds recent pairs and encoded history size and preserves local history compatibility", () => {
+    const messages: Message[] = Array.from({ length: 10 }, (_, index) => [
+      { id: `u${index}`, role: "user" as const, text: `Question ${index} ${"\u0000".repeat(2000)}`, includeWeb: false, status: "complete" as const, sections: [] },
+      { id: `a${index}`, role: "assistant" as const, text: "", includeWeb: false, status: "complete" as const, sections: [{ kind: "books" as const, text: "\u0000".repeat(8000), sources: [{ kind: "books" as const, id: "B1", title: "Book" }], status: "complete" as const }] }
+    ]).flat();
+    const turns = requestHistory(messages);
+    expect(turns.length).toBeLessThanOrEqual(6);
+    expect(turns[0].role).toBe("user");
+    expect(new TextEncoder().encode(JSON.stringify(turns)).length).toBeLessThanOrEqual(50000);
+    expect(JSON.stringify(turns)).not.toContain("Question 6");
+    expect(requestHistory([])).toEqual([]);
+  });
 });

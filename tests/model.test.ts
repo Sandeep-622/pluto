@@ -18,4 +18,17 @@ describe("model request boundaries", () => {
     expect(result.max_tool_calls).toBe(1);
     expect(result.input).not.toContain("Private excerpt");
   });
+  it("uses book-only assistant turns to understand follow-ups, but never sends them to web search", () => {
+    const request = { question: "Explain the second point", includeWeb: true, history: [
+      { role: "user" as const, content: "Explain headache in a child", includeWeb: true },
+      { role: "assistant" as const, content: "A previous book explanation [B9]", includeWeb: false }
+    ] };
+    const evidence = [{ id: "B1", title: "Book", text: "Current supporting passage" }];
+    const books = modelRequest(request, evidence, false);
+    expect(books.input).toContain("A previous book explanation");
+    expect(books.input).toContain("NOT evidence");
+    expect(books.input).toContain("Current supporting passage");
+    expect(books.input).toContain("pediatric");
+    expect(modelRequest(request, evidence, true).input).not.toContain("previous book explanation");
+  });
 });
