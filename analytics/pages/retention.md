@@ -3,30 +3,29 @@ title: Retention & User Segments
 ---
 
 ```sql retention_summary
-WITH cohort AS (
-    SELECT DISTINCT "userId" FROM medeula.plutoactivity WHERE "userId" IS NOT NULL AND "daysSinceFirstSeen" = 0
-),
-d1 AS (
-    SELECT DISTINCT "userId" FROM medeula.plutoactivity WHERE "userId" IS NOT NULL AND "daysSinceFirstSeen" = 1
-),
-d7 AS (
-    SELECT DISTINCT "userId" FROM medeula.plutoactivity WHERE "userId" IS NOT NULL AND "daysSinceFirstSeen" = 7
-),
-d30 AS (
-    SELECT DISTINCT "userId" FROM medeula.plutoactivity WHERE "userId" IS NOT NULL AND "daysSinceFirstSeen" = 30
+WITH user_days AS (
+    SELECT
+        "userId",
+        MAX(CASE WHEN "daysSinceFirstSeen" = 0 THEN 1 ELSE 0 END) AS d0,
+        MAX(CASE WHEN "daysSinceFirstSeen" = 1 THEN 1 ELSE 0 END) AS d1,
+        MAX(CASE WHEN "daysSinceFirstSeen" = 7 THEN 1 ELSE 0 END) AS d7,
+        MAX(CASE WHEN "daysSinceFirstSeen" = 30 THEN 1 ELSE 0 END) AS d30
+    FROM medeula.plutoactivity
+    WHERE "userId" IS NOT NULL
+    GROUP BY 1
 )
 SELECT
-    (SELECT COUNT(*) FROM cohort) AS cohort_size,
-    CAST((SELECT COUNT(*) FROM cohort INNER JOIN d1 USING ("userId")) AS DOUBLE) / NULLIF((SELECT COUNT(*) FROM cohort), 0) AS d1_retention,
-    CAST((SELECT COUNT(*) FROM cohort INNER JOIN d7 USING ("userId")) AS DOUBLE) / NULLIF((SELECT COUNT(*) FROM cohort), 0) AS d7_retention,
-    CAST((SELECT COUNT(*) FROM cohort INNER JOIN d30 USING ("userId")) AS DOUBLE) / NULLIF((SELECT COUNT(*) FROM cohort), 0) AS d30_retention
+    AVG(d1) FILTER (WHERE d0 = 1) AS d1_retention,
+    AVG(d7) FILTER (WHERE d0 = 1) AS d7_retention,
+    AVG(d30) FILTER (WHERE d0 = 1) AS d30_retention
+FROM user_days
 ```
 
 ```sql session_summary
 SELECT
     COUNT("userId") AS total_sessions,
     AVG("activeSeconds") / 60.0 AS avg_active_minutes,
-    CAST(SUM(CASE WHEN "isReturningUser" THEN 1 ELSE 0 END) AS DOUBLE) / NULLIF(COUNT("userId"), 0) AS returning_session_rate
+    AVG(CASE WHEN "isReturningUser" THEN 1.0 ELSE 0.0 END) AS returning_session_rate
 FROM medeula.plutosessions
 WHERE "userId" IS NOT NULL
 ```
@@ -45,7 +44,7 @@ SELECT
     COALESCE(u.role, '(incomplete)') AS role,
     COUNT(DISTINCT u."userId") AS users,
     COUNT(q."queryKey") AS queries,
-    CAST(COUNT(q."queryKey") AS DOUBLE) / NULLIF(COUNT(DISTINCT u."userId"), 0) AS queries_per_user
+    COUNT(q."queryKey") * 1.0 / NULLIF(COUNT(DISTINCT u."userId"), 0) AS queries_per_user
 FROM medeula.plutousers u
 LEFT JOIN medeula.plutoanalytics q ON u."userId" = q."userId" AND q."userId" IS NOT NULL
 WHERE u."userId" IS NOT NULL
@@ -54,13 +53,7 @@ ORDER BY users DESC, queries DESC
 ```
 
 {#if role_breakdown.length > 0}
-<BarChart
-  data={role_breakdown}
-  x=role
-  y={['users', 'queries']}
-  swapXY=true
-  title="Users & Queries by Role"
-/>
+<BarChart data={role_breakdown} x=role y={['users', 'queries']} swapXY=true title="Users & Queries by Role" />
 {:else}
 
 *No user profile data yet.*
@@ -102,13 +95,7 @@ ORDER BY events DESC
 ```
 
 {#if event_counts.length > 0}
-<BarChart
-  data={event_counts}
-  x=event_name
-  y=events
-  swapXY=true
-  title="UI Events"
-/>
+<BarChart data={event_counts} x=event_name y=events swapXY=true title="UI Events" />
 {:else}
 
 *No UI events recorded yet.*
