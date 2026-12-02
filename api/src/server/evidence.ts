@@ -1,7 +1,14 @@
 import type { Source } from "../../../src/lib/contract";
+import { normalizeBookTitle, type BookScope } from "./book-catalog";
 
-export type Chunk = { chunk_id: string; parent_id?: string; title: string; chunk: string };
-export type Evidence = { id: string; title: string; text: string };
+export type Chunk = {
+  chunk_id: string; parent_id?: string; title: string; chunk: string;
+  book_id?: string; specialties?: string[]; keywords?: string[]; population_scope?: BookScope; source_type?: string;
+};
+export type Evidence = {
+  id: string; title: string; text: string;
+  bookId?: string; specialties?: string[]; keywords?: string[]; populationScope?: BookScope; sourceType?: string;
+};
 
 export function isReadable(text: string): boolean {
   const visible = [...text].filter((character) => !/\s/u.test(character));
@@ -10,17 +17,46 @@ export function isReadable(text: string): boolean {
   return damaged / visible.length < 0.05 && /\p{L}{3}/u.test(text);
 }
 
+function shingles(text: string): Set<string> {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return new Set(words.slice(0, -4).map((_, index) => words.slice(index, index + 5).join(" ")));
+}
+
+function overlaps(left: Set<string>, right: Set<string>): boolean {
+  if (Math.min(left.size, right.size) < 10) return false;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared++;
+  return shared / Math.min(left.size, right.size) >= 0.9;
+}
+
 export function selectEvidence(chunks: Chunk[]): Evidence[] {
   const evidence: Evidence[] = [];
   const seen = new Set<string>();
-  let remaining = 16000;
-  for (const chunk of chunks) {
-    if (evidence.length === 5 || remaining < 200) break;
-    const text = chunk.chunk.trim();
-    if (!chunk.title.trim() || !isReadable(text) || seen.has(text)) continue;
-    seen.add(text);
-    const excerpt = text.slice(0, Math.min(4000, remaining));
-    evidence.push({ id: `B${evidence.length + 1}`, title: chunk.title, text: excerpt });
+  const selectedShingles: Set<string>[] = [];
+  const bookCounts = new Map<string, number>();
+  const candidates = chunks.flatMap((chunk, rank) => {
+    const text = chunk.chunk.trim().slice(0, 4000);
+    const normalized = text.replace(/\s+/gu, " ");
+    if (!chunk.title.trim() || !isReadable(text)) return [];
+    return [{ chunk, text, normalized, rank, key: chunk.book_id ?? normalizeBookTitle(chunk.title), shingles: shingles(text) }];
+  });
+  let remaining = 32000;
+  while (candidates.length && evidence.length < 8 && remaining >= 200) {
+    const priority = (candidate: typeof candidates[number]) => candidate.rank
+      + (bookCounts.get(candidate.key) ?? 0) * 8;
+    candidates.sort((left, right) => priority(left) - priority(right));
+    const candidate = candidates.shift()!;
+    const { chunk, text, key } = candidate;
+    if ((bookCounts.get(key) ?? 0) >= 3 || seen.has(candidate.normalized) || selectedShingles.some((other) => overlaps(other, candidate.shingles))) continue;
+    const excerpt = text.slice(0, remaining);
+    evidence.push({
+      id: `B${evidence.length + 1}`, title: chunk.title, text: excerpt,
+      bookId: chunk.book_id, specialties: chunk.specialties, keywords: chunk.keywords,
+      populationScope: chunk.population_scope ?? "unknown", sourceType: chunk.source_type
+    });
+    selectedShingles.push(candidate.shingles);
+    seen.add(candidate.normalized);
+    bookCounts.set(key, (bookCounts.get(key) ?? 0) + 1);
     remaining -= excerpt.length;
   }
   return evidence;

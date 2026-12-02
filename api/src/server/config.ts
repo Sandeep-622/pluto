@@ -8,6 +8,7 @@ const configSchema = z.object({
   AZURE_SEARCH_API_KEY: z.string().min(10),
   AZURE_SEARCH_INDEX: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
   AZURE_SEARCH_API_VERSION: z.string().default("2026-08-01-preview"),
+  AZURE_SEARCH_SEMANTIC_CONFIGURATION: z.string().min(1).optional(),
   ENABLE_WEB_SEARCH: z.enum(["true", "false"]).default("false"),
   CHAT_ENABLED: z.enum(["true", "false"]).default("true"),
   GOOGLE_CLIENT_ID: z.string().min(10)
