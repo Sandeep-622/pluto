@@ -1,22 +1,10 @@
 WITH raw AS (
     SELECT
-        userId,
-        sessionId,
-        startedAt,
-        startDate,
-        lastHeartbeatAt,
-        COALESCE(activeSeconds, 0) AS "activeSeconds",
-        endedAt,
-        endReason,
-        COALESCE(isNewUser, FALSE) AS "isNewUser",
-        COALESCE(isReturningUser, FALSE) AS "isReturningUser",
-        daysSinceLastVisit,
-        daysSinceFirstSeen,
-        role,
-        ageBand,
-        device,
-        locale,
-        timeZone
+        * REPLACE (
+            COALESCE(activeSeconds, 0) AS "activeSeconds",
+            COALESCE(isNewUser, FALSE) AS "isNewUser",
+            COALESCE(isReturningUser, FALSE) AS "isReturningUser"
+        )
     FROM read_csv(
         'data/plutosessions.csv',
         header = true,
@@ -42,7 +30,4 @@ WITH raw AS (
         }
     )
 )
-SELECT * FROM raw
-UNION ALL
-SELECT NULL, NULL, TIMESTAMPTZ '1970-01-01T00:00:00Z', DATE '1970-01-01', TIMESTAMPTZ '1970-01-01T00:00:00Z', 0, TIMESTAMPTZ '1970-01-01T00:00:00Z', NULL, FALSE, FALSE, NULL, NULL, NULL, NULL, NULL, NULL, NULL
-WHERE NOT EXISTS (SELECT 1 FROM raw)
+SELECT r.* FROM (VALUES (1)) _ LEFT JOIN raw r ON TRUE

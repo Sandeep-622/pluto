@@ -1,31 +1,16 @@
 WITH raw AS (
     SELECT
-        queryDate,
-        queryKey,
-        userId,
-        createdAt,
-        messageId,
-        sessionId,
-        conversationId,
-        role,
-        ageBand,
-        COALESCE(isFirstQuery, FALSE) AS "isFirstQuery",
-        daysSinceFirstSeen,
-        COALESCE(includeWeb, FALSE) AS "includeWeb",
-        questionLength,
-        historyCount,
-        status,
-        durationMs,
-        timeToFirstTokenMs,
-        COALESCE(bookHits, 0) AS "bookHits",
-        COALESCE(webHits, 0) AS "webHits",
-        COALESCE(noEvidence, FALSE) AS "noEvidence",
-        COALESCE(answerChars, 0) AS "answerChars",
-        errorSections,
-        COALESCE(inputTokens, 0) AS "inputTokens",
-        COALESCE(outputTokens, 0) AS "outputTokens",
-        COALESCE(inputTokens, 0) + COALESCE(outputTokens, 0) AS "totalTokens",
-        deployment
+        * REPLACE (
+            COALESCE(isFirstQuery, FALSE) AS "isFirstQuery",
+            COALESCE(includeWeb, FALSE) AS "includeWeb",
+            COALESCE(bookHits, 0) AS "bookHits",
+            COALESCE(webHits, 0) AS "webHits",
+            COALESCE(noEvidence, FALSE) AS "noEvidence",
+            COALESCE(answerChars, 0) AS "answerChars",
+            COALESCE(inputTokens, 0) AS "inputTokens",
+            COALESCE(outputTokens, 0) AS "outputTokens"
+        ),
+        COALESCE(inputTokens, 0) + COALESCE(outputTokens, 0) AS "totalTokens"
     FROM read_csv(
         'data/plutoanalytics.csv',
         header = true,
@@ -59,7 +44,4 @@ WITH raw AS (
         }
     )
 )
-SELECT * FROM raw
-UNION ALL
-SELECT DATE '1970-01-01', NULL, NULL, TIMESTAMPTZ '1970-01-01T00:00:00Z', NULL, NULL, NULL, NULL, NULL, FALSE, NULL, FALSE, NULL, NULL, NULL, NULL, NULL, 0, 0, FALSE, 0, NULL, 0, 0, 0, NULL
-WHERE NOT EXISTS (SELECT 1 FROM raw)
+SELECT r.* FROM (VALUES (1)) _ LEFT JOIN raw r ON TRUE

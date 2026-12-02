@@ -1,13 +1,6 @@
 WITH raw AS (
     SELECT
-        eventDate,
-        eventKey,
-        userId,
-        sessionId,
-        eventName,
-        detail,
-        COALESCE(includeWeb, FALSE) AS "includeWeb",
-        createdAt
+        * REPLACE (COALESCE(includeWeb, FALSE) AS "includeWeb")
     FROM read_csv(
         'data/plutoevents.csv',
         header = true,
@@ -24,7 +17,4 @@ WITH raw AS (
         }
     )
 )
-SELECT * FROM raw
-UNION ALL
-SELECT DATE '1970-01-01', NULL, NULL, NULL, NULL, NULL, FALSE, TIMESTAMPTZ '1970-01-01T00:00:00Z'
-WHERE NOT EXISTS (SELECT 1 FROM raw)
+SELECT r.* FROM (VALUES (1)) _ LEFT JOIN raw r ON TRUE

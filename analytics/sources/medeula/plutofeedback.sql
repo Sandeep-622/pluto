@@ -1,19 +1,9 @@
 WITH raw AS (
     SELECT
-        userId,
-        messageId,
-        sessionId,
-        conversationId,
-        feedback,
-        reason,
-        previousFeedback,
-        COALESCE(changeCount, 0) AS "changeCount",
-        COALESCE(includeWeb, FALSE) AS "includeWeb",
-        role,
-        ageBand,
-        date,
-        createdAt,
-        updatedAt
+        * REPLACE (
+            COALESCE(changeCount, 0) AS "changeCount",
+            COALESCE(includeWeb, FALSE) AS "includeWeb"
+        )
     FROM read_csv(
         'data/plutofeedback.csv',
         header = true,
@@ -36,7 +26,4 @@ WITH raw AS (
         }
     )
 )
-SELECT * FROM raw
-UNION ALL
-SELECT NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, FALSE, NULL, NULL, DATE '1970-01-01', TIMESTAMPTZ '1970-01-01T00:00:00Z', TIMESTAMPTZ '1970-01-01T00:00:00Z'
-WHERE NOT EXISTS (SELECT 1 FROM raw)
+SELECT r.* FROM (VALUES (1)) _ LEFT JOIN raw r ON TRUE

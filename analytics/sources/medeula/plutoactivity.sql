@@ -1,13 +1,9 @@
 WITH raw AS (
     SELECT
-        userId,
-        activityDate,
-        lastActiveAt,
-        daysSinceFirstSeen,
-        role,
-        ageBand,
-        COALESCE(hadSession, FALSE) AS "hadSession",
-        COALESCE(hadQuery, FALSE) AS "hadQuery"
+        * REPLACE (
+            COALESCE(hadSession, FALSE) AS "hadSession",
+            COALESCE(hadQuery, FALSE) AS "hadQuery"
+        )
     FROM read_csv(
         'data/plutoactivity.csv',
         header = true,
@@ -24,7 +20,4 @@ WITH raw AS (
         }
     )
 )
-SELECT * FROM raw
-UNION ALL
-SELECT NULL, DATE '1970-01-01', TIMESTAMPTZ '1970-01-01T00:00:00Z', NULL, NULL, NULL, FALSE, FALSE
-WHERE NOT EXISTS (SELECT 1 FROM raw)
+SELECT r.* FROM (VALUES (1)) _ LEFT JOIN raw r ON TRUE
