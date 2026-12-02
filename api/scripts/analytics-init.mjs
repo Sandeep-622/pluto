@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { TableServiceClient } from "@azure/data-tables";
+import { ANALYTICS_TABLES } from "./analytics-tables.mjs";
 
 // Pre-creates all six analytics tables in Azure Table Storage.
 // Usage: npm --prefix api run analytics:init
@@ -9,7 +10,7 @@ if (!connection) {
   throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING (or AzureWebJobsStorage) in api/.env first.");
 }
 
-const tables = ["plutousers", "plutosessions", "plutoactivity", "plutoanalytics", "plutofeedback", "plutoevents"];
+const tables = Object.keys(ANALYTICS_TABLES);
 const allowInsecureConnection = connection.includes("http://") || connection.includes("DefaultEndpointsProtocol=http");
 const service = TableServiceClient.fromConnectionString(connection, { allowInsecureConnection });
 
