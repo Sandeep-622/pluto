@@ -14,6 +14,7 @@
     "test:azure": "node --env-file=.env scripts/azure-smoke.mjs",
     "analytics:emulator": "node node_modules/azurite/dist/src/azurite.js --silent --location .local-analytics --skipApiVersionCheck",
     "analytics:init": "node scripts/analytics-init.mjs",
+    "analytics:export": "node scripts/analytics-export.mjs",
     "analytics:dump": "node scripts/analytics-dump.mjs"
   },
   "dependencies": {

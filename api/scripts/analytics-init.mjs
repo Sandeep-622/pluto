@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { TableServiceClient } from "@azure/data-tables";
 
-// Pre-creates all six analytics tables so Power BI does not hit 404 on unused tables.
+// Pre-creates all six analytics tables in Azure Table Storage.
 // Usage: npm --prefix api run analytics:init
 if (existsSync(".env")) process.loadEnvFile(".env");
 const connection = process.env.ANALYTICS_STORAGE_CONNECTION_STRING?.trim() || process.env.AzureWebJobsStorage?.trim();
