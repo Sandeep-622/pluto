@@ -150,24 +150,24 @@ a.source-card:hover { border-color: #8ba774; }
 .landing-shell { min-height: 100dvh; display: flex; flex-direction: column; background: radial-gradient(circle at top right, #edf3e6 0%, var(--paper) 52%); padding: 28px 36px 24px; }
 .landing-loading { align-items: center; justify-content: center; }
 .landing-header { max-width: 1020px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.landing-badge { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; letter-spacing: 0.12em; color: #6f8069; border: 1px solid #dfe5d6; background: #f5f8f0; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.landing-badge { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; letter-spacing: 0.12em; color: #556650; border: 1px solid #dfe5d6; background: #f5f8f0; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
 .landing-badge > span { width: 5px; height: 5px; border-radius: 50%; background: #7f9d69; }
 .landing-badge b { font-size: 8px; letter-spacing: .5px; border: 1px solid #cbd6c0; padding: 1px 4px; border-radius: 3px; font-weight: 500; }
 .landing-main { max-width: 1020px; width: 100%; margin: auto; padding: 36px 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, 390px); gap: 48px; align-items: center; }
 .landing-intro h1 { margin: 22px 0 18px; }
-.landing-description { font-size: 14px; line-height: 1.85; color: #7e8a7a; max-width: 500px; margin: 0; }
+.landing-description { font-size: 14px; line-height: 1.85; color: #5a6757; max-width: 500px; margin: 0; }
 .landing-highlights { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; max-width: 490px; }
 .landing-highlights li { display: flex; align-items: flex-start; gap: 12px; }
 .landing-highlight-icon { width: 32px; height: 32px; border-radius: 7px; background: #eef3e8; border: 1px solid #dfe6d6; color: #4c6d4d; display: grid; place-items: center; flex-shrink: 0; margin-top: 1px; }
 .landing-highlights strong { display: block; font-size: 12px; font-weight: 600; color: #2a4738; margin-bottom: 2px; }
-.landing-highlights span { display: block; font-size: 11px; line-height: 1.6; color: #84907f; }
+.landing-highlights span { display: block; font-size: 11px; line-height: 1.6; color: #5e6b59; }
 .landing-card { background: #fff; border: 1px solid #dce3d3; border-radius: 14px; padding: 30px 28px 24px; box-shadow: 0 10px 30px #2b442812; display: flex; flex-direction: column; }
-.landing-card-eyebrow { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; letter-spacing: 0.14em; font-weight: 500; color: #748d65; }
+.landing-card-eyebrow { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 9px; letter-spacing: 0.14em; font-weight: 500; color: #4f6944; }
 .landing-card h2 { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 300; font-size: 27px; line-height: 1.15; letter-spacing: -0.03em; margin: 12px 0 10px; color: #244235; }
-.landing-card-copy { font-size: 12px; line-height: 1.7; color: #7e8b7a; margin: 0 0 22px; }
+.landing-card-copy { font-size: 12px; line-height: 1.7; color: #5a6757; margin: 0 0 22px; }
 .landing-error { margin-bottom: 16px; }
 .landing-signin-slot { padding: 14px 0 18px; border-top: 1px solid #ebf0e5; border-bottom: 1px solid #ebf0e5; display: flex; justify-content: center; }
-.landing-card-note { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; color: #86937f; margin: 16px 0 0; }
+.landing-card-note { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; color: #5e6b59; margin: 16px 0 0; }
 .landing-footer { max-width: 1020px; width: 100%; margin: 0 auto; padding-top: 8px; }
 .google-signin-wrap { min-height: 40px; display: flex; align-items: center; }
 .google-signin-wrap.disabled { opacity: .5; pointer-events: none; }
