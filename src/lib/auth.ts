@@ -3,6 +3,7 @@ import { z } from "zod";
 export const authStorageKey = "pluto-google-auth-v1";
 
 const payloadSchema = z.object({
+  sub: z.string().optional(),
   email: z.string().email(),
   exp: z.number(),
   name: z.string().optional(),
@@ -11,11 +12,16 @@ const payloadSchema = z.object({
 
 export type AuthSession = {
   token: string;
+  sub?: string;
   email: string;
   name?: string;
   picture?: string;
   exp: number;
 };
+
+export function authOwnerSeed(session: Pick<AuthSession, "sub" | "email">): string {
+  return session.sub ?? session.email.toLowerCase();
+}
 
 export function googleClientId(): string {
   const value = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim();
@@ -40,6 +46,7 @@ export function parseGoogleCredential(token: string, nowMs = Date.now()): AuthSe
   const payload = payloadSchema.parse(JSON.parse(decodeBase64Url(parts[1])));
   const session: AuthSession = {
     token,
+    ...(payload.sub ? { sub: payload.sub } : {}),
     email: payload.email,
     name: payload.name,
     picture: payload.picture,

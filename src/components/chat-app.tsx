@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { type ChatEvent, type AnswerSection, type FeedbackReason, type FeedbackValue, type ProfileRequest } from "@/lib/contract";
-import { authStorageKey, isAuthSessionValid, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
-import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
+import { authOwnerSeed, authStorageKey, isAuthSessionValid, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
+import { clearUserHistory, historyKey, loadUserHistory, requestHistory, saveUserHistory, type Conversation, type Message } from "@/lib/history";
 import { readChatStream } from "@/lib/stream";
 import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
@@ -50,6 +50,7 @@ export function ChatApp() {
   const [storageError, setStorageError] = useState("");
   const [webAvailable, setWebAvailable] = useState(true);
   const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [historyOwner, setHistoryOwner] = useState<string | null>(null);
   const [profileStatus, setProfileStatus] = useState<"checking" | "needed" | "done">("checking");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
@@ -57,26 +58,33 @@ export function ChatApp() {
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
   const historyWritable = useRef(true);
+  const activeOwnerRef = useRef<string | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const authOwner = auth ? authOwnerSeed(auth) : null;
+
+  function clearAuthState() {
+    try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+    activeOwnerRef.current = null;
+    setAuth(null);
+    setConversations([]);
+    setActiveId(null);
+    setHistoryOwner(null);
+    setStorageError("");
+  }
 
   /* eslint-disable react-hooks/set-state-in-effect -- Restore browser-only state after hydration and report storage failures. */
   useEffect(() => {
     // Browser persistence is restored after hydration, never during server rendering.
-    try {
-      const saved = localStorage.getItem(historyKey);
-      if (saved) {
-        const restored = restoreHistory(saved);
-        setConversations(restored);
-        setActiveId(restored[0]?.id ?? null);
-      }
-    } catch { historyWritable.current = false; setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats."); }
+    try { localStorage.removeItem(historyKey); } catch { /* ignore */ }
     try {
       const savedAuth = localStorage.getItem(authStorageKey);
       if (savedAuth) {
         const restoredAuth = restoreAuthSession(savedAuth);
-        if (restoredAuth) setAuth(restoredAuth);
-        else localStorage.removeItem(authStorageKey);
+        if (restoredAuth) {
+          activeOwnerRef.current = authOwnerSeed(restoredAuth);
+          setAuth(restoredAuth);
+        } else localStorage.removeItem(authStorageKey);
       }
     } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
     setReady(true);
@@ -92,10 +100,40 @@ export function ChatApp() {
   }, []);
 
   useEffect(() => {
-    if (!ready || busy || !historyWritable.current) return;
-    try { localStorage.setItem(historyKey, JSON.stringify({ version: 1, conversations })); }
-    catch { setStorageError("This browser couldn't save your chats. Your current answer still works, but history may not survive a refresh."); }
-  }, [conversations, ready, busy]);
+    if (!ready) return;
+    if (!authOwner) {
+      setConversations([]);
+      setActiveId(null);
+      setHistoryOwner(null);
+      return;
+    }
+    let cancelled = false;
+    void loadUserHistory(authOwner).then((restored) => {
+      if (cancelled || activeOwnerRef.current !== authOwner) return;
+      historyWritable.current = true;
+      setStorageError("");
+      setConversations(restored);
+      setActiveId(restored[0]?.id ?? null);
+      setHistoryOwner(authOwner);
+    }).catch(() => {
+      if (cancelled || activeOwnerRef.current !== authOwner) return;
+      historyWritable.current = false;
+      setConversations([]);
+      setActiveId(null);
+      setHistoryOwner(authOwner);
+      setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats.");
+    });
+    return () => { cancelled = true; };
+  }, [ready, authOwner]);
+
+  useEffect(() => {
+    if (!ready || busy || !historyWritable.current || !authOwner || historyOwner !== authOwner) return;
+    void saveUserHistory(authOwner, conversations, () => activeOwnerRef.current === authOwner).catch(() => {
+      if (activeOwnerRef.current === authOwner) {
+        setStorageError("This browser couldn't save your chats. Your current answer still works, but history may not survive a refresh.");
+      }
+    });
+  }, [conversations, ready, busy, authOwner, historyOwner]);
 
   // First sign-in only: decide whether the one-time profile cards are needed. Any failure fails open.
   const authToken = auth?.token;
@@ -134,8 +172,7 @@ export function ChatApp() {
 
   async function submitFeedback(conversationId: string, messageId: string, messageIncludeWeb: boolean, value: FeedbackValue, reason?: FeedbackReason) {
     if (!isAuthSessionValid(auth)) {
-      try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
-      setAuth(null);
+      clearAuthState();
       setError("Sign in with Google to share feedback.");
       return;
     }
@@ -151,8 +188,7 @@ export function ChatApp() {
         body: JSON.stringify({ messageId, feedback: value, includeWeb: messageIncludeWeb, reason, sessionId: sessionId(), conversationId })
       });
       if (response.status === 401) {
-        try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
-        setAuth(null);
+        clearAuthState();
       }
       if (!response.ok) {
         const data: unknown = await response.json().catch(() => null);
@@ -168,6 +204,10 @@ export function ChatApp() {
   function handleCredential(credential: string) {
     try {
       const session = parseGoogleCredential(credential);
+      activeOwnerRef.current = authOwnerSeed(session);
+      setConversations([]);
+      setActiveId(null);
+      setHistoryOwner(null);
       setProfileStatus("checking");
       setProfileError("");
       setAuth(session);
@@ -184,9 +224,8 @@ export function ChatApp() {
     if (sending.current) return;
     track("sign_out");
     endSession();
-    try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
-    setAuth(null);
+    clearAuthState();
     setError("");
     setSidebarOpen(false);
   }
@@ -208,8 +247,7 @@ export function ChatApp() {
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > 2000 || sending.current || !ready) return;
     if (!isAuthSessionValid(auth)) {
-      try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
-      setAuth(null);
+      clearAuthState();
       setError("Sign in with Google to ask a question.");
       return;
     }
@@ -236,8 +274,7 @@ export function ChatApp() {
         signal: controller.signal
       });
       if (response.status === 401) {
-        try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
-        setAuth(null);
+        clearAuthState();
         setQuestion(trimmed);
       }
       await readChatStream(response, (event) => updateAnswer(id, messageId, (message) => applyEvent(message, event)));
@@ -294,7 +331,7 @@ export function ChatApp() {
       </nav>
       <div className="sidebar-bottom">
         <div className="local-note"><Icon name="shield" size={16}/><span>Just this browser.<br/><small>Your chat history stays on this device.</small></span></div>
-        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
+        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!authOwner || !window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); void clearUserHistory(authOwner).then(() => { historyWritable.current = true; setConversations([]); setActiveId(null); setStorageError(""); }).catch(() => { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); }); }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
           <div className="account-meta">
             <Icon name="user" size={15}/>

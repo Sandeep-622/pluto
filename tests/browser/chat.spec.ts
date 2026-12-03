@@ -290,3 +290,53 @@ test("stopping a real cross-origin stream leaves the UI usable", async ({ page }
   await page.reload();
   await expect(page.getByLabel("Your medical book question")).toBeEnabled();
 });
+
+test("isolates and encrypts saved chats per Google account", async ({ page }) => {
+  const tokenA = makeTestJwt({ sub: "google-reader-a", email: "alice@example.com" });
+  const tokenB = makeTestJwt({ sub: "google-reader-b", email: "bob@example.com" });
+  await page.addInitScript(({ a }: { a: string }) => {
+    let activeToken = a;
+    (window as unknown as { __setTestToken: (t: string) => void }).__setTestToken = (t: string) => { activeToken = t; };
+    let onCredential: ((response: { credential?: string }) => void) | undefined;
+    (window as unknown as { google: unknown }).google = {
+      accounts: {
+        id: {
+          initialize(config: { callback: (response: { credential?: string }) => void }) { onCredential = config.callback; },
+          renderButton(parent: HTMLElement) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = "Sign in with Google";
+            button.addEventListener("click", () => onCredential?.({ credential: activeToken }));
+            parent.appendChild(button);
+          },
+          disableAutoSelect() {}
+        }
+      }
+    };
+  }, { a: tokenA });
+  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode(bookEvents) }));
+
+  await page.goto("/");
+  await signIn(page);
+  await page.getByLabel("Your medical book question").fill("Alice private headache question");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByLabel("Book citations")).toBeVisible();
+  await expect(page.getByLabel("Saved conversations")).toContainText("Alice private headache");
+
+  const chatStorage = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("pluto-chats-")));
+  expect(chatStorage.some(([k]) => k.startsWith("pluto-chats-v2:"))).toBe(true);
+  expect(JSON.stringify(chatStorage)).not.toContain("Alice private headache");
+  expect(chatStorage.some(([k]) => k.includes("google-reader-a") || k.includes("alice@example.com"))).toBe(false);
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.evaluate((b) => (window as unknown as { __setTestToken: (t: string) => void }).__setTestToken(b), tokenB);
+  await signIn(page);
+  await expect(page.getByText("bob@example.com")).toBeVisible();
+  await expect(page.getByText("Your conversations will live here.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Saved conversations")).not.toContainText("Alice private headache");
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.evaluate((a) => (window as unknown as { __setTestToken: (t: string) => void }).__setTestToken(a), tokenA);
+  await signIn(page);
+  await expect(page.getByLabel("Saved conversations")).toContainText("Alice private headache");
+});

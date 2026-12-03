@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readChatStream } from "@/lib/stream";
-import { requestHistory, restoreHistory, type Message } from "@/lib/history";
+import { clearUserHistory, historyKey, loadUserHistory, requestHistory, restoreHistory, saveUserHistory, userHistoryKey, type Conversation, type Message } from "@/lib/history";
 import type { ChatEvent } from "@/lib/contract";
 
 describe("chat transport and history", () => {
@@ -75,5 +75,52 @@ describe("chat transport and history", () => {
     expect(new TextEncoder().encode(JSON.stringify(turns)).length).toBeLessThanOrEqual(50000);
     expect(JSON.stringify(turns)).not.toContain("Question 6");
     expect(requestHistory([])).toEqual([]);
+  });
+});
+
+describe("encrypted per-user browser history", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function stubStorage(initial: Record<string, string> = {}) {
+    const store = new Map(Object.entries(initial));
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); }
+    });
+    return store;
+  }
+
+  it("isolates, encrypts, and clears chats per subHash while removing legacy plaintext", async () => {
+    const store = stubStorage({ [historyKey]: "legacy-plaintext-chat" });
+    const sample: Conversation[] = [{
+      id: "c1",
+      title: "Private chest pain question",
+      updatedAt: 1,
+      messages: [{ id: "m1", role: "user", text: "What causes angina?", includeWeb: false, sections: [], status: "complete" }]
+    }];
+
+    const keyA = await userHistoryKey("google-sub-alpha");
+    const keyB = await userHistoryKey("google-sub-beta");
+    expect(keyA).toMatch(/^pluto-chats-v2:[0-9a-f]{24}$/);
+    expect(keyA).not.toContain("google-sub-alpha");
+    expect(keyA).not.toBe(keyB);
+
+    await saveUserHistory("google-sub-alpha", sample);
+    expect(store.has(historyKey)).toBe(false);
+    const rawStored = store.get(keyA) ?? "";
+    expect(rawStored).not.toContain("angina");
+    expect(rawStored).not.toContain("Private chest pain");
+
+    await expect(loadUserHistory("google-sub-alpha")).resolves.toEqual(sample);
+    await expect(loadUserHistory("google-sub-beta")).resolves.toEqual([]);
+
+    store.set(keyA, JSON.stringify({ ...JSON.parse(rawStored), data: "dGFtcGVyZWQ=" }));
+    await expect(loadUserHistory("google-sub-alpha")).rejects.toThrow();
+
+    await clearUserHistory("google-sub-alpha");
+    expect(store.has(keyA)).toBe(false);
   });
 });
