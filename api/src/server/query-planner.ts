@@ -11,7 +11,8 @@ const wirePlanSchema = z.object({
   population: z.enum(["unspecified", "adult", "pediatric", "mixed"]),
   populationQuote: z.string().nullable(),
   specialties: z.array(z.enum(specialtyVocabulary)), keywords: z.array(z.string()),
-  bookIds: z.array(z.string()), bookRestriction: z.enum(["none", "prefer", "only"]),
+  bookIds: z.array(z.string()).describe("IDs of books explicitly named by the user. Empty when bookRestriction is none; never recommendations inferred from the topic."),
+  bookRestriction: z.enum(["none", "prefer", "only"]).describe("none when no specific book is named, including requests about the indexed books generally; prefer for named-book preferences; only for explicit restrictions."),
   bookRestrictionQuote: z.string().nullable(),
   sourceTypes: z.array(z.enum(["textbook", "review", "casebook"])),
   needsClarification: z.boolean(), clarificationQuestion: z.string().nullable()
@@ -39,7 +40,11 @@ export function validatePlan(value: unknown, request: ChatRequest): QueryPlan {
   const currentPopulation = explicitPopulation(request.question);
   if ((plan.population === "adult" || plan.population === "pediatric") && currentPopulation !== "unspecified" && currentPopulation !== plan.population) throw new Error("Query planning contradicted the current question's explicit patient population.");
   if (plan.bookIds.some((id) => !bookCatalog.some((book) => book.bookId === id))) throw new Error("Query planning selected an unknown book.");
-  if ((plan.bookRestriction === "none") !== (plan.bookIds.length === 0)) throw new Error("Query planning returned inconsistent source restrictions.");
+  if (plan.bookRestriction === "none" && plan.bookIds.length) {
+    console.warn("Query planner supplied unused book preferences; discarded", { count: plan.bookIds.length });
+    plan.bookIds = [];
+  }
+  if (plan.bookRestriction !== "none" && plan.bookIds.length === 0) throw new Error("Query planning returned inconsistent source restrictions.");
   if (plan.bookRestriction === "only" && (!quotedByUser(plan.bookRestrictionQuote) || !/\b(?:only|exclusively|restricted to)\b/i.test(plan.bookRestrictionQuote!) || /\bnot\s+only\b/i.test(plan.bookRestrictionQuote!))) throw new Error("Query planning returned an ungrounded source restriction.");
   if (plan.needsClarification !== (plan.clarificationQuestion !== null)) throw new Error("Query planning returned an invalid clarification.");
   return { ...plan, specialties: [...new Set(plan.specialties)], keywords: [...new Set(plan.keywords)], bookIds: [...new Set(plan.bookIds)], sourceTypes: [...new Set(plan.sourceTypes)] };
@@ -67,10 +72,22 @@ If the user's actual question cannot be resolved without essential missing conte
 export async function planQuery(request: ChatRequest, signal: AbortSignal, onUsage?: (usage: TokenUsage) => void): Promise<QueryPlan> {
   const config = getConfig();
   const client = new OpenAI({ baseURL: `${config.AZURE_OPENAI_ENDPOINT.replace(/\/$/, "")}/openai/v1/`, apiKey: config.AZURE_OPENAI_API_KEY, maxRetries: 0, timeout: 20000 });
-  const response = await client.responses.create(plannerRequest(request), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) });
-  if (response.usage) onUsage?.({ inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens });
-  if (response.status !== "completed" || response.output.some((item) => item.type === "message" && item.content.some((part) => part.type === "refusal")) || !response.output_text) {
-    throw new Error("Query planning did not return a complete valid plan. Please rephrase your question or retry.");
+  let requestId: string | null | undefined;
+  try {
+    const { data: response, response: httpResponse, request_id } = await client.responses.create(plannerRequest(request), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }).withResponse();
+    requestId = request_id ?? httpResponse.headers.get("apim-request-id");
+    if (response.usage) onUsage?.({ inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens });
+    if (response.status !== "completed" || response.output.some((item) => item.type === "message" && item.content.some((part) => part.type === "refusal")) || !response.output_text) {
+      throw new Error("Query planning did not return a complete valid plan. Please rephrase your question or retry.");
+    }
+    return validatePlan(JSON.parse(response.output_text), request);
+  } catch (error) {
+    console.error("Query planning failed", {
+      type: error instanceof Error ? error.name : "unknown",
+      requestId: error instanceof OpenAI.APIError ? error.requestID ?? error.headers?.get("apim-request-id") ?? requestId : requestId,
+      ...(error instanceof OpenAI.APIError ? { status: error.status, code: error.code } : {}),
+      ...(error instanceof z.ZodError ? { issues: error.issues.map(({ path, code }) => ({ path, code })) } : {})
+    });
+    throw error;
   }
-  return validatePlan(JSON.parse(response.output_text), request);
 }

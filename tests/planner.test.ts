@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatRequest } from "@/lib/contract";
-vi.mock("@api/server/config", () => ({ getConfig: () => ({ AZURE_OPENAI_CHAT_DEPLOYMENT: "test-luna", AZURE_OPENAI_ENDPOINT: "https://model.example.test", AZURE_OPENAI_API_KEY: "offline-dummy-key" }) }));
+vi.mock("@api/server/config", () => ({ getConfig: () => ({ AZURE_OPENAI_CHAT_DEPLOYMENT: "test-luna", AZURE_OPENAI_ENDPOINT: "https://model.example.test", AZURE_OPENAI_API_KEY: "offline-dummy-key", AZURE_SEARCH_ENDPOINT: "https://search.example.test", AZURE_SEARCH_INDEX: "books", AZURE_SEARCH_API_VERSION: "test", AZURE_SEARCH_API_KEY: "offline-search-key" }) }));
 import { plannerRequest, planQuery, validatePlan, type QueryPlan } from "@api/server/query-planner";
+import { retrieveBooks } from "@api/server/search";
+import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 
 const request: ChatRequest = { question: "Discuss knee rehabilitation", includeWeb: false, history: [] };
 const plan: QueryPlan = { standaloneQuestion: request.question, searchQuery: "knee rehabilitation physiotherapy physical therapy", population: "unspecified", populationQuote: null, specialties: ["physiotherapy", "rehabilitation"], keywords: ["knee", "physical therapy"], bookIds: [], bookRestriction: "none", bookRestrictionQuote: null, sourceTypes: [], needsClarification: false, clarificationQuestion: null };
 let fetcher: ReturnType<typeof vi.fn<typeof fetch>>;
 beforeEach(() => { fetcher = vi.fn<typeof fetch>(); vi.stubGlobal("fetch", fetcher); });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function reply(value: unknown = plan, status = "completed") {
   return Response.json({ id: "resp_offline", object: "response", created_at: 1, status, output: [{ id: "msg_offline", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: JSON.stringify(value), annotations: [] }] }], usage: { input_tokens: 123, output_tokens: 45, total_tokens: 168 } });
@@ -36,6 +38,69 @@ describe("structured medical query planning", () => {
     expect(result.input).not.toContain("Private old web");
     expect(result.instructions).toContain("A fresh topic starts with unspecified population");
     expect(result.instructions).toContain("Preserve all explicit facts, units, negations");
+  });
+
+  it("retrieves once when the live headache plan supplies book IDs with no source preference", async () => {
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const headache = { ...request, question: "What do the indexed books explain about the causes of headache?" };
+    const livePlan: QueryPlan = {
+      standaloneQuestion: "What causes headache, according to the indexed medical books?",
+      searchQuery: "Causes and differential diagnosis of headache; primary headache disorders (migraine, tension-type, cluster) and secondary headache causes.",
+      population: "unspecified", populationQuote: null,
+      specialties: ["neurology", "clinical medicine", "internal medicine", "emergency medicine"],
+      keywords: ["headache causes", "headache differential diagnosis", "primary headache", "secondary headache", "migraine", "tension-type headache", "cluster headache", "intracranial causes"],
+      bookIds: ["harrison-internal-medicine", "rosen-emergency-medicine", "100-cases-clinical-medicine", "ghai-pediatrics"],
+      bookRestriction: "none", bookRestrictionQuote: null, sourceTypes: ["textbook", "review"], needsClarification: false, clarificationQuestion: null
+    };
+    fetcher.mockResolvedValueOnce(reply(livePlan)).mockResolvedValueOnce(Response.json({ value: [{
+      chunk_id: "headache-chunk", title: "Clinical Medicine.pdf",
+      chunk: "A readable synthetic medical passage provides supporting context for the headache question and describes a differential diagnosis.",
+      ...indexedMetadata(bookCatalog.find((book) => book.bookId === "100-cases-clinical-medicine")!)
+    }] }));
+    const usage = vi.fn();
+    const result = await retrieveBooks(headache, new AbortController().signal, usage);
+    expect(result.plan).toEqual({ ...livePlan, bookIds: [] });
+    expect(result.evidence).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const search = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(search.filter).not.toContain("search.in");
+    expect(search.filter).not.toContain("population_scope ne");
+    expect(search.scoringParameters).toContain("bookTags:__no_preference__");
+    expect(usage).toHaveBeenCalledWith({ inputTokens: 123, outputTokens: 45 });
+    expect(warning).toHaveBeenCalledWith("Query planner supplied unused book preferences; discarded", { count: 4 });
+  });
+
+  it.each(["prefer", "only"] as const)("still rejects an empty explicit %s book selection", (bookRestriction) => {
+    expect(() => validatePlan({ ...plan, bookRestriction }, request)).toThrow("inconsistent source restrictions");
+  });
+
+  it("keeps explicit valid book preferences and hard restrictions", () => {
+    const only = { ...request, question: "Use only Ghai for causes of headache in children" };
+    const restriction = { ...plan, bookRestriction: "only" as const, bookIds: ["ghai-pediatrics"], bookRestrictionQuote: only.question };
+    expect(validatePlan(restriction, only)).toEqual(restriction);
+    const preference = { ...plan, bookRestriction: "prefer" as const, bookIds: ["ghai-pediatrics"] };
+    expect(validatePlan(preference, { ...request, question: "What does Ghai say about headache?" })).toEqual(preference);
+  });
+
+  it("logs provider diagnostics without recording the query, key or response body", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      fetcher.mockResolvedValueOnce(Response.json({ error: { message: "Sensitive provider response", type: "invalid_request_error", code: "invalid_json_schema", param: "text.format" } }, { status: 400, headers: { "x-request-id": "offline-request" } }));
+      await expect(planQuery(request, new AbortController().signal)).rejects.toThrow();
+      expect(logged).toHaveBeenCalledWith("Query planning failed", expect.objectContaining({ status: 400, code: "invalid_json_schema", requestId: "offline-request" }));
+      expect(JSON.stringify(logged.mock.calls)).not.toContain("Sensitive provider response");
+      expect(JSON.stringify(logged.mock.calls)).not.toContain(request.question);
+      expect(JSON.stringify(logged.mock.calls)).not.toContain("offline-dummy-key");
+    } finally { logged.mockRestore(); }
+  });
+
+  it("logs validation paths and the Azure request ID without recording the malformed plan", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const body = await reply({ searchQuery: "Sensitive generated plan" }).json();
+    fetcher.mockResolvedValueOnce(Response.json(body, { headers: { "apim-request-id": "azure-plan-request" } }));
+    await expect(planQuery(request, new AbortController().signal)).rejects.toThrow();
+    expect(logged).toHaveBeenCalledWith("Query planning failed", expect.objectContaining({ requestId: "azure-plan-request", issues: expect.arrayContaining([{ path: ["standaloneQuestion"], code: "invalid_type" }]) }));
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("Sensitive generated plan");
   });
 
   it("requires exact user-authored provenance for hard population and source restrictions", () => {

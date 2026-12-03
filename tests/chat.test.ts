@@ -35,6 +35,19 @@ describe("book and web orchestration", () => {
     expect(events).toContainEqual({ type: "section-done", section: "books" });
     expect(events.at(-1)).toEqual({ type: "done" });
   });
+  it.each(["retrieval", "generation"])("identifies %s failures in logs without recording sensitive error text", async (stage) => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      if (stage === "retrieval") mocks.retrieve.mockRejectedValueOnce(new Error("Sensitive query details"));
+      else mocks.model.mockRejectedValueOnce(new Error("Sensitive source details"));
+      const events: ChatEvent[] = [];
+      await runChat(request, (event) => events.push(event), new AbortController().signal);
+      expect(logged).toHaveBeenCalledWith("Book section failed", { stage, type: "Error" });
+      expect(events).toContainEqual(expect.objectContaining({ type: "error", section: "books" }));
+      expect(JSON.stringify(logged.mock.calls)).not.toContain("Sensitive");
+      expect(JSON.stringify(events)).not.toContain("Sensitive");
+    } finally { logged.mockRestore(); }
+  });
   it("does not call the book model with empty evidence", async () => {
     mocks.retrieve.mockResolvedValue({ evidence: [], plan: { needsClarification: false } });
     const events: ChatEvent[] = [];
