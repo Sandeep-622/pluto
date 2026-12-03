@@ -17,7 +17,10 @@
     "test:e2e": "playwright test",
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
-    "test:azure": "npm --prefix api run test:azure"
+    "test:azure": "npm --prefix api run test:azure",
+    "analytics:sync": "npm --prefix api run analytics:export && npm --prefix analytics run sources",
+    "analytics:dev": "npm --prefix analytics run dev",
+    "analytics:build": "npm --prefix analytics run build:strict"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -16,3 +16,8 @@ api/.test-host/
 api/.local-storage/
 api/local.settings.json
 api/.local-analytics/
+analytics/node_modules/
+analytics/.evidence/
+analytics/build/
+analytics/data/
+analytics/sources/medeula/*.duckdb*
