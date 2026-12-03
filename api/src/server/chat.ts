@@ -44,6 +44,7 @@ export async function runChat(
   }
   signal.throwIfAborted();
   emit({ type: "start", section: "books" });
+  let stage = "retrieval";
   try {
     const result = await retrieval;
     if (!result.ok) throw result.error;
@@ -52,12 +53,13 @@ export async function runChat(
     } else if (result.evidence.length === 0) {
       emit({ type: "delta", section: "books", text: "I couldn't find readable supporting passages in the indexed books. Try a more specific book-related question. No answer has been filled in from general model knowledge." });
     } else {
+      stage = "generation";
       await streamModel(request, result.evidence, false, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.plan);
     }
     emit({ type: "section-done", section: "books" });
   } catch (error) {
     if (signal.aborted) throw error;
-    console.error("Book section failed", { type: error instanceof Error ? error.name : "unknown" });
+    console.error("Book section failed", { stage, type: error instanceof Error ? error.name : "unknown" });
     emit({ type: "error", section: "books", message: "Query planning, book retrieval, or generation failed. Any partial answer is incomplete. Please retry; this is not evidence that the books lack an answer." });
   }
   emit({ type: "done" });
