@@ -6,7 +6,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Medeula | Your medical reading companion",
   description: "Explore your medical books with grounded answers and clear sources.",
-  robots: { index: false, follow: false }
+  robots: { index: true, follow: true }
 };
 
 export const viewport: Viewport = {
