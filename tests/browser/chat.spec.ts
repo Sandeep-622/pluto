@@ -182,6 +182,55 @@ test("web is on by default and its content precedes books and restores with its 
   await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
 });
 
+for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
+  test(`structured answers render headings, lists and citations after reload on ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const url = "https://rehab-notes.example.org/headache";
+    const explanation = (citation: string) => `A direct, focused answer with supporting context. ${citation}\n\n## Key distinctions\n\n- **First category:** a short explanation of its significance. ${citation}\n- **Second category:** another relevant distinction. ${citation}\n\n### Study sequence\n\n1. Read the supporting explanation. ${citation}\n2. Compare the categories. ${citation}`;
+    const events: ChatEvent[] = [
+      { type: "start", section: "web" },
+      { type: "delta", section: "web", text: explanation(`[Public source](${url})`) },
+      { type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] },
+      { type: "section-done", section: "web" },
+      { type: "start", section: "books" },
+      { type: "delta", section: "books", text: "A direct, focused answer" },
+      { type: "delta", section: "books", text: explanation("[B1]").slice("A direct, focused answer".length) },
+      ...bookEvents.filter((event) => event.type !== "start" && event.type !== "delta")
+    ];
+    await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode(events) }));
+    await page.goto("/");
+    await signIn(page);
+    await page.getByLabel("Your medical book question").fill("Explain the key distinctions and study sequence");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByLabel("Book citations")).toBeVisible();
+
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const sections = page.locator(".answer-section");
+      await expect(sections).toHaveCount(2);
+      for (const section of [sections.nth(0), sections.nth(1)]) {
+        const heading = section.getByRole("heading", { level: 2, name: "Key distinctions" });
+        await expect(heading).toBeVisible();
+        await expect(section.getByRole("heading", { level: 3, name: "Study sequence" })).toBeVisible();
+        await expect(section.locator(".prose ul > li")).toHaveCount(2);
+        await expect(section.locator(".prose ol > li")).toHaveCount(2);
+        await expect(section.locator(".prose strong").first()).toHaveText("First category:");
+        await expect(section.locator(".prose ul")).toHaveCSS("list-style-type", "disc");
+        await expect(section.locator(".prose ol")).toHaveCSS("list-style-type", "decimal");
+        const readableHierarchy = await section.locator(".prose").evaluate((element) => {
+          const heading = element.querySelector("h2");
+          return heading !== null && parseFloat(getComputedStyle(heading).fontSize) > parseFloat(getComputedStyle(element).fontSize);
+        });
+        expect(readableHierarchy).toBe(true);
+      }
+      await expect(sections.nth(0).locator(".prose a").first()).toHaveAttribute("href", url);
+      await expect(sections.nth(1).locator(".prose li").first()).toContainText("[B1]");
+      await expect(page.getByLabel("Book citations")).toContainText("Clinical Medicine");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
+  });
+}
+
 test("administrator-disabled web stays off for requests and new conversations", async ({ page }) => {
   await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", webAvailable: false } }));
   const requests: ChatRequest[] = [];

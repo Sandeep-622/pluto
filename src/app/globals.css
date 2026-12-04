@@ -113,8 +113,13 @@ h1 em { font-weight: 400; color: #78925e; }
 .prose ul { list-style: disc; }
 .prose ol { list-style: decimal; }
 .prose li { margin: 6px 0; }
+.prose li > p { margin: 6px 0; }
+.prose li > ul, .prose li > ol { margin: 6px 0; }
 .prose strong { font-weight: 600; color: #354d36; }
-.prose h1, .prose h2, .prose h3 { font-family: inherit; font-size: 16px; margin: 19px 0 9px; font-weight: 600; letter-spacing: 0; }
+.prose h1, .prose h2, .prose h3, .prose h4, .prose h5, .prose h6 { font-family: inherit; line-height: 1.45; color: #354d36; margin: 22px 0 9px; font-weight: 600; letter-spacing: 0; }
+.prose h1, .prose h2 { font-size: 17px; }
+.prose h3 { font-size: 15px; }
+.prose h4, .prose h5, .prose h6 { font-size: 13px; }
 .prose a { color: #34755b; text-decoration: underline; text-underline-offset: 3px; }
 .prose code { font-size: 12px; background: #edf2e8; border-radius: 3px; padding: 2px 4px; }
 .prose pre { white-space: pre-wrap; }

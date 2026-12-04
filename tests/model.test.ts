@@ -24,6 +24,10 @@ describe("model request boundaries", () => {
     expect(result.input).not.toContain("unsupported prior web");
     expect(result.input).toContain("Book evidence");
     expect(result.store).toBe(false);
+    expect(result.instructions).toContain("descriptive ## headings");
+    expect(result.instructions).toContain("concise bullet lists");
+    expect(result.instructions).toContain("numbered lists only for genuinely ordered steps");
+    expect(result.instructions).toContain("Cite every supported factual paragraph or list item");
   });
   it("attaches the required real web tool but never includes book text in its input", () => {
     const result = modelRequest({ question: "Headache?", includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true);
@@ -59,6 +63,9 @@ describe("model request boundaries", () => {
     expect(body.max_tool_calls).toBe(1);
     expect(body.instructions).toContain("Do not restrict or prefer results by domain or source category");
     expect(body.instructions).toContain("broad source eligibility does not make every claim reliable");
+    expect(body.instructions).toContain("descriptive ## headings");
+    expect(body.instructions).toContain("concise bullet lists");
+    expect(body.instructions).toContain("each factual paragraph or list item");
     expect(body.input).not.toContain("Private excerpt");
     expect(events).toContainEqual({ type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] });
     expect(usage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
