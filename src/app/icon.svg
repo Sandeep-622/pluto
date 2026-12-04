@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 92 92">
   <style>
-    .mark { color: #223b35; }
-    @media (prefers-color-scheme: dark) { .mark { color: #f4f6f0; } }
+    .mark { color: #0b0d12; }
+    @media (prefers-color-scheme: dark) { .mark { color: #f2f1ee; } }
   </style>
   <g class="mark">
     <path d="M50.00 50.00L50.00 20.00M50.00 20.00L75.98 35.00M50.00 50.00L75.98 35.00M75.98 35.00L75.98 65.00M50.00 50.00L75.98 65.00M75.98 65.00L50.00 80.00M50.00 50.00L50.00 80.00M50.00 80.00L24.02 65.00M50.00 50.00L24.02 65.00M24.02 65.00L24.02 35.00M50.00 50.00L24.02 35.00M24.02 35.00L50.00 20.00" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" fill="none"/>

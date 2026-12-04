@@ -3,7 +3,7 @@
 Medical-book RAG study assistant: static Next.js/React frontend (`src/`) + TypeScript Azure Functions v4 API (`api/src/`).
 
 ## Layout
-- `src/app/`, `src/components/`, `src/lib/`, `src/styles/`: Static UI, Google Sign-In, onboarding, local chat history, Geist typography (`src/styles/fonts.ts`), forest-green theme (`src/app/globals.css`).
+- `src/app/`, `src/components/`, `src/lib/`, `src/styles/`: Static UI, Google Sign-In, onboarding, local chat history, NeuraOS Geist typography (`src/styles/fonts.ts`), and NeuraOS color theme (`src/app/globals.css`: `#0b0d12` ink, `#ffffff` paper, `#f5f7fa` mist, `#2f6bff` cobalt accent).
 - `api/src/`: Functions entrypoint, Azure AI Search hybrid retrieval, Azure OpenAI + optional web search, Google token verification, Table Storage analytics.
 - `tests/`: Vitest unit/route tests + Playwright browser tests (`tests/browser/chat.spec.ts`).
 - `.claude/progress.md`: Current status and recent milestones (read at session start, keep short).
