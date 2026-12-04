@@ -4,9 +4,10 @@ A medical-book study chatbot with a **static Next.js/React frontend** and a sepa
 
 ## Behavior
 
-- **Book only (default):** structured LLM query planning, one metadata-filtered/boosted hybrid retrieval, detailed evidence-supported answers, and book-title citations. Multiple specialty/topic aliases guide source preference. Unspecified patient age stays general; population-specific findings must be labeled.
-- **Include web (opt-in):** website findings/citations appear first, followed by separate book findings/citations. Book passages are not sent to web search.
+- **Books + web (default):** website findings/citations appear first, followed by separate book findings/citations. Switch off **Include web** for Book only. New conversations start with web enabled when the server permits it; reopening/reloading a saved thread restores its last sent mode. Book passages are not sent to web search.
+- **Book only:** structured LLM query planning, one metadata-filtered/boosted hybrid retrieval, detailed evidence-supported answers, and book-title citations. Multiple specialty/topic aliases guide source preference. Unspecified patient age stays general; population-specific findings must be labeled.
 - Google sign-in, browser-local conversations, new chat, deletion/clear, and stop-response controls. No database or document uploader.
+- Both answer sections use a direct opening, descriptive headings and focused bullets/steps with supporting citations. Broad questions receive detailed explanations when evidence supports them; narrow answers stay concise rather than following a fixed template.
 
 This educational PoC is not for diagnosis or prescribing. Sources can be incomplete, incorrect, or outdated. Do not enter identifiable patient information. See [retrieval and history](docs/retrieval.md) for the 24-book catalogue, blob/chunk metadata contract, planner, context limits, optional reranking and backed-up CLI migration/rollback. The planner uses the existing chat deployment and adds one model call; no new Azure resource or application environment variable is required. Metadata-only backfills retain existing vectors. Running the on-demand indexer later can re-embed metadata-touched PDFs, so review that cost before starting ingestion.
 
@@ -49,7 +50,7 @@ Configure these server-only settings in `api\.env`:
 | `AZURE_SEARCH_INDEX` | Existing index, currently `rag-1795508603194` |
 | `AZURE_SEARCH_API_VERSION` | Serverless-compatible version, currently `2026-08-01-preview` |
 | `AZURE_SEARCH_SEMANTIC_CONFIGURATION` | Optional semantic configuration name; absent by default. Verify availability/billing before enabling |
-| `ENABLE_WEB_SEARCH` | Server capability switch; UI toggle still starts off |
+| `ENABLE_WEB_SEARCH` | Server capability switch; new chats default to web when enabled, otherwise the UI sends book-only requests |
 | `CHAT_ENABLED` | Set `false` to pause chat |
 | `GOOGLE_CLIENT_ID` | Google web client ID; must match the frontend's client ID |
 | `ALLOWED_ORIGINS` | Comma-separated exact frontend origins, without trailing slashes |
