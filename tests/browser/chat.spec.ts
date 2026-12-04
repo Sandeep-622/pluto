@@ -104,7 +104,7 @@ test("first sign-in shows role cards once, saves the profile and never asks agai
   await page.getByRole("button", { name: "Poor sources" }).click();
   await expect(page.getByRole("button", { name: "Poor sources" })).toHaveAttribute("aria-pressed", "true");
   const chat = tracked.find((entry) => typeof entry === "object" && entry && "chat" in entry) as { chat: Record<string, unknown> };
-  expect(chat.chat).toMatchObject({ question: "What causes headache?", includeWeb: false });
+  expect(chat.chat).toMatchObject({ question: "What causes headache?", includeWeb: true });
   for (const key of ["messageId", "sessionId", "conversationId"]) expect(typeof chat.chat[key]).toBe("string");
   expect(tracked).toContainEqual(expect.objectContaining({ type: "session_start", device: "desktop" }));
 
@@ -131,7 +131,8 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   });
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
+  await page.getByRole("checkbox", { name: "Include web" }).uncheck();
   await page.getByLabel("Your medical book question").fill("What causes headache?");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("This is a supported book explanation", { exact: false })).toBeVisible();
@@ -140,6 +141,11 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   expect(authHeader).toMatch(/^Bearer /);
   await page.reload();
   await expect(page.getByLabel("Book citations")).toContainText("Clinical Medicine");
+  await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
+  await page.getByRole("button", { name: "What causes headache?", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
   await page.getByRole("button", { name: "New conversation", exact: false }).click();
   await expect(page.getByRole("heading", { name: "A question is a good place to start." })).toBeVisible();
   page.on("dialog", (dialog) => dialog.accept());
@@ -148,7 +154,7 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   await expect(page.getByText("Your conversations will live here.", { exact: false })).toBeVisible();
 });
 
-test("opt-in web content and citations appear before books and restore with their mode", async ({ page }) => {
+test("web is on by default and its content precedes books and restores with its mode", async ({ page }) => {
   const events: ChatEvent[] = [
     { type: "start", section: "web" },
     { type: "delta", section: "web", text: "An official website explains this topic." },
@@ -162,7 +168,7 @@ test("opt-in web content and citations appear before books and restore with thei
 
   await page.goto("/");
   await signIn(page);
-  await page.getByRole("checkbox", { name: "Include web" }).check();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
   await page.getByLabel("Your medical book question").fill("Explain headache");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("link", { name: /NHS headache information/ })).toHaveAttribute("href", "https://www.nhs.uk/conditions/headaches/");
@@ -171,9 +177,49 @@ test("opt-in web content and citations appear before books and restore with thei
   await expect(sections.nth(1)).toHaveAttribute("aria-label", "From the books");
   await page.reload();
   await expect(page.getByLabel("Website citations")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
   await page.getByRole("button", { name: "New conversation", exact: false }).click();
-  await expect(page.getByRole("checkbox", { name: "Include web" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
+});
+
+test("administrator-disabled web stays off for requests and new conversations", async ({ page }) => {
+  await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", webAvailable: false } }));
+  const requests: ChatRequest[] = [];
+  await page.route("**/api/chat", (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ contentType: "application/x-ndjson", body: encode(bookEvents) });
+  });
+  await page.goto("/");
+  await signIn(page);
+  const toggle = page.getByRole("checkbox", { name: "Include web" });
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeDisabled();
+  await expect(page.getByText("Web search is currently disabled by the administrator.", { exact: false })).toBeVisible();
+  await page.getByLabel("Your medical book question").fill("Headache");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByLabel("Book citations")).toBeVisible();
+  expect(requests[0].includeWeb).toBe(false);
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeDisabled();
+});
+
+test("a late capability check does not override the reader's Book only choice", async ({ page }) => {
+  let releaseHealth = () => {};
+  const ready = new Promise<void>((resolve) => { releaseHealth = resolve; });
+  await page.route("**/api/health", async (route) => {
+    await ready;
+    await route.fulfill({ json: { status: "ok", webAvailable: true } });
+  });
+  await page.goto("/");
+  await signIn(page);
+  const toggle = page.getByRole("checkbox", { name: "Include web" });
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
+  const healthResponse = page.waitForResponse("**/api/health");
+  releaseHealth();
+  await healthResponse;
+  await expect(toggle).not.toBeChecked();
 });
 
 test("thread follow-ups retain book context after reload but new conversations remain isolated", async ({ page }) => {

@@ -39,7 +39,7 @@ All fields are retrievable/filterable; collections are also searchable. Indexer-
 
 `bookRestriction: none` is authoritative: any unused book IDs returned alongside it are discarded with a count-only warning, not treated as source boosts or a reason to reject the whole question. Explicit `prefer`/`only` selections still require valid, nonempty IDs and hard restrictions still require user provenance. Planner failure logs include provider status/code/request ID or schema issue paths, never the question, plan, passages or raw provider error body. Book-section logs distinguish retrieval from answer-generation failure.
 
-The optional web branch remains independent and displays first. It receives **only user-authored context**, never the planner's potentially book-derived rewrite, retrieved excerpts or generated book answers. Web failure does not invalidate an independently successful book section.
+The web branch remains independent and displays first. New chats default to Books + web when the server enables it; readers can turn off Include web for Book only. Saved threads restore the last sent user-message mode, without changing the existing history format. Server-disabled web is unchecked/disabled and omitted from UI requests, including new chats. The API's omitted `includeWeb` default remains false for compatibility; the UI always sends its explicit effective mode. Web receives **only user-authored context**, never the planner's potentially book-derived rewrite, retrieved excerpts or generated book answers. Web failure does not invalidate an independently successful book section.
 
 ### Optional semantic ranking and costs
 

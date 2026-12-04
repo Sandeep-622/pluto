@@ -43,7 +43,7 @@ export function ChatApp() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [question, setQuestion] = useState("");
-  const [includeWeb, setIncludeWeb] = useState(false);
+  const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [error, setError] = useState("");
@@ -59,6 +59,7 @@ export function ChatApp() {
   const historyWritable = useRef(true);
   const bottom = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const useWeb = includeWeb && webAvailable;
 
   /* eslint-disable react-hooks/set-state-in-effect -- Restore browser-only state after hydration and report storage failures. */
   useEffect(() => {
@@ -69,6 +70,7 @@ export function ChatApp() {
         const restored = restoreHistory(saved);
         setConversations(restored);
         setActiveId(restored[0]?.id ?? null);
+        setIncludeWeb(restored[0]?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
       }
     } catch { historyWritable.current = false; setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats."); }
     try {
@@ -122,7 +124,7 @@ export function ChatApp() {
   function newChat() {
     if (sending.current) return;
     track("new_chat");
-    setActiveId(null); setQuestion(""); setIncludeWeb(false); setError(""); setSidebarOpen(false);
+    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false);
     textarea.current?.focus();
   }
 
@@ -217,8 +219,8 @@ export function ChatApp() {
     sending.current = true;
     const id = activeId ?? crypto.randomUUID();
     const messageId = crypto.randomUUID();
-    const user: Message = { id: crypto.randomUUID(), role: "user", text: trimmed, includeWeb, sections: [], status: "complete" };
-    const assistant: Message = { id: messageId, role: "assistant", text: "", includeWeb, sections: [], status: "loading" };
+    const user: Message = { id: crypto.randomUUID(), role: "user", text: trimmed, includeWeb: useWeb, sections: [], status: "complete" };
+    const assistant: Message = { id: messageId, role: "assistant", text: "", includeWeb: useWeb, sections: [], status: "loading" };
     const history = requestHistory(messages);
     setConversations((items) => {
       const existing = items.find((item) => item.id === id);
@@ -232,7 +234,7 @@ export function ChatApp() {
       const response = await fetch(apiUrl("chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
-        body: JSON.stringify({ question: trimmed, includeWeb, history, messageId, sessionId: sessionId(), conversationId: id }),
+        body: JSON.stringify({ question: trimmed, includeWeb: useWeb, history, messageId, sessionId: sessionId(), conversationId: id }),
         signal: controller.signal
       });
       if (response.status === 401) {
@@ -288,13 +290,13 @@ export function ChatApp() {
       <nav className="history-list" aria-label="Saved conversations">
         {conversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
         {conversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); setIncludeWeb(false); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
-          <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) setActiveId(null); }}><Icon name="trash" size={14}/></button>
+          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+          <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
         </div>)}
       </nav>
       <div className="sidebar-bottom">
         <div className="local-note"><Icon name="shield" size={16}/><span>Just this browser.<br/><small>Your chat history stays on this device.</small></span></div>
-        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
+        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
           <div className="account-meta">
             <Icon name="user" size={15}/>
@@ -329,9 +331,9 @@ export function ChatApp() {
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
           <label className="sr-only" htmlFor="question">Your medical book question</label>
           <textarea ref={textarea} id="question" placeholder="What would you like to understand?" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={2000} rows={2} disabled={busy} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
-          <div className="composer-toolbar"><div className="composer-tools"><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${includeWeb ? "enabled" : ""}`}><input type="checkbox" checked={includeWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <div className="composer-toolbar"><div className="composer-tools"><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
-        <p className="mode-help">{includeWeb ? "Web findings first, then your books. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
+        <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
       </div>
     </main>
