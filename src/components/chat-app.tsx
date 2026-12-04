@@ -12,6 +12,7 @@ import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { ThemeToggle } from "./theme-toggle";
 
 const suggestions = [
   { label: "Understand a symptom", question: "What do the indexed books explain about the causes of headache?", icon: "chat" as const },
@@ -312,7 +313,7 @@ export function ChatApp() {
     </aside>
 
     <main className="main-panel">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button><span className="workspace-icon"><Icon name="book" size={16}/></span><span>Medical reading room</span><span className="topbar-divider">/</span><span className="muted">{messages.length ? "Conversation" : "New conversation"}</span></div><div className="model-pill"><span/>GPT-6 Luna</div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button><span className="workspace-icon"><Icon name="book" size={16}/></span><span>Medical reading room</span><span className="topbar-divider">/</span><span className="muted">{messages.length ? "Conversation" : "New conversation"}</span></div><div className="topbar-actions"><ThemeToggle /><div className="model-pill"><span/>GPT-6 Luna</div></div></header>
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
       <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
