@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { googleClientId } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 
 declare global {
   interface Window {
@@ -43,6 +44,7 @@ export function GoogleSignInButton({
   const buttonRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
   const onErrorRef = useRef(onError);
+  const { resolvedTheme } = useTheme();
   const { clientId, configError } = readClientId();
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export function GoogleSignInButton({
         }
       });
       gsi.renderButton(buttonRef.current, {
-        theme: "outline",
+        theme: resolvedTheme === "dark" ? "filled_black" : "outline",
         size: "large",
         shape: "rectangular",
         text: "signin_with",
@@ -99,7 +101,7 @@ export function GoogleSignInButton({
       script?.removeEventListener("load", handleLoad);
       script?.removeEventListener("error", handleError);
     };
-  }, [clientId]);
+  }, [clientId, resolvedTheme]);
 
   if (configError) return <p className="auth-error-inline" role="alert">{configError}</p>;
   return <div className={`google-signin-wrap ${disabled ? "disabled" : ""}`} ref={buttonRef} />;
