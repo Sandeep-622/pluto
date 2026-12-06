@@ -12,6 +12,13 @@ import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { ProfilePanel, type ProfileScreen } from "./profile";
+
+type View = "chat" | ProfileScreen;
+const viewHashes: Record<View, string> = { chat: "", profile: "#profile", verify: "#profile/verify" };
+function viewFromHash(hash: string): View {
+  return hash === viewHashes.verify ? "verify" : hash === viewHashes.profile ? "profile" : "chat";
+}
 
 const suggestions = [
   { label: "Understand a symptom", question: "What do the indexed books explain about the causes of headache?", icon: "chat" as const },
@@ -53,6 +60,7 @@ export function ChatApp() {
   const [profileStatus, setProfileStatus] = useState<"checking" | "needed" | "done">("checking");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [view, setView] = useState<View>("chat");
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
@@ -81,7 +89,10 @@ export function ChatApp() {
         else localStorage.removeItem(authStorageKey);
       }
     } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
+    setView(viewFromHash(window.location.hash));
     setReady(true);
+    const onPopState = () => setView(viewFromHash(window.location.hash));
+    window.addEventListener("popstate", onPopState);
     const controller = new AbortController();
     Promise.resolve().then(() => fetch(apiUrl("health"), { signal: controller.signal })).then(async (response) => {
       if (!response.ok) throw new Error("The demo server is not ready.");
@@ -90,7 +101,7 @@ export function ChatApp() {
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Unable to check demo availability.");
     });
-    return () => { controller.abort(); abort.current?.abort(); };
+    return () => { controller.abort(); abort.current?.abort(); window.removeEventListener("popstate", onPopState); };
   }, []);
 
   useEffect(() => {
@@ -121,9 +132,26 @@ export function ChatApp() {
   const messages = conversation?.messages ?? [];
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
 
+  function navigate(next: View) {
+    setView(next);
+    setSidebarOpen(false);
+    if (viewFromHash(window.location.hash) !== next) {
+      try { window.history.pushState(null, "", `${window.location.pathname}${window.location.search}${viewHashes[next]}`); } catch { /* Navigation still works without history. */ }
+    }
+    if (next === "profile" && view === "chat") track("profile_opened");
+    if (next === "verify") track("verification_started");
+  }
+
+  function expireAuth() {
+    try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+    setAuth(null);
+    setError("Your Google session expired. Please sign in again.");
+  }
+
   function newChat() {
     if (sending.current) return;
     track("new_chat");
+    if (view !== "chat") navigate("chat");
     setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false);
     textarea.current?.focus();
   }
@@ -290,7 +318,7 @@ export function ChatApp() {
       <nav className="history-list" aria-label="Saved conversations">
         {conversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
         {conversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+          <button disabled={busy} onClick={() => { track("conversation_opened"); if (view !== "chat") navigate("chat"); setActiveId(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
           <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
         </div>)}
       </nav>
@@ -298,18 +326,24 @@ export function ChatApp() {
         <div className="local-note"><Icon name="shield" size={16}/><span>Just this browser.<br/><small>Your chat history stays on this device.</small></span></div>
         <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
-          <div className="account-meta">
+          <button className={`account-meta ${view !== "chat" ? "active" : ""}`} type="button" onClick={() => navigate("profile")} aria-label="Open your profile">
             <Icon name="user" size={15}/>
             <div><strong>{auth.name || "Signed in"}</strong><small>{auth.email}</small></div>
+            <Icon name="chevron" size={13}/>
+          </button>
+          <div className="account-actions">
+            <button className="sign-out" type="button" onClick={() => navigate("profile")}><Icon name="shield" size={14}/>Profile</button>
+            <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
           </div>
-          <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
         </div>}
         <div className="demo-label"><span/>EXPLORATION MODE <b>POC</b></div>
       </div>
     </aside>
 
     <main className="main-panel">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button><span className="workspace-icon"><Icon name="book" size={16}/></span><span>Medical reading room</span><span className="topbar-divider">/</span><span className="muted">{messages.length ? "Conversation" : "New conversation"}</span></div><div className="model-pill"><span/>GPT-6 Luna</div></header>
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button><span className="workspace-icon"><Icon name="book" size={16}/></span>{view === "chat" ? <><span>Medical reading room</span><span className="topbar-divider">/</span><span className="muted">{messages.length ? "Conversation" : "New conversation"}</span></> : <><button className="crumb" type="button" onClick={() => navigate("profile")}>Profile</button>{view === "verify" && <><span className="topbar-divider">/</span><span className="muted">Doctor verification</span></>}</>}</div><div className="model-pill"><span/>GPT-6 Luna</div></header>
+
+      {view !== "chat" ? <ProfilePanel screen={view} token={auth.token} name={auth.name} email={auth.email} profile={readCachedProfile(auth.email)} onNavigate={navigate} onAuthExpired={expireAuth}/> : <>
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
       <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
@@ -336,6 +370,7 @@ export function ChatApp() {
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
       </div>
+      </>}
     </main>
   </div>;
 }

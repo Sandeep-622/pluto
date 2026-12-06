@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpRequest, HttpResponse } from "@azure/functions";
 import { createHandlers } from "@api/http";
-import type { ProfileResponse } from "../src/lib/contract";
+import type { ProfileResponse, VerificationResponse } from "../src/lib/contract";
+import type { SaveVerificationResult } from "@api/server/verification";
 
 const config = (): { CHAT_ENABLED: "true" | "false"; ENABLE_WEB_SEARCH: "true" | "false"; GOOGLE_CLIENT_ID: string } => ({
   CHAT_ENABLED: "true",
@@ -18,7 +19,9 @@ const recordFeedback = vi.fn(async () => undefined);
 const getProfile = vi.fn(async (): Promise<ProfileResponse | undefined> => ({ completed: false }));
 const saveProfile = vi.fn(async () => true);
 const recordTrack = vi.fn(async () => undefined);
-const handlers = createHandlers({ runChat: model, reserveRequest: reserve, getConfig, verifyAuth, recordAnalytics, recordFeedback, getProfile, saveProfile, recordTrack });
+const getVerification = vi.fn(async (): Promise<VerificationResponse | undefined> => ({ status: "not_verified" }));
+const saveVerification = vi.fn(async (): Promise<SaveVerificationResult> => ({ ok: true, verification: { status: "pending" } }));
+const handlers = createHandlers({ runChat: model, reserveRequest: reserve, getConfig, verifyAuth, recordAnalytics, recordFeedback, getProfile, saveProfile, recordTrack, getVerification, saveVerification });
 
 function request(body: unknown, headers: Record<string, string> = {}) {
   return new HttpRequest({
@@ -269,6 +272,75 @@ describe("Functions request boundary", () => {
       messageId: "msg-1",
       feedback: "not_helpful",
       includeWeb: true
+    });
+  });
+
+  describe("doctor verification", () => {
+    const url = "http://localhost:7071/api/verification";
+    const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a]);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const details = {
+      fullName: "Dr Asha Rao", phone: "+91 98765 43210", specialty: "Cardiology", hospital: "City Hospital",
+      registrationNumber: "KMC-12345", council: "Karnataka Medical Council", registrationYear: "2015", consent: true
+    };
+    async function upload(fields: { details?: unknown; certificate?: Uint8Array<ArrayBuffer>; idProof?: Uint8Array<ArrayBuffer> }, authorization = "Bearer valid-test-token") {
+      const form = new FormData();
+      if (fields.details !== undefined) form.set("details", JSON.stringify(fields.details));
+      if (fields.certificate) form.set("certificate", new Blob([fields.certificate]), "certificate.pdf");
+      if (fields.idProof) form.set("idProof", new Blob([fields.idProof]), "id.png");
+      const encoded = new Request(url, { method: "POST", body: form });
+      return handlers.verification(new HttpRequest({
+        url, method: "POST",
+        headers: { origin: "http://localhost:3201", "content-type": encoded.headers.get("content-type")!, authorization },
+        body: { bytes: new Uint8Array(await encoded.arrayBuffer()) }
+      }));
+    }
+
+    it("returns the signed-in user's status only", async () => {
+      expect((await handlers.verification(new HttpRequest({ url, method: "GET", headers: { origin: "http://localhost:3201" } }))).status).toBe(401);
+      const status = await handlers.verification(new HttpRequest({ url, method: "GET", headers: { origin: "http://localhost:3201", authorization: "Bearer valid-test-token" } }));
+      expect(status.status).toBe(200);
+      expect(status.jsonBody).toEqual({ status: "not_verified" });
+      expect(getVerification).toHaveBeenCalledWith({ sub: "google-user-123", email: "reader@example.com" });
+      getVerification.mockResolvedValueOnce(undefined);
+      expect((await handlers.verification(new HttpRequest({ url, method: "GET", headers: { origin: "http://localhost:3201", authorization: "Bearer valid-test-token" } }))).status).toBe(503);
+    });
+
+    it("saves complete submissions with both documents", async () => {
+      const response = await upload({ details, certificate: pdf, idProof: png });
+      expect(response.status).toBe(200);
+      expect(response.jsonBody).toEqual({ status: "pending" });
+      const [user, saved, documents] = saveVerification.mock.calls[0] as unknown as [unknown, Record<string, unknown>, { kind: string; type: string; name: string }[]];
+      expect(user).toEqual({ sub: "google-user-123", email: "reader@example.com" });
+      expect(saved).toMatchObject({ fullName: "Dr Asha Rao", registrationYear: 2015, consent: true });
+      expect(documents.map(({ kind, type, name }) => ({ kind, type, name }))).toEqual([
+        { kind: "certificate", type: "application/pdf", name: "certificate.pdf" },
+        { kind: "idProof", type: "image/png", name: "id.png" }
+      ]);
+    });
+
+    it("rejects missing consent, invalid fields and unsafe documents before saving", async () => {
+      expect((await upload({ details, certificate: pdf, idProof: png }, "")).status).toBe(401);
+      expect((await upload({ details: { ...details, consent: false }, certificate: pdf, idProof: png })).status).toBe(400);
+      expect((await upload({ details: { ...details, consent: undefined }, certificate: pdf, idProof: png })).status).toBe(400);
+      expect((await upload({ details: { ...details, council: "Moon Medical Council" }, certificate: pdf, idProof: png })).status).toBe(400);
+      expect((await upload({ details: { ...details, registrationYear: "1800" }, certificate: pdf, idProof: png })).status).toBe(400);
+      expect((await upload({ details: { ...details, userId: "someone-else" }, certificate: pdf, idProof: png })).status).toBe(400);
+      expect((await upload({ details, certificate: pdf })).status).toBe(400);
+      expect((await upload({ details, certificate: new TextEncoder().encode("<script>alert(1)</script>"), idProof: png })).status).toBe(415);
+      expect((await upload({ details, certificate: new Uint8Array(10 * 1024 * 1024 + 1).fill(0x25), idProof: png })).status).toBe(413);
+      const json = await handlers.verification(new HttpRequest({ url, method: "POST", headers: { origin: "http://localhost:3201", "content-type": "application/json", authorization: "Bearer valid-test-token" }, body: { string: JSON.stringify(details) } }));
+      expect(json.status).toBe(415);
+      expect(saveVerification).not.toHaveBeenCalled();
+    });
+
+    it("maps storage outcomes to clear errors", async () => {
+      saveVerification.mockResolvedValueOnce({ ok: false, reason: "already_verified" });
+      expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(409);
+      saveVerification.mockResolvedValueOnce({ ok: false, reason: "unavailable" });
+      expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(503);
+      saveVerification.mockResolvedValueOnce({ ok: false, reason: "failed" });
+      expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(503);
     });
   });
 });

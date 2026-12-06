@@ -85,10 +85,52 @@ export const profileRequestSchema = z.object({ role: roleSchema, ageBand: ageBan
 export type ProfileRequest = z.infer<typeof profileRequestSchema>;
 export type ProfileResponse = { completed: boolean; role?: Role; ageBand?: AgeBand };
 
+export const specialtyOptions = [
+  "General Medicine", "General Surgery", "Anaesthesiology", "Cardiology", "Community Medicine", "Dermatology",
+  "Emergency Medicine", "ENT (Otorhinolaryngology)", "Endocrinology", "Family Medicine", "Gastroenterology",
+  "Nephrology", "Neurology", "Neurosurgery", "Obstetrics & Gynaecology", "Oncology", "Ophthalmology",
+  "Orthopaedics", "Paediatrics", "Pathology", "Pharmacology", "Psychiatry", "Pulmonology", "Radiology", "Urology", "Other"
+] as const;
+export const medicalCouncilOptions = [
+  "National Medical Commission (NMC)", "Andhra Pradesh Medical Council", "Arunachal Pradesh Medical Council", "Assam Medical Council",
+  "Bihar Medical Council", "Chhattisgarh Medical Council", "Delhi Medical Council", "Goa Medical Council", "Gujarat Medical Council",
+  "Haryana Medical Council", "Himachal Pradesh Medical Council", "Jammu & Kashmir Medical Council", "Jharkhand Medical Council",
+  "Karnataka Medical Council", "Travancore Cochin Medical Council (Kerala)", "Madhya Pradesh Medical Council",
+  "Maharashtra Medical Council", "Manipur Medical Council", "Mizoram Medical Council", "Nagaland Medical Council",
+  "Odisha Council of Medical Registration", "Punjab Medical Council", "Rajasthan Medical Council", "Sikkim Medical Council",
+  "Tamil Nadu Medical Council", "Telangana State Medical Council", "Tripura Medical Council", "Uttar Pradesh Medical Council",
+  "Uttarakhand Medical Council", "West Bengal Medical Council", "Other"
+] as const;
+
+export const verificationDetailsSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name as registered.").max(120),
+  phone: z.string().trim().regex(/^\+?[0-9][0-9 ()-]{6,19}$/, "Enter a valid phone number."),
+  specialty: z.enum(specialtyOptions, "Choose a specialty."),
+  hospital: z.string().trim().min(2, "Enter your hospital or clinic.").max(160),
+  registrationNumber: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9 ./-]{1,39}$/, "Enter a valid registration number."),
+  council: z.enum(medicalCouncilOptions, "Choose a medical council."),
+  registrationYear: z.coerce.number().int().min(1940, "Enter a valid year of registration.").refine((year) => year <= new Date().getUTCFullYear(), "Enter a valid year of registration."),
+  consent: z.literal(true, "Confirm that these details are yours and accurate.")
+}).strict();
+export type VerificationDetails = z.infer<typeof verificationDetailsSchema>;
+
+export const verificationDocumentKinds = ["certificate", "idProof"] as const;
+export type VerificationDocumentKind = typeof verificationDocumentKinds[number];
+export const verificationDocumentTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+export const verificationMaxDocumentBytes = 10 * 1024 * 1024;
+export type VerificationStatus = "not_verified" | "pending" | "verified" | "rejected";
+export type VerificationResponse = {
+  status: VerificationStatus;
+  submittedAt?: string;
+  reviewNote?: string;
+  details?: Omit<VerificationDetails, "consent">;
+};
+
 export const deviceSchema = z.enum(["mobile", "tablet", "desktop"]);
 export const uiEventNameSchema = z.enum([
   "suggestion_clicked", "web_toggled", "new_chat", "conversation_opened", "conversation_deleted",
-  "history_cleared", "citation_clicked", "query_stopped", "feedback_reason_shown", "sign_out"
+  "history_cleared", "citation_clicked", "query_stopped", "feedback_reason_shown", "sign_out",
+  "profile_opened", "verification_started"
 ]);
 export type UiEventName = z.infer<typeof uiEventNameSchema>;
 
