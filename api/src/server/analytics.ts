@@ -132,11 +132,11 @@ const tables = {
 const usersPartition = "user";
 const tableReady = new Map<string, Promise<void>>();
 
-function storageConnectionString(): string | undefined {
+export function storageConnectionString(): string | undefined {
   return process.env.ANALYTICS_STORAGE_CONNECTION_STRING?.trim() || process.env.AzureWebJobsStorage?.trim() || undefined;
 }
 
-function isInsecure(connectionString: string): boolean {
+export function isInsecure(connectionString: string): boolean {
   return connectionString.includes("http://") || connectionString.includes("DefaultEndpointsProtocol=http");
 }
 
@@ -166,14 +166,14 @@ function statusOf(error: unknown): number | undefined {
   return typeof error === "object" && error && "statusCode" in error && typeof error.statusCode === "number" ? error.statusCode : undefined;
 }
 
-async function openTable(name: string): Promise<TableClient | undefined> {
+export async function openTable(name: string): Promise<TableClient | undefined> {
   const connectionString = storageConnectionString();
   if (!connectionString) return undefined;
   await ensureTable(connectionString, name);
   return getClient(connectionString, name);
 }
 
-async function findEntity<T extends object>(client: TableClient, partitionKey: string, rowKey: string): Promise<T | undefined> {
+export async function findEntity<T extends object>(client: TableClient, partitionKey: string, rowKey: string): Promise<T | undefined> {
   try {
     return await client.getEntity<T>(partitionKey, rowKey) as T;
   } catch (error) {
@@ -182,7 +182,7 @@ async function findEntity<T extends object>(client: TableClient, partitionKey: s
   }
 }
 
-function clean<T extends object>(value: T): T {
+export function clean<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as T;
 }
 
@@ -350,7 +350,7 @@ export async function saveProfile(user: AnalyticsUser, profile: { role: Role; ag
   }
 }
 
-function eventRow(now: Date, userId: string, sessionId: string | undefined, eventName: string, detail?: string, includeWeb?: boolean) {
+export function eventRow(now: Date, userId: string, sessionId: string | undefined, eventName: string, detail?: string, includeWeb?: boolean) {
   const createdAt = now.toISOString();
   return clean({
     partitionKey: createdAt.slice(0, 10),

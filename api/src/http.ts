@@ -1,13 +1,14 @@
 import type { HttpRequest, HttpResponseInit } from "@azure/functions";
 import { ReadableStream } from "node:stream/web";
-import { chatRequestSchema, feedbackRequestSchema, profileRequestSchema, trackRequestSchema, type ChatEvent } from "../../src/lib/contract";
+import { chatRequestSchema, feedbackRequestSchema, profileRequestSchema, trackRequestSchema, verificationDetailsSchema, verificationDocumentKinds, verificationDocumentTypes, verificationMaxDocumentBytes, type ChatEvent } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
 import { reserveRequest } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile } from "./server/analytics";
+import { getVerification, saveVerification, sniffDocumentType, type VerificationDocument } from "./server/verification";
 
-type Kind = "chat" | "health" | "feedback" | "profile" | "track";
+type Kind = "chat" | "health" | "feedback" | "profile" | "track" | "verification";
 
 type Dependencies = {
   getConfig: () => {
@@ -23,6 +24,8 @@ type Dependencies = {
   getProfile?: typeof getProfile;
   saveProfile?: typeof saveProfile;
   recordTrack?: typeof recordTrack;
+  getVerification?: typeof getVerification;
+  saveVerification?: typeof saveVerification;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -46,25 +49,64 @@ function originHeaders(request: HttpRequest): { headers: Record<string, string> 
   } };
 }
 
-async function readBody(request: HttpRequest) {
+async function readBytes(request: HttpRequest, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) throw new Error("Request body exceeds the demo limit.");
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Request body is required.");
-  const decoder = new TextDecoder();
+  const chunks: Uint8Array[] = [];
   let bytes = 0;
-  let text = "";
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 65536) {
+      if (bytes > limit) {
         await reader.cancel();
         throw new Error("Request body exceeds the demo limit.");
       }
-      text += decoder.decode(value, { stream: true });
+      chunks.push(value);
     }
-    return JSON.parse(text + decoder.decode()) as unknown;
   } finally { reader.releaseLock(); }
+  const body = new Uint8Array(bytes);
+  let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  return body;
+}
+
+async function readBody(request: HttpRequest) {
+  return JSON.parse(new TextDecoder().decode(await readBytes(request, 65536))) as unknown;
+}
+
+// Two documents of up to 10 MB each, plus the form fields and multipart framing.
+const verificationBodyLimit = verificationMaxDocumentBytes * 2 + 256 * 1024;
+
+type VerificationUpload = { details: unknown; documents: VerificationDocument[] } | { error: string; status: number };
+
+async function readVerificationUpload(request: HttpRequest): Promise<VerificationUpload> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().startsWith("multipart/form-data")) return { status: 415, error: "Send the verification form as multipart/form-data." };
+  let form: FormData;
+  try {
+    const body = await readBytes(request, verificationBodyLimit);
+    form = await new Response(body, { headers: { "content-type": contentType } }).formData();
+  } catch {
+    return { status: 413, error: "The upload is invalid or larger than two 10 MB documents." };
+  }
+  let details: unknown;
+  try { details = JSON.parse(String(form.get("details") ?? "")); } catch { return { status: 400, error: "Fill in all of your details." }; }
+  const documents: VerificationDocument[] = [];
+  for (const kind of verificationDocumentKinds) {
+    const label = kind === "certificate" ? "registration certificate" : "ID proof";
+    const file = form.get(kind);
+    if (!(file instanceof Blob) || file.size === 0) return { status: 400, error: `Upload your ${label}.` };
+    if (file.size > verificationMaxDocumentBytes) return { status: 413, error: `Your ${label} is larger than 10 MB.` };
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const type = sniffDocumentType(bytes);
+    if (!type || !(verificationDocumentTypes as readonly string[]).includes(type)) return { status: 415, error: `Your ${label} must be a PDF, JPEG, PNG or WebP file.` };
+    documents.push({ kind, type, bytes, name: "name" in file && typeof file.name === "string" ? file.name : kind });
+  }
+  return { details, documents };
 }
 
 export function createHandlers(dependencies: Dependencies = {
@@ -81,6 +123,8 @@ export function createHandlers(dependencies: Dependencies = {
   const readProfile = dependencies.getProfile ?? getProfile;
   const writeProfile = dependencies.saveProfile ?? saveProfile;
   const track = dependencies.recordTrack ?? recordTrack;
+  const readVerification = dependencies.getVerification ?? getVerification;
+  const writeVerification = dependencies.saveVerification ?? saveVerification;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -108,7 +152,7 @@ export function createHandlers(dependencies: Dependencies = {
     const result = originHeaders(request);
     if ("response" in result) return result.response;
     const { headers } = result;
-    const allowedMethods = kind === "health" ? ["GET"] : kind === "profile" ? ["GET", "POST"] : ["POST"];
+    const allowedMethods = kind === "health" ? ["GET"] : kind === "profile" || kind === "verification" ? ["GET", "POST"] : ["POST"];
     const needsAuthHeaders = kind !== "health";
     if (request.method === "OPTIONS") {
       const method = request.headers.get("access-control-request-method");
@@ -132,6 +176,25 @@ export function createHandlers(dependencies: Dependencies = {
       const profile = await readProfile({ sub: authResult.user.sub, email: authResult.user.email });
       if (!profile) return { status: 503, headers, jsonBody: { error: "Your profile could not be loaded." } };
       return { status: 200, headers, jsonBody: profile };
+    }
+
+    if (kind === "verification") {
+      const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
+      if ("response" in authResult) return authResult.response;
+      const user = { sub: authResult.user.sub, email: authResult.user.email };
+      if (request.method === "GET") {
+        const verification = await readVerification(user);
+        if (!verification) return { status: 503, headers, jsonBody: { error: "Your verification status could not be loaded." } };
+        return { status: 200, headers, jsonBody: verification };
+      }
+      const upload = await readVerificationUpload(request);
+      if ("error" in upload) return { status: upload.status, headers, jsonBody: { error: upload.error } };
+      const parsed = verificationDetailsSchema.safeParse(upload.details);
+      if (!parsed.success) return { status: 400, headers, jsonBody: { error: parsed.error.issues[0]?.message ?? "Check your details and try again." } };
+      const saved = await writeVerification(user, parsed.data, upload.documents);
+      if (saved.ok) return { status: 200, headers, jsonBody: saved.verification };
+      if (saved.reason === "already_verified") return { status: 409, headers, jsonBody: { error: "Your account is already verified." } };
+      return { status: 503, headers, jsonBody: { error: saved.reason === "unavailable" ? "Verification is not available right now. Please try again later." : "Your verification could not be submitted. Please try again." } };
     }
 
     if (kind === "profile" || kind === "track" || kind === "feedback") {
@@ -247,6 +310,7 @@ export function createHandlers(dependencies: Dependencies = {
     health: (request: HttpRequest) => handle(request, "health"),
     feedback: (request: HttpRequest) => handle(request, "feedback"),
     profile: (request: HttpRequest) => handle(request, "profile"),
-    track: (request: HttpRequest) => handle(request, "track")
+    track: (request: HttpRequest) => handle(request, "track"),
+    verification: (request: HttpRequest) => handle(request, "verification")
   };
 }
