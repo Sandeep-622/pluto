@@ -232,12 +232,13 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
 }
 
 for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
-  test(`web images are readable, sourced, resilient and restored on ${viewport.name}`, async ({ page }) => {
+  test(`web images and published flowcharts are readable, sourced, resilient and restored on ${viewport.name}`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     const diagram = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720"><rect width="1200" height="720" fill="white"/><circle cx="260" cy="300" r="100" fill="#eef2f8" stroke="#2f6bff" stroke-width="8"/><path d="M360 300H600V550H750V220H1000" fill="none" stroke="#2f6bff" stroke-width="20"/><text x="50" y="100" font-size="48">Illustrative nephron diagram</text><text x="80" y="480" font-size="36">Glomerulus</text><text x="800" y="160" font-size="36">Tubules</text></svg>';
+    const flowchart = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720"><rect width="1200" height="720" fill="white"/><text x="60" y="70" font-size="40">Synthetic source pathway: not medical guidance</text><g fill="#eef2f8" stroke="#2f6bff" stroke-width="6"><rect x="400" y="120" width="400" height="110"/><path d="M600 230V340M250 340H950M250 340V440M950 340V440"/><rect x="80" y="440" width="340" height="120"/><rect x="780" y="440" width="340" height="120"/></g><g font-size="36" text-anchor="middle"><text x="600" y="185">Source decision</text><text x="250" y="510">Source option A</text><text x="950" y="510">Source option B</text></g></svg>';
     let inventedImageRequests = 0;
     await page.route("https://images.example.org/nephron.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: diagram }));
-    await page.route("https://images.example.org/preview.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: diagram }));
+    await page.route("https://images.example.org/preview.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: flowchart }));
     await page.route("https://images.example.org/broken.png", (route) => route.fulfill({ status: 404, body: "Image unavailable" }));
     await page.route("https://images.example.org/unavailable.png", (route) => route.fulfill({ status: 404, body: "Image unavailable" }));
     await page.route("https://untrusted.example.org/invented.png", (route) => { inventedImageRequests++; return route.abort(); });
@@ -246,7 +247,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       { type: "delta", section: "web", text: "An educational explanation. ![Invented image](https://untrusted.example.org/invented.png)" },
       { type: "sources", section: "web", sources: [], images: [
         { url: "https://images.example.org/nephron.svg", sourceUrl: "https://education.example.org/nephron", caption: "Labeled nephron diagram" },
-        { url: "https://images.example.org/broken.png", thumbnailUrl: "https://images.example.org/preview.svg", sourceUrl: "https://education.example.org/preview", caption: "Nephron preview" },
+        { url: "https://images.example.org/broken.png", thumbnailUrl: "https://images.example.org/preview.svg", sourceUrl: "https://education.example.org/management-algorithm", caption: "Published management flowchart (synthetic fixture)" },
         { url: "https://images.example.org/unavailable.png", sourceUrl: "https://education.example.org/original", caption: "Unavailable illustration" }
       ] },
       { type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Nephron educational notes", url: "https://education.example.org/nephron" }] },
@@ -258,12 +259,12 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     });
     await page.goto("/");
     await signIn(page);
-    await page.getByLabel("Your medical book question").fill("Show a labeled nephron diagram");
+    await page.getByLabel("Your medical book question").fill("Show a nephron diagram and a published management flowchart");
     await page.getByRole("button", { name: "Send question" }).click();
     await expect(page.getByLabel("Book citations")).toBeVisible();
     for (const reload of [false, true]) {
       if (reload) await page.reload();
-      const gallery = page.getByRole("region", { name: "Web images", exact: true });
+      const gallery = page.getByRole("region", { name: "Web images and flowcharts", exact: true });
       await expect(gallery.locator("figure")).toHaveCount(3);
       const image = gallery.getByRole("img", { name: "Labeled nephron diagram", exact: true });
       await image.scrollIntoViewIfNeeded();
@@ -278,7 +279,15 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       await expect(gallery.getByRole("link", { name: "View source: education.example.org" }).first()).toHaveAttribute("href", "https://education.example.org/nephron");
       await gallery.locator("figure").nth(1).scrollIntoViewIfNeeded();
       await expect(gallery.getByText("Showing a smaller preview", { exact: false })).toBeVisible();
-      await expect(gallery.getByRole("img", { name: "Nephron preview" })).toHaveAttribute("src", "https://images.example.org/preview.svg");
+      const chart = gallery.getByRole("img", { name: "Published management flowchart (synthetic fixture)" });
+      await expect(chart).toHaveAttribute("src", "https://images.example.org/preview.svg");
+      await expect.poll(() => chart.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth === 1200)).toBe(true);
+      await expect(chart).toHaveCSS("object-fit", "contain");
+      const chartSize = await chart.boundingBox();
+      expect(chartSize!.width).toBeGreaterThan(viewport.name === "desktop" ? 600 : 300);
+      expect(chartSize!.height).toBeGreaterThanOrEqual(240);
+      await expect(gallery.getByRole("link", { name: "Open image 2 at full size" })).toHaveAttribute("href", "https://images.example.org/broken.png");
+      await expect(gallery.locator("figure").nth(1).getByRole("link", { name: "View source:", exact: false })).toHaveAttribute("href", "https://education.example.org/management-algorithm");
       await gallery.locator("figure").nth(2).scrollIntoViewIfNeeded();
       await expect(gallery.getByText("This image could not be loaded.", { exact: false })).toBeVisible();
       await expect(gallery.locator("figure").nth(2).getByRole("link", { name: "View source:", exact: false })).toHaveAttribute("href", "https://education.example.org/original");

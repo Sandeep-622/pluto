@@ -37,6 +37,18 @@ describe("model request boundaries", () => {
     expect(result.max_tool_calls).toBe(1);
     expect(result.input).not.toContain("Private excerpt");
   });
+  it.each([false, true])("supplies direct-first, evidence-bounded disease context instructions in web=%s mode", (web) => {
+    const result = modelRequest({ question: "What is asthma?", includeWeb: web, history: [] }, [{ id: "B1", title: "Book", text: "Current source evidence" }], web);
+    expect(result.input).toContain("What is asthma?");
+    expect(result.instructions).toContain("Start with a short, direct answer");
+    expect(result.instructions).toContain("cure versus long-term control");
+    expect(result.instructions).toContain("medicine classes or examples");
+    expect(result.instructions).toContain("complications, prevention and warning signs");
+    expect(result.instructions).toContain("Do not turn a narrow question");
+    expect(result.instructions).toContain("Do not promise a cure");
+    expect(result.instructions).toContain("state that evidence gap");
+    expect(result.instructions).toContain("not a personalized prescription");
+  });
   it("uses book-only assistant turns to understand follow-ups, but never sends them to web search", () => {
     const request = { question: "Explain the second point", includeWeb: true, history: [
       { role: "user" as const, content: "Explain headache in a child", includeWeb: true },
@@ -90,6 +102,32 @@ describe("model request boundaries", () => {
       url: `https://images.example.org/nephron-${number}.png`, sourceUrl: `https://education.example.org/nephron-${number}`,
       thumbnailUrl: `https://preview.example.org/nephron-${number}.jpg`, caption: `Labeled nephron ${number}`
     })) }));
+  });
+
+  it("requests focused supporting context and published management flowcharts through the same cited web call", async () => {
+    const sourceUrl = "https://education.example.org/asthma-management";
+    const imageUrl = "https://images.example.org/asthma-management-flowchart.png";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, [{
+      type: "image_result", image_url: imageUrl, source_website_url: sourceUrl, caption: "Published asthma treatment algorithm"
+    }]));
+    vi.stubGlobal("fetch", fetcher);
+    const events: ChatEvent[] = [];
+    const question = "Explain asthma management in children, not adults, with a treatment flowchart";
+    await streamModel({ question, includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true, (event) => events.push(event), new AbortController().signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.input).toContain(question);
+    expect(body.input).not.toContain("Private excerpt");
+    expect(body.instructions).toContain("up to three closely related evidence-seeking facets");
+    expect(body.instructions).toContain("published treatment flowchart");
+    expect(body.instructions).toContain("rather than a generic anatomy picture");
+    expect(body.instructions).toContain("Do not generate a flowchart");
+    expect(body.instructions).toContain("date and population");
+    expect(body.max_tool_calls).toBe(1);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web",
+      images: [{ url: imageUrl, sourceUrl, caption: "Published asthma treatment algorithm" }],
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }]
+    }));
   });
 
   it("rejects malformed or unsafe image metadata without losing a valid text answer, and does not trust an unsafe thumbnail", async () => {

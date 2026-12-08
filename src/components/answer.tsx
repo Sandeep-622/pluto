@@ -70,9 +70,9 @@ function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; no
     return parsed.success ? [parsed.data] : [];
   }).slice(0, 3);
   if (!safeImages.length && !notice) return null;
-  return <div className="web-images" role="region" aria-label="Web images">
-    <h4>Web images</h4>
-    {safeImages.length > 0 && <p className="web-images-note">Images load from external websites, not your books. Check the source for context and usage rights; images are not verified medical evidence.</p>}
+  return <div className="web-images" role="region" aria-label="Web images and flowcharts">
+    <h4>Web images and flowcharts</h4>
+    {safeImages.length > 0 && <p className="web-images-note">Images and published flowcharts load from external websites, not your books. Check the source, date, patient population and usage rights; these visuals are not verified medical guidance or a personal treatment plan.</p>}
     <div className="web-image-list">{safeImages.map((image, index) => <WebImageCard key={image.url} image={image} index={index} onCitationClick={onCitationClick} />)}</div>
     {notice && <p className="web-images-note" role="status">{notice}</p>}
   </div>;

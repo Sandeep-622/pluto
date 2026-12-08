@@ -1,5 +1,10 @@
 # Progress
 
+## Richer disease context and published flowcharts (2026-12-08)
+- Both answer branches now request a direct answer followed by relevant source-supported disease context, treatment/non-drug/medicine options, cure versus control and important complications/prevention/warnings. Book planning and web queries seek up to three related context facets without extra top-level calls; narrow questions, exclusions and brevity remain focused.
+- Treatment/management searches target published flowcharts, algorithms or pathways using the existing image cards, now labeled "Web images and flowcharts". No generated diagrams, invented clinical branches or personal prescriptions; readers must check source/date/population.
+- Verified 129 offline unit tests, all 18 Chromium scenarios including sourced desktop/mobile flowcharts and history, lint/types, both builds and artifact checks. Scanned 123 source/build files against four known secret values with zero leaks. No new metered Azure requests, clinical quality certification, index changes or deployment.
+
 ## Query-relevant web images (2026-12-08)
 - Added Azure image-and-text search to the existing web request, validated/deduplicated three-image results, and large responsive image cards with captions, full-size/source links and explicit fallback states. Book-only retrieval is unchanged; images are not book evidence.
 - Preserved browser history and rolling-release compatibility through optional image fields on the existing sources event. Verified 124 unit tests, 18 Chromium scenarios, lint/types, both builds and artifact/known-secret scans.
