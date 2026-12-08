@@ -154,6 +154,24 @@ describe("model request boundaries", () => {
     expect(events.some((event) => event.type === "sources" && event.sources.length > 0)).toBe(false);
   });
 
+  it("drops home.arpa images and source pages and omits local thumbnails without losing safe cited text", async () => {
+    const sourceUrl = "https://education.example.org/nephron";
+    const imageUrl = "https://images.example.org/nephron.png";
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, [
+      { type: "image_result", image_url: "https://router.home.arpa/image.png", source_website_url: sourceUrl },
+      { type: "image_result", image_url: imageUrl, source_website_url: "https://home.arpa/nephron" },
+      { type: "image_result", image_url: imageUrl, source_website_url: sourceUrl, thumbnail_url: "https://preview.home.arpa/image.png" }
+    ])));
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Show a nephron", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web",
+      images: [{ url: imageUrl, sourceUrl }],
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }],
+      imageNotice: expect.stringContaining("metadata or URLs were invalid")
+    }));
+    expect(JSON.stringify(events)).not.toContain("home.arpa");
+  });
+
   it("does not accept image payloads in book mode", async () => {
     vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, "https://education.example.org/nephron", [
       { type: "image_result", image_url: "https://images.example.org/nephron.png", source_website_url: "https://education.example.org/nephron" }

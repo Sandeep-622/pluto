@@ -1,5 +1,9 @@
 # Progress
 
+## PR #30 review: local-network image hostnames (2026-12-08)
+- Blocked `home.arpa` and all its subdomains in the shared image/source/thumbnail URL schema, using exact-host/suffix boundaries without blocking unrelated hostnames containing that text. Invalid provider images/source pages are dropped; invalid optional thumbnails are omitted while safe cited text/images remain available.
+- Reproduced the bypass before the fix, then verified 136 unit tests, three focused desktop/mobile image/flowchart browser scenarios, lint/types, both builds and artifact checks. Four-known-secret scan found zero leaks across 123 source/build files. No live model/Search calls or deployment.
+
 ## Richer disease context and published flowcharts (2026-12-08)
 - Both answer branches now request a direct answer followed by relevant source-supported disease context, treatment/non-drug/medicine options, cure versus control and important complications/prevention/warnings. Book planning and web queries seek up to three related context facets without extra top-level calls; narrow questions, exclusions and brevity remain focused.
 - Treatment/management searches target published flowcharts, algorithms or pathways using the existing image cards, now labeled "Web images and flowcharts". No generated diagrams, invented clinical branches or personal prescriptions; readers must check source/date/population.

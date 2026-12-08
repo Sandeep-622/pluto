@@ -14,7 +14,8 @@ const publicImageUrlSchema = z.string().max(4096).url().refine((value) => {
   const url = new URL(parsed);
   return url.protocol === "https:" && !url.username && !url.password && !url.port
     && /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(url.hostname)
-    && !/\.(?:localhost|local|internal|lan|home|invalid)$/i.test(url.hostname);
+    && !/\.(?:localhost|local|internal|lan|home|invalid)$/i.test(url.hostname)
+    && !/(?:^|\.)home\.arpa$/i.test(url.hostname);
 }, "Images must use a public HTTPS URL without credentials or a custom port.").transform((value) => new URL(value).href);
 
 export const webImageSchema = z.object({

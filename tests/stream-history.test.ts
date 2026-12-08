@@ -46,12 +46,18 @@ describe("chat transport and history", () => {
     "not a URL", "javascript:alert(1)", "data:image/svg+xml,<svg/>", "http://images.example.org/image.png",
     "https://reader:password@images.example.org/image.png", "https://images.example.org:8443/image.png",
     "https://localhost/image.png", "https://test.local/image.png", "https://test.internal/image.png",
+    "https://home.arpa/image.png", "https://router.home.arpa/image.png",
+    "https://images.router.home.arpa/image.png", "https://ROUTER.HOME.ARPA/image.png",
     "https://127.0.0.1/image.png", "https://10.0.0.1/image.png", "https://2130706433/image.png",
     "https://[::1]/image.png", "https://[::ffff:127.0.0.1]/image.png"
   ])("rejects unsafe image and source URLs: %s", (url) => {
     const valid = "https://images.example.org/image.png";
     expect(webImageSchema.safeParse({ url, sourceUrl: valid }).success).toBe(false);
     expect(webImageSchema.safeParse({ url: valid, sourceUrl: url }).success).toBe(false);
+    expect(webImageSchema.safeParse({ url: valid, sourceUrl: valid, thumbnailUrl: url }).success).toBe(false);
+  });
+  it.each(["https://home.arpa.example.org/image.png", "https://not-home.arpa/image.png"])("does not block a different hostname containing home.arpa: %s", (url) => {
+    expect(webImageSchema.safeParse({ url, sourceUrl: url, thumbnailUrl: url }).success).toBe(true);
   });
   it("never forwards earlier generated book or web text as evidence", () => {
     const messages: Message[] = [
