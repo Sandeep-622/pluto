@@ -297,7 +297,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
   });
 }
 
-test("no-image web results retain cited text and show a non-fatal image notice", async ({ page }) => {
+test("no-image web results retain cited text and hide empty galleries and legacy notices, including after reload", async ({ page }) => {
   await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode([
     { type: "start", section: "web" },
     { type: "delta", section: "web", text: "The searched text still answers the question." },
@@ -309,11 +309,16 @@ test("no-image web results retain cited text and show a non-fatal image notice",
   await signIn(page);
   await page.getByLabel("Your medical book question").fill("Explain a medical term");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByText("The searched text still answers the question.")).toBeVisible();
-  await expect(page.getByText("No suitable web images were returned for this question.")).toBeVisible();
   await expect(page.getByLabel("Website citations")).toBeVisible();
-  await expect(page.locator(".web-image-card")).toHaveCount(0);
-  await expect(page.locator(".section-notice.error")).toHaveCount(0);
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(page.getByText("The searched text still answers the question.")).toBeVisible();
+    await expect(page.getByLabel("Website citations")).toBeVisible();
+    await expect(page.getByText("No suitable web images were returned for this question.")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Web images and flowcharts", exact: true })).toHaveCount(0);
+    await expect(page.locator(".web-image-card")).toHaveCount(0);
+    await expect(page.locator(".section-notice.error")).toHaveCount(0);
+  }
 });
 
 test("administrator-disabled web stays off for requests and new conversations", async ({ page }) => {
