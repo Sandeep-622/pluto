@@ -294,7 +294,14 @@ describe("Functions request boundary", () => {
       updateFeedback: vi.fn(async () => true),
       renameConversation: vi.fn(async (_uid: string, id: string, title: string) => ({ ...sampleSummary, id, title, updatedAt: 3000 })),
       deleteConversation: vi.fn(async () => true),
-      importConversations: vi.fn(async () => ({ imported: 1 }))
+      importConversations: vi.fn(async () => ({ imported: 1 })),
+      createGroupRoom: vi.fn(async (_user, title) => ({ ...sampleSummary, id: "room-12345678", type: "group" as const, title })),
+      listRoomMembers: vi.fn(async () => [{ userId: "u1", displayName: "Reader", role: "owner" as const, joinedAt: 1000 }]),
+      createRoomInvite: vi.fn(async () => ({ code: "invite-code-123456", expiresAt: 9999999 })),
+      joinRoomByInvite: vi.fn(async () => ({ conversation: { ...sampleSummary, id: "room-12345678", type: "group" as const, role: "member" as const, memberCount: 2 }, alreadyMember: false })),
+      removeRoomMember: vi.fn(async () => ({ ok: true as const })),
+      tryAcquireBotLock: vi.fn(async () => "lock-1"),
+      releaseBotLock: vi.fn(async () => undefined)
     };
     const cloudHandlers = createHandlers({
       runChat: model,
@@ -367,5 +374,55 @@ describe("Functions request boundary", () => {
       conversationId: "conv-foreign1"
     }));
     expect(forbiddenRes.status).toBe(403);
+
+    // Group room creation, invite, join, message mention detection, and @medeula ask lock
+    const createRoomRes = await cloudHandlers.rooms(new HttpRequest({
+      url: "http://localhost:7071/api/rooms",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: { string: JSON.stringify({ title: "Cardiology Rounds" }) }
+    }));
+    expect(createRoomRes.status).toBe(201);
+
+    const joinRes = await cloudHandlers.rooms(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/join",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { action: "join" },
+      body: { string: JSON.stringify({ code: "invite-code-123456" }) }
+    }));
+    expect(joinRes.status).toBe(200);
+
+    vi.mocked(mockStore.assertMember).mockResolvedValue({ ...sampleSummary, id: "room-12345678", type: "group" });
+    const roomMsgRes = await cloudHandlers.roomMessages(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/messages",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ text: "@medeula summarize CPAP indications", includeWeb: true }) }
+    }));
+    expect(roomMsgRes.status).toBe(200);
+    expect(roomMsgRes.jsonBody).toMatchObject({ shouldInvokeBot: true });
+
+    const askRes = await cloudHandlers.roomAsk(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/ask",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ question: "@medeula summarize CPAP indications", includeWeb: true }) }
+    }));
+    await new HttpResponse(askRes).text();
+    expect(mockStore.updateMessage).toHaveBeenCalledTimes(1);
+    expect(mockStore.releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");
+
+    vi.mocked(mockStore.tryAcquireBotLock).mockResolvedValueOnce(undefined);
+    const busyAskRes = await cloudHandlers.roomAsk(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/ask",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ question: "@medeula another question", includeWeb: true }) }
+    }));
+    expect(busyAskRes.status).toBe(409);
   });
 });

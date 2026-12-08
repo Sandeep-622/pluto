@@ -10,3 +10,8 @@ app.http("profile", { route: "profile", methods: ["GET", "POST", "OPTIONS"], aut
 app.http("track", { route: "track", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.track });
 app.http("conversations", { route: "conversations/{id?}", methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.conversations });
 app.http("conversationMessages", { route: "conversations/{id}/messages", methods: ["GET", "OPTIONS"], authLevel: "anonymous", handler: handlers.conversationMessages });
+app.http("rooms", { route: "rooms/{action?}", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.rooms });
+app.http("roomMembers", { route: "rooms/{id}/members/{memberId?}", methods: ["GET", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMembers });
+app.http("roomInvites", { route: "rooms/{id}/invites", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomInvites });
+app.http("roomMessages", { route: "rooms/{id}/messages", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMessages });
+app.http("roomAsk", { route: "rooms/{id}/ask", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomAsk });

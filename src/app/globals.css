@@ -341,3 +341,25 @@ a.source-card:hover { border-color: var(--accent); background: var(--surface-act
 .reason-chip:hover { border-color: var(--chip-active-border); background: var(--surface-active); }
 .reason-chip[aria-pressed="true"] { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
 @media (max-width: 520px) { .role-cards { grid-template-columns: 1fr; } .onboarding-card { padding: 24px 18px 20px; } }
+
+.sidebar-actions { display: flex; flex-direction: column; gap: 8px; }
+.sidebar-actions .new-chat { margin-bottom: 0; }
+.new-group-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 100%; background: var(--surface-subtle); border: 1px solid var(--line); color: var(--copy); font-size: 11px; padding: 9px 12px; border-radius: 8px; }
+.new-group-btn:hover:not(:disabled) { border-color: var(--accent-hi); color: var(--ink); background: var(--surface-hover); }
+.group-panel { margin-top: 10px; padding: 10px; border-radius: 8px; background: var(--surface-subtle); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.group-form { display: flex; gap: 6px; }
+.group-form input { flex: 1; min-width: 0; font: inherit; font-size: 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.group-form button { background: var(--accent); color: #fff; font-size: 10.5px; padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.group-form button:hover:not(:disabled) { background: var(--accent-deep); }
+.group-form button:disabled { background: var(--button-disabled-bg); color: var(--button-disabled-fg); }
+.group-list { flex: 0 0 auto; max-height: 160px; margin-bottom: 10px; }
+.group-count { margin-left: auto; font-family: var(--font-mono); font-size: 9.5px; color: var(--muted); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
+.room-action-btn { background: var(--surface-subtle); border: 1px solid var(--line); color: var(--copy); font-size: 10.5px; padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
+.room-action-btn:hover { border-color: var(--accent-hi); color: var(--ink); background: var(--surface-hover); }
+.room-members-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 32px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.member-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+.member-chip small { font-family: var(--font-mono); font-size: 9px; color: var(--accent-hi); text-transform: uppercase; }
+.room-leave-btn { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 10.5px; padding: 5px 10px; border-radius: 6px; }
+.mention-pill { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent-hi); background: var(--surface-active); border: 1px solid var(--chip-active-border); border-radius: 999px; padding: 4px 9px; }
+.mention-pill:hover:not(:disabled) { background: var(--accent); color: #fff; border-color: var(--accent); }

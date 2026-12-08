@@ -1,14 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest } from "@/lib/contract";
+import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
 import { authStorageKey, isAuthSessionValid, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
+  createGroupRoom,
+  createRoomInvite,
   deleteCloudConversation,
   fetchCloudConversations,
   fetchConversationMessages,
+  fetchRoomMembers,
   importLocalConversations,
+  joinRoomByCode,
+  leaveRoom,
+  sendRoomMessage,
   toLocalMessage
 } from "@/lib/chats-api";
 import { readChatStream } from "@/lib/stream";
@@ -49,6 +55,35 @@ function syncChatUrl(id: string | null, replace = false) {
   } catch { /* Ignore history API restrictions. */ }
 }
 
+function readJoinCodeFromLocation(): string | null {
+  if (typeof window === "undefined") return null;
+  if (!window.location.pathname.startsWith("/join")) return null;
+  const code = new URLSearchParams(window.location.search).get("code")?.trim();
+  return code && code.length >= 8 ? code : null;
+}
+
+function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    const parsed = new URL(trimmed);
+    const code = parsed.searchParams.get("code")?.trim();
+    if (code) return code;
+  } catch { /* Treat as raw invite code. */ }
+  return trimmed;
+}
+
+function mergeRoomMessages(existing: Message[], incoming: Message[]): Message[] {
+  const byId = new Map<string, Message>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) byId.set(item.id, item);
+  const merged = [...byId.values()];
+  merged.sort((a, b) => {
+    if (a.seq && b.seq) return a.seq.localeCompare(b.seq);
+    return 0;
+  });
+  return merged;
+}
+
 export function ChatApp() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -67,6 +102,14 @@ export function ChatApp() {
   const [cloudAvailable, setCloudAvailable] = useState(false);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
   const [importing, setImporting] = useState(false);
+  const [groupPanelOpen, setGroupPanelOpen] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [joinCodeInput, setJoinCodeInput] = useState("");
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
@@ -80,6 +123,8 @@ export function ChatApp() {
   useEffect(() => {
     // Browser persistence is restored after hydration, never during server rendering.
     const urlChatId = readChatIdFromPath(window.location.pathname);
+    const joinCode = readJoinCodeFromLocation();
+    if (joinCode) setPendingJoinCode(joinCode);
     try {
       const saved = localStorage.getItem(historyKey);
       if (saved) {
@@ -167,6 +212,9 @@ export function ChatApp() {
             id: summary.id,
             title: summary.title,
             updatedAt: summary.updatedAt,
+            type: summary.type,
+            role: summary.role,
+            memberCount: summary.memberCount,
             messages: cached?.messages ?? []
           };
         });
@@ -182,6 +230,35 @@ export function ChatApp() {
     });
     return () => { controller.abort(); };
   }, [ready, authToken]);
+
+  // Auto-join group room when landing on /join?code=...
+  useEffect(() => {
+    if (!cloudAvailable || !authToken || !pendingJoinCode) return;
+    let cancelled = false;
+    void joinRoomByCode(authToken, pendingJoinCode).then((result) => {
+      if (cancelled) return;
+      setPendingJoinCode(null);
+      if ("error" in result) {
+        setError(result.error);
+        syncChatUrl(null, true);
+        return;
+      }
+      const joined: Conversation = {
+        id: result.conversation.id,
+        title: result.conversation.title,
+        updatedAt: result.conversation.updatedAt,
+        type: "group",
+        role: result.conversation.role,
+        memberCount: result.conversation.memberCount,
+        messages: []
+      };
+      cloudLoadedIds.current.delete(joined.id);
+      setConversations((items) => [joined, ...items.filter((item) => item.id !== joined.id)].slice(0, 30));
+      setActiveId(joined.id);
+      syncChatUrl(joined.id, true);
+    });
+    return () => { cancelled = true; };
+  }, [cloudAvailable, authToken, pendingJoinCode]);
 
   // Lazy-load messages for the active cloud conversation.
   useEffect(() => {
@@ -200,7 +277,47 @@ export function ChatApp() {
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const conversation = conversations.find((item) => item.id === activeId);
+  const isGroupRoom = conversation?.type === "group";
   const messages = conversation?.messages ?? [];
+  const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
+  const hasLoadingMessage = messages.some((message) => message.status === "loading");
+
+  // Active-tab incremental sync for group rooms (paused automatically when tab is hidden).
+  useEffect(() => {
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy) return;
+    let active = true;
+    const poll = () => {
+      if (!active || document.visibilityState !== "visible") return;
+      const options = hasLoadingMessage || !lastSeq ? { limit: 50 } : { after: lastSeq, limit: 50 };
+      void fetchConversationMessages(authToken, activeId, options).then((page) => {
+        if (!active || !page || page.messages.length === 0) return;
+        const incoming = page.messages.map(toLocalMessage);
+        setConversations((items) =>
+          items.map((item) =>
+            item.id === activeId ? { ...item, messages: mergeRoomMessages(item.messages, incoming) } : item
+          )
+        );
+      });
+    };
+    const timer = window.setInterval(poll, 2500);
+    const onVisible = () => { if (document.visibilityState === "visible") poll(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, lastSeq, hasLoadingMessage]);
+
+  // Load room members when member drawer is opened.
+  useEffect(() => {
+    if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
+    const controller = new AbortController();
+    void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
+      if (!controller.signal.aborted && list) setRoomMembers(list);
+    });
+    return () => { controller.abort(); };
+  }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
 
   function newChat() {
@@ -293,6 +410,88 @@ export function ChatApp() {
     } finally { setProfileSaving(false); }
   }
 
+  async function handleCreateGroup() {
+    const title = newGroupName.trim();
+    if (!title || !isAuthSessionValid(auth) || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    const created = await createGroupRoom(auth.token, title);
+    setGroupBusy(false);
+    if (!created) { setError("Could not create study group. Please retry."); return; }
+    const nextConv: Conversation = {
+      id: created.id,
+      title: created.title,
+      updatedAt: created.updatedAt,
+      type: "group",
+      role: created.role,
+      memberCount: created.memberCount,
+      messages: []
+    };
+    cloudLoadedIds.current.add(created.id);
+    setConversations((items) => [nextConv, ...items.filter((item) => item.id !== created.id)].slice(0, 30));
+    setActiveId(created.id);
+    syncChatUrl(created.id);
+    setNewGroupName("");
+    setGroupPanelOpen(false);
+    setMembersOpen(false);
+    setSidebarOpen(false);
+    textarea.current?.focus();
+  }
+
+  async function handleJoinGroup() {
+    const code = extractInviteCode(joinCodeInput);
+    if (code.length < 8 || !isAuthSessionValid(auth) || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    const result = await joinRoomByCode(auth.token, code);
+    setGroupBusy(false);
+    if ("error" in result) { setError(result.error); return; }
+    const joined: Conversation = {
+      id: result.conversation.id,
+      title: result.conversation.title,
+      updatedAt: result.conversation.updatedAt,
+      type: "group",
+      role: result.conversation.role,
+      memberCount: result.conversation.memberCount,
+      messages: []
+    };
+    cloudLoadedIds.current.delete(joined.id);
+    setConversations((items) => [joined, ...items.filter((item) => item.id !== joined.id)].slice(0, 30));
+    setActiveId(joined.id);
+    syncChatUrl(joined.id);
+    setJoinCodeInput("");
+    setGroupPanelOpen(false);
+    setMembersOpen(false);
+    setSidebarOpen(false);
+  }
+
+  async function handleCopyInvite() {
+    if (!isAuthSessionValid(auth) || !activeId || !isGroupRoom) return;
+    const invite = await createRoomInvite(auth.token, activeId);
+    if (!invite) { setError("Could not generate an invite link."); return; }
+    const link = `${window.location.origin}/join?code=${encodeURIComponent(invite.code)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      setInviteCopied(true);
+      window.setTimeout(() => setInviteCopied(false), 2500);
+    } catch {
+      window.prompt("Copy this study group invite link:", link);
+    }
+  }
+
+  async function handleLeaveGroup() {
+    if (!isAuthSessionValid(auth) || !activeId || !isGroupRoom) return;
+    if (!window.confirm("Leave this study group?")) return;
+    const ok = await leaveRoom(auth.token, activeId);
+    if (!ok) { setError("Could not leave this group."); return; }
+    cloudLoadedIds.current.delete(activeId);
+    setConversations((items) => items.filter((item) => item.id !== activeId));
+    setActiveId(null);
+    syncChatUrl(null);
+    setMembersOpen(false);
+    setRoomMembers([]);
+  }
+
   async function send(text = question) {
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > 2000 || sending.current || !ready) return;
@@ -307,6 +506,90 @@ export function ChatApp() {
     const id = activeId ?? crypto.randomUUID();
     const userMessageId = crypto.randomUUID();
     const messageId = crypto.randomUUID();
+
+    if (isGroupRoom && activeId) {
+      const userMsg: Message = {
+        id: userMessageId,
+        role: "user",
+        senderName: auth.name || "You",
+        text: trimmed,
+        includeWeb: useWeb,
+        sections: [],
+        status: "complete"
+      };
+      cloudLoadedIds.current.add(id);
+      setConversations((items) =>
+        items.map((item) =>
+          item.id === id ? { ...item, updatedAt: Date.now(), messages: [...item.messages, userMsg] } : item
+        )
+      );
+      setQuestion("");
+      setBusy(true);
+      setError("");
+      try {
+        const sent = await sendRoomMessage(auth.token, id, { text: trimmed, includeWeb: useWeb, clientMessageId: userMessageId });
+        if ("error" in sent) {
+          if (sent.status === 401) {
+            try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+            setAuth(null);
+          }
+          setError(sent.error);
+          return;
+        }
+        setConversations((items) =>
+          items.map((item) =>
+            item.id === id
+              ? { ...item, messages: mergeRoomMessages(item.messages, [toLocalMessage(sent.message)]) }
+              : item
+          )
+        );
+        if (sent.shouldInvokeBot) {
+          const assistant: Message = {
+            id: messageId,
+            role: "assistant",
+            senderName: "Medeula",
+            text: "",
+            includeWeb: useWeb,
+            sections: [],
+            status: "loading"
+          };
+          setConversations((items) =>
+            items.map((item) =>
+              item.id === id ? { ...item, updatedAt: Date.now(), messages: [...item.messages, assistant] } : item
+            )
+          );
+          const controller = new AbortController();
+          abort.current = controller;
+          try {
+            const response = await fetch(apiUrl("rooms", `${encodeURIComponent(id)}/ask`), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
+              body: JSON.stringify({ question: trimmed, includeWeb: useWeb, messageId, sessionId: sessionId() }),
+              signal: controller.signal
+            });
+            await readChatStream(response, (event) => updateAnswer(id, messageId, (message) => applyEvent(message, event)));
+          } catch (failure) {
+            const stopped = controller.signal.aborted;
+            const msg = stopped ? "Response stopped in this browser." : failure instanceof Error ? failure.message : "Medeula could not answer right now.";
+            if (!stopped) setError(msg);
+            updateAnswer(id, messageId, (answer) => ({
+              ...answer,
+              status: stopped ? "stopped" : "error",
+              sections: answer.sections.length
+                ? answer.sections.map((section) => section.status === "loading" ? { ...section, status: stopped ? "stopped" : "error", notice: msg } : section)
+                : [{ kind: "books", text: "", sources: [], status: stopped ? "stopped" : "error", notice: msg }]
+            }));
+          }
+        }
+      } finally {
+        sending.current = false;
+        abort.current = null;
+        setBusy(false);
+        textarea.current?.focus();
+      }
+      return;
+    }
+
     const user: Message = { id: userMessageId, role: "user", text: trimmed, includeWeb: useWeb, sections: [], status: "complete" };
     const assistant: Message = { id: messageId, role: "assistant", text: "", includeWeb: useWeb, sections: [], status: "loading" };
     const history = requestHistory(messages);
@@ -369,17 +652,41 @@ export function ChatApp() {
     return <Onboarding name={auth.name} saving={profileSaving} error={profileError} onSubmit={(profile) => void saveProfile(profile)} />;
   }
 
+  const groupConversations = conversations.filter((item) => item.type === "group");
+  const directConversations = conversations.filter((item) => item.type !== "group");
+
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
-      <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
-      <div className="history-heading">YOUR CONVERSATIONS<span>{conversations.length.toString().padStart(2, "0")}</span></div>
+      <div className="sidebar-actions">
+        <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
+        {cloudAvailable && <button className="new-group-btn" type="button" onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="user" size={15} />{groupPanelOpen ? "Close group panel" : "New / Join study group"}</button>}
+      </div>
+      {cloudAvailable && groupPanelOpen && <div className="group-panel">
+        <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleCreateGroup(); }}>
+          <input type="text" placeholder="Study group name..." value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} maxLength={100} disabled={groupBusy} />
+          <button type="submit" disabled={groupBusy || !newGroupName.trim()}>Create</button>
+        </form>
+        <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleJoinGroup(); }}>
+          <input type="text" placeholder="Paste invite link or code..." value={joinCodeInput} onChange={(event) => setJoinCodeInput(event.target.value)} maxLength={200} disabled={groupBusy} />
+          <button type="submit" disabled={groupBusy || joinCodeInput.trim().length < 8}>Join</button>
+        </form>
+      </div>}
+      {cloudAvailable && groupConversations.length > 0 && <>
+        <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
+        <nav className="history-list group-list" aria-label="Study groups">
+          {groupConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
+            <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span><small className="group-count">{item.memberCount ?? 1}</small></button>
+          </div>)}
+        </nav>
+      </>}
+      <div className="history-heading">YOUR CONVERSATIONS<span>{directConversations.length.toString().padStart(2, "0")}</span></div>
       <nav className="history-list" aria-label="Saved conversations">
-        {conversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
-        {conversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+        {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
+        {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
+          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
           <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
         </div>)}
       </nav>
@@ -399,11 +706,41 @@ export function ChatApp() {
     </aside>
 
     <main className="main-panel">
-      <header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button><span className="workspace-icon"><Icon name="book" size={16}/></span><span>Medical reading room</span><span className="topbar-divider">/</span><span className="muted">{messages.length ? "Conversation" : "New conversation"}</span></div><div className="topbar-actions"><ThemeToggle /><div className="model-pill"><span/>GPT-6 Luna</div></div></header>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
+          <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
+          <span>{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</span>
+          <span className="topbar-divider">/</span>
+          <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+        </div>
+        <div className="topbar-actions">
+          {isGroupRoom && <>
+            <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Copied link!" : "Copy invite"}</button>
+            <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
+          </>}
+          <ThemeToggle />
+          <div className="model-pill"><span/>GPT-6 Luna</div>
+        </div>
+      </header>
+      {isGroupRoom && membersOpen && <div className="room-members-bar">
+        <div className="room-members-list">
+          {roomMembers.length === 0 ? <span className="muted">Loading members...</span> : roomMembers.map((member) => (
+            <span className="member-chip" key={member.userId}>{member.displayName}{member.role === "owner" ? <small>Owner</small> : null}</span>
+          ))}
+        </div>
+        <button type="button" className="room-leave-btn" onClick={() => void handleLeaveGroup()}>Leave group</button>
+      </div>}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
       <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
-        {!messages.length ? <div className="welcome">
+        {!messages.length ? (isGroupRoom ? <div className="welcome">
+          <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
+          <h1>{conversation?.title || "Study group"}</h1>
+          <p className="welcome-description">Discuss cases and concepts together.<br/>Tag <strong>@medeula</strong> in any message whenever you want a grounded textbook &amp; web answer.</p>
+          <div className="welcome-rule"/>
+          <p className="grounding-note"><Icon name="check" size={14}/>Share the invite link from the top bar so peers can join.</p>
+        </div> : <div className="welcome">
           <div className="eyebrow"><span/>GROUNDED IN YOUR BOOKS</div>
           <h1>A question is a<br/>good place to <em>start.</em></h1>
           <p className="welcome-description">Make sense of the medicine you read.<br/>Explore concepts, connect ideas, and trace every answer<br className="desktop-break"/> back to its source.</p>
@@ -411,8 +748,8 @@ export function ChatApp() {
           <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
           <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
           <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
-        </div> : <div className="message-list">{messages.map((message) => message.role === "user"
-          ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
+        </div>) : <div className="message-list">{messages.map((message) => message.role === "user"
+          ? <div className="user-message" key={message.id}><div className="user-label">{isGroupRoom ? (message.senderName || "MEMBER").toUpperCase() : "YOU"}<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
           : <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>)}<div ref={bottom}/></div>}
       </div>
 
@@ -420,8 +757,8 @@ export function ChatApp() {
         {error && <div className="request-error" role="alert">{error}<button aria-label="Dismiss message" onClick={() => setError("")}><Icon name="close" size={14}/></button></div>}
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
           <label className="sr-only" htmlFor="question">Your medical book question</label>
-          <textarea ref={textarea} id="question" placeholder="What would you like to understand?" value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={2000} rows={2} disabled={busy} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
-          <div className="composer-toolbar"><div className="composer-tools"><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={2000} rows={2} disabled={busy} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={() => { setQuestion((prev) => prev.toLowerCase().includes("@medeula") ? prev : `@medeula ${prev}`); textarea.current?.focus(); }}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>

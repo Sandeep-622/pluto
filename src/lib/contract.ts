@@ -221,6 +221,48 @@ export const importConversationsRequestSchema = z.object({
 }).strict();
 export type ImportConversationsRequest = z.infer<typeof importConversationsRequestSchema>;
 
+export const roomMemberSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  picture: z.string().url().max(2048).optional(),
+  role: conversationRoleSchema,
+  joinedAt: z.number()
+});
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+
+export const createRoomRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
+
+export const joinRoomRequestSchema = z.object({
+  code: z.string().trim().min(8).max(120)
+}).strict();
+export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
+
+export const roomMessageRequestSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  clientMessageId: trackingIdSchema.optional()
+}).strict();
+export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
+
+export const roomAskRequestSchema = z.object({
+  question: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  messageId: trackingIdSchema.optional(),
+  sessionId: trackingIdSchema.optional()
+}).strict();
+export type RoomAskRequest = z.infer<typeof roomAskRequestSchema>;
+
+export function hasMedeulaMention(text: string): boolean {
+  return /(?:^|\s)(?:@medeula|\/ask)(?:\b|$)/i.test(text);
+}
+
+export function stripMedeulaMention(text: string): string {
+  return text.replace(/(?:^|\s)(?:@medeula|\/ask)(?:\b|:|,)?/gi, " ").replace(/\s+/g, " ").trim();
+}
+
 export function applyChatEventToSections(sections: AnswerSection[], event: ChatEvent): AnswerSection[] {
   if (event.type === "done") return sections;
   const next = [...sections];

@@ -1,5 +1,6 @@
 import { TableClient, TableServiceClient } from "@azure/data-tables";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type {
   AnswerSection,
   CloudMessage,
@@ -9,12 +10,14 @@ import type {
   FeedbackReason,
   FeedbackValue,
   ImportConversationInput,
+  RoomMember,
   SenderType
 } from "../../../src/lib/contract";
 
 export type StoreUser = {
   userId: string;
   name?: string;
+  picture?: string;
 };
 
 export type ListMessagesOptions = {
@@ -87,17 +90,59 @@ export interface ChatStore {
     user: StoreUser,
     conversations: ImportConversationInput[]
   ): Promise<{ imported: number }>;
+  createGroupRoom(user: StoreUser, title: string, now?: number): Promise<ConversationSummary>;
+  listRoomMembers(userId: string, conversationId: string): Promise<RoomMember[] | undefined>;
+  createRoomInvite(
+    userId: string,
+    conversationId: string,
+    ttlMs?: number
+  ): Promise<{ code: string; expiresAt: number } | undefined>;
+  joinRoomByInvite(
+    user: StoreUser,
+    code: string,
+    now?: number
+  ): Promise<{ conversation: ConversationSummary; alreadyMember: boolean } | { error: string; status: number }>;
+  removeRoomMember(
+    actorUserId: string,
+    conversationId: string,
+    targetUserId: string
+  ): Promise<{ ok: true } | { ok: false; error: string; status: number }>;
+  tryAcquireBotLock(conversationId: string, lockMs?: number, now?: number): Promise<string | undefined>;
+  releaseBotLock(conversationId: string, lockId: string): Promise<void>;
 }
 
 type ConversationMetaRow = {
   partitionKey: string;
   rowKey: string;
+  etag?: string;
   type: ConversationType;
   title: string;
   createdBy: string;
   createdAt: number;
   updatedAt: number;
   memberCount: number;
+  botLockId?: string;
+  botBusyUntil?: number;
+};
+
+type RoomMemberRow = {
+  partitionKey: string;
+  rowKey: string;
+  userId: string;
+  displayName: string;
+  picture?: string;
+  role: ConversationRole;
+  joinedAt: number;
+};
+
+type RoomInviteRow = {
+  partitionKey: string;
+  rowKey: string;
+  conversationId: string;
+  createdBy: string;
+  createdAt: number;
+  expiresAt: number;
+  revoked?: boolean;
 };
 
 type UserConversationRow = {
@@ -139,16 +184,26 @@ type BlobPayload = {
 const TABLES = {
   conversations: "plutoconversations",
   userConversations: "plutouserconversations",
-  messages: "plutomessages"
+  messages: "plutomessages",
+  roomMembers: "plutoroommembers",
+  invites: "plutoinvites"
 } as const;
 
 const BLOB_CONTAINER = "pluto-chat-blobs";
 const META_ROW_KEY = "meta";
+const INVITE_ROW_KEY = "invite";
 const INLINE_BYTE_LIMIT = 30_000;
+const MAX_ROOM_MEMBERS = 25;
+const DEFAULT_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function hashInviteCode(code: string): string {
+  return createHash("sha256").update(code).digest("hex");
+}
 
 export interface TableLike {
   getEntity<T extends object>(partitionKey: string, rowKey: string): Promise<T>;
   upsertEntity(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace"): Promise<unknown>;
+  updateEntity?(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace", options?: { etag?: string }): Promise<unknown>;
   deleteEntity(partitionKey: string, rowKey: string): Promise<unknown>;
   listEntities<T extends object>(options?: { queryOptions?: { filter?: string } }): AsyncIterable<T>;
 }
@@ -532,22 +587,44 @@ export function createAzureStorageChatStore(
       }
 
       const preview = previewText(message.text, message.sections);
+      const pk = safeKey(conversationId);
+      let isGroup = false;
       if (convTable) {
+        const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+        isGroup = meta?.type === "group";
         await convTable.upsertEntity(
-          { partitionKey: safeKey(conversationId), rowKey: META_ROW_KEY, updatedAt: createdAt },
+          { partitionKey: pk, rowKey: META_ROW_KEY, updatedAt: createdAt },
           "Merge"
         );
       }
       if (userConvTable) {
-        await userConvTable.upsertEntity(
-          clean({
-            partitionKey: safeKey(user.userId),
-            rowKey: safeKey(conversationId),
-            updatedAt: createdAt,
-            lastPreview: preview || undefined
-          }),
-          "Merge"
-        );
+        if (isGroup) {
+          const membersTable = await provider.openTable(TABLES.roomMembers);
+          if (membersTable) {
+            const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+            for await (const member of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
+              await userConvTable.upsertEntity(
+                clean({
+                  partitionKey: safeKey(member.userId),
+                  rowKey: pk,
+                  updatedAt: createdAt,
+                  lastPreview: preview || undefined
+                }),
+                "Merge"
+              );
+            }
+          }
+        } else {
+          await userConvTable.upsertEntity(
+            clean({
+              partitionKey: safeKey(user.userId),
+              rowKey: pk,
+              updatedAt: createdAt,
+              lastPreview: preview || undefined
+            }),
+            "Merge"
+          );
+        }
       }
 
       return {
@@ -717,6 +794,279 @@ export function createAzureStorageChatStore(
         }
       }
       return { imported };
+    },
+
+    async createGroupRoom(user: StoreUser, title: string, now = Date.now()): Promise<ConversationSummary> {
+      const conversationId = randomUUID();
+      const pk = safeKey(conversationId);
+      const uid = safeKey(user.userId);
+      const cleanTitle = title.trim().slice(0, 100) || "Study group";
+      const convTable = await provider.openTable(TABLES.conversations);
+      const userConvTable = await provider.openTable(TABLES.userConversations);
+      const membersTable = await provider.openTable(TABLES.roomMembers);
+
+      if (convTable) {
+        const meta: ConversationMetaRow = {
+          partitionKey: pk,
+          rowKey: META_ROW_KEY,
+          type: "group",
+          title: cleanTitle,
+          createdBy: user.userId,
+          createdAt: now,
+          updatedAt: now,
+          memberCount: 1
+        };
+        await convTable.upsertEntity(clean(meta), "Replace");
+      }
+
+      if (membersTable) {
+        const memberRow: RoomMemberRow = clean({
+          partitionKey: pk,
+          rowKey: uid,
+          userId: user.userId,
+          displayName: user.name?.trim() || "Member",
+          picture: user.picture,
+          role: "owner",
+          joinedAt: now
+        });
+        await membersTable.upsertEntity(memberRow, "Replace");
+      }
+
+      const summary: ConversationSummary = {
+        id: conversationId,
+        type: "group",
+        title: cleanTitle,
+        role: "owner",
+        createdAt: now,
+        updatedAt: now,
+        memberCount: 1
+      };
+
+      if (userConvTable) {
+        const userRow: UserConversationRow = {
+          partitionKey: uid,
+          rowKey: pk,
+          conversationId,
+          type: "group",
+          title: cleanTitle,
+          role: "owner",
+          createdAt: now,
+          updatedAt: now,
+          memberCount: 1
+        };
+        await userConvTable.upsertEntity(clean(userRow), "Replace");
+      }
+
+      return summary;
+    },
+
+    async listRoomMembers(userId: string, conversationId: string): Promise<RoomMember[] | undefined> {
+      const member = await this.assertMember(userId, conversationId);
+      if (!member) return undefined;
+      const membersTable = await provider.openTable(TABLES.roomMembers);
+      if (!membersTable) return [];
+      const pk = safeKey(conversationId);
+      const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+      const members: RoomMember[] = [];
+      for await (const row of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
+        members.push({
+          userId: row.userId,
+          displayName: row.displayName,
+          picture: row.picture,
+          role: row.role === "owner" ? "owner" : "member",
+          joinedAt: Number(row.joinedAt) || 0
+        });
+      }
+      members.sort((a, b) => (a.role === b.role ? a.joinedAt - b.joinedAt : a.role === "owner" ? -1 : 1));
+      return members;
+    },
+
+    async createRoomInvite(
+      userId: string,
+      conversationId: string,
+      ttlMs = DEFAULT_INVITE_TTL_MS
+    ): Promise<{ code: string; expiresAt: number } | undefined> {
+      const member = await this.assertMember(userId, conversationId);
+      if (!member || member.type !== "group") return undefined;
+      const invitesTable = await provider.openTable(TABLES.invites);
+      if (!invitesTable) return undefined;
+      const code = randomBytes(18).toString("base64url");
+      const now = Date.now();
+      const expiresAt = now + ttlMs;
+      const row: RoomInviteRow = {
+        partitionKey: hashInviteCode(code),
+        rowKey: INVITE_ROW_KEY,
+        conversationId,
+        createdBy: userId,
+        createdAt: now,
+        expiresAt
+      };
+      await invitesTable.upsertEntity(row, "Replace");
+      return { code, expiresAt };
+    },
+
+    async joinRoomByInvite(
+      user: StoreUser,
+      code: string,
+      now = Date.now()
+    ): Promise<{ conversation: ConversationSummary; alreadyMember: boolean } | { error: string; status: number }> {
+      const invitesTable = await provider.openTable(TABLES.invites);
+      const convTable = await provider.openTable(TABLES.conversations);
+      const membersTable = await provider.openTable(TABLES.roomMembers);
+      const userConvTable = await provider.openTable(TABLES.userConversations);
+      if (!invitesTable || !convTable || !membersTable || !userConvTable) {
+        return { error: "Cloud chat storage is not configured.", status: 503 };
+      }
+
+      const invite = await findEntity<RoomInviteRow>(invitesTable, hashInviteCode(code.trim()), INVITE_ROW_KEY);
+      if (!invite || invite.revoked) return { error: "This invite link is invalid.", status: 404 };
+      if (Number(invite.expiresAt) < now) return { error: "This invite link has expired.", status: 410 };
+
+      const pk = safeKey(invite.conversationId);
+      const uid = safeKey(user.userId);
+      const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+      if (!meta || meta.type !== "group") return { error: "Group room no longer exists.", status: 404 };
+
+      const existing = await findEntity<UserConversationRow>(userConvTable, uid, pk);
+      if (existing) {
+        return { conversation: toSummary(existing), alreadyMember: true };
+      }
+
+      const existingMembers: RoomMemberRow[] = [];
+      const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+      for await (const row of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
+        existingMembers.push(row);
+      }
+      if (existingMembers.length >= MAX_ROOM_MEMBERS) {
+        return { error: `This group has reached the ${MAX_ROOM_MEMBERS}-member limit.`, status: 409 };
+      }
+
+      const nextCount = existingMembers.length + 1;
+      await membersTable.upsertEntity(
+        clean({
+          partitionKey: pk,
+          rowKey: uid,
+          userId: user.userId,
+          displayName: user.name?.trim() || "Member",
+          picture: user.picture,
+          role: "member",
+          joinedAt: now
+        }),
+        "Replace"
+      );
+
+      await convTable.upsertEntity(
+        { partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount, updatedAt: now },
+        "Merge"
+      );
+
+      const newSummary: UserConversationRow = {
+        partitionKey: uid,
+        rowKey: pk,
+        conversationId: invite.conversationId,
+        type: "group",
+        title: meta.title,
+        role: "member",
+        createdAt: Number(meta.createdAt) || now,
+        updatedAt: now,
+        memberCount: nextCount
+      };
+      await userConvTable.upsertEntity(clean(newSummary), "Replace");
+
+      for (const m of existingMembers) {
+        await userConvTable.upsertEntity(
+          { partitionKey: safeKey(m.userId), rowKey: pk, memberCount: nextCount },
+          "Merge"
+        );
+      }
+
+      return { conversation: toSummary(newSummary), alreadyMember: false };
+    },
+
+    async removeRoomMember(
+      actorUserId: string,
+      conversationId: string,
+      targetUserId: string
+    ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+      const actor = await this.assertMember(actorUserId, conversationId);
+      if (!actor || actor.type !== "group") return { ok: false, error: "Group room not found.", status: 404 };
+      if (actorUserId !== targetUserId && actor.role !== "owner") {
+        return { ok: false, error: "Only the group owner can remove other members.", status: 403 };
+      }
+
+      const pk = safeKey(conversationId);
+      const targetKey = safeKey(targetUserId);
+      const membersTable = await provider.openTable(TABLES.roomMembers);
+      const userConvTable = await provider.openTable(TABLES.userConversations);
+      const convTable = await provider.openTable(TABLES.conversations);
+
+      if (membersTable) {
+        await membersTable.deleteEntity(pk, targetKey).catch((error: unknown) => {
+          if (statusOf(error) !== 404) throw error;
+        });
+      }
+      if (userConvTable) {
+        await userConvTable.deleteEntity(targetKey, pk).catch((error: unknown) => {
+          if (statusOf(error) !== 404) throw error;
+        });
+      }
+
+      if (membersTable && convTable && userConvTable) {
+        const remaining: RoomMemberRow[] = [];
+        const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+        for await (const row of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
+          remaining.push(row);
+        }
+        const nextCount = remaining.length;
+        if (nextCount > 0) {
+          await convTable.upsertEntity({ partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount }, "Merge");
+          for (const m of remaining) {
+            await userConvTable.upsertEntity({ partitionKey: safeKey(m.userId), rowKey: pk, memberCount: nextCount }, "Merge");
+          }
+        }
+      }
+
+      return { ok: true };
+    },
+
+    async tryAcquireBotLock(conversationId: string, lockMs = 120_000, now = Date.now()): Promise<string | undefined> {
+      const convTable = await provider.openTable(TABLES.conversations);
+      if (!convTable) return randomUUID();
+      const pk = safeKey(conversationId);
+      const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+      if (!meta) return undefined;
+      if (meta.botBusyUntil && Number(meta.botBusyUntil) > now) return undefined;
+
+      const lockId = randomUUID();
+      const update = {
+        partitionKey: pk,
+        rowKey: META_ROW_KEY,
+        botLockId: lockId,
+        botBusyUntil: now + lockMs
+      };
+      try {
+        if (convTable.updateEntity && meta.etag) {
+          await convTable.updateEntity(update, "Merge", { etag: meta.etag });
+        } else {
+          await convTable.upsertEntity(update, "Merge");
+        }
+        return lockId;
+      } catch (error) {
+        if (statusOf(error) === 412) return undefined;
+        throw error;
+      }
+    },
+
+    async releaseBotLock(conversationId: string, lockId: string): Promise<void> {
+      const convTable = await provider.openTable(TABLES.conversations);
+      if (!convTable) return;
+      const pk = safeKey(conversationId);
+      const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+      if (!meta || meta.botLockId !== lockId) return;
+      await convTable.upsertEntity(
+        { partitionKey: pk, rowKey: META_ROW_KEY, botLockId: "", botBusyUntil: 0 },
+        "Merge"
+      );
     }
   };
 }
