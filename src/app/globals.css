@@ -285,7 +285,8 @@ a.source-card:hover { border-color: var(--accent); background: var(--surface-act
 .landing-signin-slot { padding: 14px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; justify-content: center; }
 .landing-card-note { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 10px; color: var(--muted); margin: 16px 0 0; }
 .landing-footer { max-width: 1020px; width: 100%; margin: 0 auto; padding-top: 8px; }
-.google-signin-wrap { min-height: 40px; display: flex; align-items: center; }
+.google-signin-wrap { min-height: 40px; display: flex; align-items: center; color-scheme: light; }
+.google-signin-wrap iframe { color-scheme: light; }
 .google-signin-wrap.disabled { opacity: .5; pointer-events: none; }
 .auth-error-inline { color: var(--danger-text); font-size: 11px; margin: 0; }
 
