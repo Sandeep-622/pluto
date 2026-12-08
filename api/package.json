@@ -19,12 +19,12 @@
   "dependencies": {
     "@azure/data-tables": "^13.3.2",
     "@azure/functions": "4.17.1",
+    "@azure/storage-blob": "12.34.0",
     "google-auth-library": "^11.3.4",
     "openai": "7.57.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@azure/storage-blob": "12.34.0",
     "@types/node": "^24.0.0",
     "azure-functions-core-tools": "4.16.1",
     "azurite": "3.37.0",
