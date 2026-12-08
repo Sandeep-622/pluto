@@ -1,5 +1,10 @@
 # Progress
 
+## Optional treatment visuals and quiet empty results (2026-12-08)
+- Reproduced the reported treatment-image gap: the original request returned 18 text results and no images. An explicit visual-search request returned three structured images and two website citations; Chromium loaded all three original public assets. Exactly two approved Responses requests were used, reporting five underlying searches total. No book calls, generated diagrams or production changes.
+- Web input/instructions now explicitly seek relevant published visuals when useful, accepting treatment/repair/rehabilitation illustrations alongside preferred flowcharts. Images are optional: zero, one or two can be appropriate; three remains only a maximum. No image-only retry or extra model/tool-call budget.
+- Empty results no longer emit the no-images notice. The frontend hides empty galleries and legacy no-image notices in saved answers, retaining cited text and genuine image-load fallbacks. Verified the final optional-image changes with 139 unit tests, three focused desktop/mobile/history browser scenarios, lint/types, both builds and artifact checks; four-known-secret scan found zero leaks across 123 source/build files. The final optional/quiet-empty wording was verified offline, not with further paid calls.
+
 ## PR #30 review: local-network image hostnames (2026-12-08)
 - Blocked `home.arpa` and all its subdomains in the shared image/source/thumbnail URL schema, using exact-host/suffix boundaries without blocking unrelated hostnames containing that text. Invalid provider images/source pages are dropped; invalid optional thumbnails are omitted while safe cited text/images remain available.
 - Reproduced the bypass before the fix, then verified 136 unit tests, three focused desktop/mobile image/flowchart browser scenarios, lint/types, both builds and artifact checks. Four-known-secret scan found zero leaks across 123 source/build files. No live model/Search calls or deployment.

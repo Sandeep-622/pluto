@@ -69,7 +69,7 @@ function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; no
     const parsed = webImageSchema.safeParse(image);
     return parsed.success ? [parsed.data] : [];
   }).slice(0, 3);
-  if (!safeImages.length && !notice) return null;
+  if (!safeImages.length) return null;
   return <div className="web-images" role="region" aria-label="Web images and flowcharts">
     <h4>Web images and flowcharts</h4>
     {safeImages.length > 0 && <p className="web-images-note">Images and published flowcharts load from external websites, not your books. Check the source, date, patient population and usage rights; these visuals are not verified medical guidance or a personal treatment plan.</p>}

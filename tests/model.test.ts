@@ -82,7 +82,7 @@ describe("model request boundaries", () => {
     expect(body.input).not.toContain("Private excerpt");
     expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] }));
     expect(usage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
-    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", images: [], imageNotice: "No suitable web images were returned for this question." }));
+    expect(events).toContainEqual({ type: "sources", section: "web", images: [], sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] });
   });
 
   it("uses only validated provider image results, deduplicates and caps results even when Azure returns too many", async () => {
@@ -128,6 +128,55 @@ describe("model request boundaries", () => {
       images: [{ url: imageUrl, sourceUrl, caption: "Published asthma treatment algorithm" }],
       sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }]
     }));
+  });
+
+  it("explicitly requests images for a treatment question and accepts a published treatment illustration, not only flowcharts", async () => {
+    const sourceUrl = "https://education.example.org/rotator-cuff-treatment";
+    const imageUrl = "https://images.example.org/rotator-cuff-repair.png";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, [{
+      type: "image_result", image_url: imageUrl, source_website_url: sourceUrl, caption: "Published rotator cuff repair illustration"
+    }]));
+    vi.stubGlobal("fetch", fetcher);
+    const events: ChatEvent[] = [];
+    const question = "What is the treatment for rotator cuff tear.";
+    await streamModel({ question, includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true, (event) => events.push(event), new AbortController().signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.input).toMatch(/^Answer the current question using cited web text/);
+    expect(body.input).toContain("When a visual would help, find relevant published images");
+    expect(body.input).toContain("Include explicit visual-search terms");
+    expect(body.input).toContain("three is only a maximum, not a target");
+    expect(body.input).toContain(`Current question:\n${question}`);
+    expect(body.input).not.toContain("Private excerpt");
+    expect(body.instructions).toContain("treatment, repair or rehabilitation illustration");
+    expect(body.instructions).toContain("not the only acceptable visual");
+    expect(body.max_tool_calls).toBe(1);
+    expect(events).toContainEqual({
+      type: "sources", section: "web",
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }],
+      images: [{ url: imageUrl, sourceUrl, caption: "Published rotator cuff repair illustration" }]
+    });
+  });
+
+  it.each([0, 2])("preserves %s image results without filling a three-image quota or announcing empty results", async (count) => {
+    const sourceUrl = "https://education.example.org/treatment";
+    const results = Array.from({ length: count }, (_, index) => ({
+      type: "image_result", image_url: `https://images.example.org/treatment-${index}.png`, source_website_url: sourceUrl
+    }));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, results));
+    vi.stubGlobal("fetch", fetcher);
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Explain the treatment options", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(events).toContainEqual({
+      type: "sources", section: "web",
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }],
+      images: results.map((result) => ({ url: result.image_url, sourceUrl }))
+    });
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.instructions).toContain("Images are optional and query-dependent");
+    expect(body.instructions).toContain("Do not seek images merely to fill the gallery");
+    expect(body.instructions).toContain("Do not announce missing images unless the user specifically requested a visual");
   });
 
   it("rejects malformed or unsafe image metadata without losing a valid text answer, and does not trust an unsafe thumbnail", async () => {
