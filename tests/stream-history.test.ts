@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { readChatStream } from "@/lib/stream";
 import { requestHistory, restoreHistory, type Message } from "@/lib/history";
-import type { ChatEvent } from "@/lib/contract";
+import { streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
 
 describe("chat transport and history", () => {
   it("decodes events across network and Unicode byte boundaries", async () => {
@@ -22,6 +23,35 @@ describe("chat transport and history", () => {
     expect(answer.status).toBe("stopped");
     expect(answer.sections[0].status).toBe("stopped");
     expect(answer.includeWeb).toBe(true);
+  });
+  it("transports and restores sourced web images without sending them into later model context", async () => {
+    const image = { url: "https://images.example.org/nephron.png", sourceUrl: "https://education.example.org/nephron", caption: "Labeled nephron" };
+    const events: ChatEvent[] = [{ type: "sources", section: "web", sources: [], images: [image] }, { type: "done" }];
+    const received: ChatEvent[] = [];
+    await readChatStream(new Response(events.map((event) => JSON.stringify(event)).join("\n")), (event) => received.push(event));
+    expect(received).toEqual(events);
+    const messages: Message[] = [
+      { id: "user", role: "user", text: "Show a nephron", includeWeb: true, status: "complete", sections: [] },
+      { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections: [{ kind: "web", text: "Web explanation", sources: [], images: [image], imageNotice: "Image availability varies.", status: "complete" }] }
+    ];
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Nephron", updatedAt: 1, messages }] });
+    expect(restoreHistory(saved)[0].messages[1].sections[0]).toMatchObject({ images: [image], imageNotice: "Image availability varies." });
+    expect(requestHistory(messages)).toEqual([{ role: "user", content: "Show a nephron", includeWeb: true }]);
+    expect(streamEventSchema.safeParse({ type: "sources", section: "books", sources: [], images: [image] }).success).toBe(false);
+    expect(streamEventSchema.safeParse({ type: "sources", section: "web", sources: [], images: Array(4).fill(image) }).success).toBe(false);
+    const legacySourcesEvent = z.object({ type: z.literal("sources"), section: z.enum(["web", "books"]), sources: z.array(z.unknown()) });
+    expect(legacySourcesEvent.parse(events[0])).toEqual({ type: "sources", section: "web", sources: [] });
+  });
+  it.each([
+    "not a URL", "javascript:alert(1)", "data:image/svg+xml,<svg/>", "http://images.example.org/image.png",
+    "https://reader:password@images.example.org/image.png", "https://images.example.org:8443/image.png",
+    "https://localhost/image.png", "https://test.local/image.png", "https://test.internal/image.png",
+    "https://127.0.0.1/image.png", "https://10.0.0.1/image.png", "https://2130706433/image.png",
+    "https://[::1]/image.png", "https://[::ffff:127.0.0.1]/image.png"
+  ])("rejects unsafe image and source URLs: %s", (url) => {
+    const valid = "https://images.example.org/image.png";
+    expect(webImageSchema.safeParse({ url, sourceUrl: valid }).success).toBe(false);
+    expect(webImageSchema.safeParse({ url: valid, sourceUrl: url }).success).toBe(false);
   });
   it("never forwards earlier generated book or web text as evidence", () => {
     const messages: Message[] = [
