@@ -29,7 +29,10 @@ function applyEvent(message: Message, event: ChatEvent): Message {
   }
   let section: AnswerSection = { ...sections[index] };
   if (event.type === "delta") section.text += event.text;
-  if (event.type === "sources") section.sources = event.sources;
+  if (event.type === "sources") {
+    section.sources = event.sources;
+    if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
+  }
   if (event.type === "notice") section.notice = event.message;
   if (event.type === "error") section = { ...section, status: "error", notice: event.message };
   if (event.type === "section-done") section.status = "complete";

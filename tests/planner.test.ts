@@ -40,6 +40,44 @@ describe("structured medical query planning", () => {
     expect(result.instructions).toContain("Preserve all explicit facts, units, negations");
   });
 
+  it("supplies bounded disease-overview expansion instructions without rewriting the user's question or requesting tools", () => {
+    const question = "What is asthma?";
+    const result = plannerRequest({ ...request, question });
+    expect(JSON.parse(result.input).currentQuestion).toBe(question);
+    expect(result.instructions).toContain("up to three closely related evidence-seeking facets");
+    expect(result.instructions).toContain("treatment/management and medicines");
+    expect(result.instructions).toContain("cure versus long-term control");
+    expect(result.instructions).toContain("Keep standaloneQuestion faithful");
+    expect(result.instructions).toContain("not new patient facts");
+    expect(result.instructions).toContain("Do not broaden narrow questions");
+    expect(result).not.toHaveProperty("tools");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("uses overview context in the existing single hybrid request without introducing population or book exclusions", async () => {
+    const overview = { ...request, question: "What is asthma?" };
+    const overviewPlan: QueryPlan = {
+      ...plan, standaloneQuestion: overview.question,
+      searchQuery: "What is asthma? asthma overview treatment management medicines long-term control",
+      specialties: ["internal medicine"], keywords: ["asthma", "treatment", "long-term control"]
+    };
+    fetcher.mockResolvedValueOnce(reply(overviewPlan)).mockResolvedValueOnce(Response.json({ value: [{
+      chunk_id: "overview-chunk", title: "Clinical Medicine.pdf",
+      chunk: "A synthetic book excerpt supplies enough readable source material for this offline retrieval integration check. It makes no clinical treatment claims.",
+      ...indexedMetadata(bookCatalog.find((book) => book.bookId === "100-cases-clinical-medicine")!)
+    }] }));
+    const result = await retrieveBooks(overview, new AbortController().signal);
+    expect(result.plan).toEqual(overviewPlan);
+    expect(result.evidence).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const search = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(search.search).toContain(overview.question);
+    expect(search.search).toContain("treatment management medicines long-term control");
+    expect(search.filter).not.toContain("search.in");
+    expect(search.filter).not.toContain("population_scope ne");
+    expect(search.vectorQueries).toHaveLength(1);
+  });
+
   it("retrieves once when the live headache plan supplies book IDs with no source preference", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     const headache = { ...request, question: "What do the indexed books explain about the causes of headache?" };

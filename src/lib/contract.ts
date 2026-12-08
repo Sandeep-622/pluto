@@ -8,12 +8,32 @@ export const sourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 
+const publicImageUrlSchema = z.string().max(4096).url().refine((value) => {
+  const parsed = safeUrl(value);
+  if (!parsed) return false;
+  const url = new URL(parsed);
+  return url.protocol === "https:" && !url.username && !url.password && !url.port
+    && /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(url.hostname)
+    && !/\.(?:localhost|local|internal|lan|home|invalid)$/i.test(url.hostname)
+    && !/(?:^|\.)home\.arpa$/i.test(url.hostname);
+}, "Images must use a public HTTPS URL without credentials or a custom port.").transform((value) => new URL(value).href);
+
+export const webImageSchema = z.object({
+  url: publicImageUrlSchema,
+  sourceUrl: publicImageUrlSchema,
+  thumbnailUrl: publicImageUrlSchema.optional(),
+  caption: z.string().trim().min(1).max(1000).optional()
+});
+export type WebImage = z.infer<typeof webImageSchema>;
+
 export const sectionStateSchema = z.object({
   kind: sectionSchema,
   text: z.string(),
   sources: z.array(sourceSchema).max(50),
   status: z.enum(["loading", "complete", "error", "stopped"]),
-  notice: z.string().optional()
+  notice: z.string().optional(),
+  images: z.array(webImageSchema).max(3).optional(),
+  imageNotice: z.string().max(300).optional()
 });
 export type AnswerSection = z.infer<typeof sectionStateSchema>;
 
@@ -115,7 +135,10 @@ export type TrackRequest = z.infer<typeof trackRequestSchema>;
 export const streamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("start"), section: sectionSchema }),
   z.object({ type: z.literal("delta"), section: sectionSchema, text: z.string() }),
-  z.object({ type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema) }),
+  z.object({
+    type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema),
+    images: z.array(webImageSchema).max(3).optional(), imageNotice: z.string().max(300).optional()
+  }).refine((event) => event.section === "web" || (event.images === undefined && event.imageNotice === undefined), "Images belong only to web findings."),
   z.object({ type: z.literal("notice"), section: sectionSchema, message: z.string() }),
   z.object({ type: z.literal("section-done"), section: sectionSchema }),
   z.object({ type: z.literal("error"), section: sectionSchema, message: z.string() }),

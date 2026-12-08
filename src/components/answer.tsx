@@ -1,5 +1,8 @@
+"use client";
+
+import { useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { feedbackReasonOptions, safeUrl, type AnswerSection, type FeedbackReason, type FeedbackValue } from "@/lib/contract";
+import { feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type FeedbackReason, type FeedbackValue, type WebImage } from "@/lib/contract";
 import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({
@@ -49,6 +52,7 @@ function Section({ section, includeWeb, onCitationClick }: { section: AnswerSect
       },
       img: () => null
     }}>{section.text}</ReactMarkdown></div>
+    {includeWeb && section.kind === "web" && <WebImages images={section.images ?? []} notice={section.imageNotice} onCitationClick={onCitationClick} />}
     {section.sources.length > 0 && <div className="sources" aria-label={`${section.kind === "web" ? "Website" : "Book"} citations`}>
       <div className="sources-label">{section.kind === "web" ? "WEBSITE SOURCES" : "BOOK SOURCES"}</div>
       <div className="source-list">{section.sources.map((source) => source.kind === "web" && safeUrl(source.url)
@@ -58,4 +62,38 @@ function Section({ section, includeWeb, onCitationClick }: { section: AnswerSect
     {section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     {section.status === "stopped" && <p className="section-notice">Response stopped. This section may be incomplete.</p>}
   </section>;
+}
+
+function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; notice?: string; onCitationClick?: () => void }) {
+  const safeImages = images.flatMap((image) => {
+    const parsed = webImageSchema.safeParse(image);
+    return parsed.success ? [parsed.data] : [];
+  }).slice(0, 3);
+  if (!safeImages.length && !notice) return null;
+  return <div className="web-images" role="region" aria-label="Web images and flowcharts">
+    <h4>Web images and flowcharts</h4>
+    {safeImages.length > 0 && <p className="web-images-note">Images and published flowcharts load from external websites, not your books. Check the source, date, patient population and usage rights; these visuals are not verified medical guidance or a personal treatment plan.</p>}
+    <div className="web-image-list">{safeImages.map((image, index) => <WebImageCard key={image.url} image={image} index={index} onCitationClick={onCitationClick} />)}</div>
+    {notice && <p className="web-images-note" role="status">{notice}</p>}
+  </div>;
+}
+
+function WebImageCard({ image, index, onCitationClick }: { image: WebImage; index: number; onCitationClick?: () => void }) {
+  const [preview, setPreview] = useState<"original" | "thumbnail" | "unavailable">("original");
+  const caption = image.caption ?? `Web image from ${new URL(image.sourceUrl).hostname}`;
+  const src = preview === "thumbnail" ? image.thumbnailUrl : image.url;
+  return <figure className="web-image-card">
+    {preview === "unavailable"
+      ? <div className="web-image-unavailable" role="status">This image could not be loaded. Open the source page to view it.</div>
+      : <a className="web-image-preview" href={image.url} target="_blank" rel="noopener noreferrer" aria-label={`Open image ${index + 1} at full size`} onClick={onCitationClick}>
+        {/* Remote provider URLs are rendered directly; Next image optimization needs a server and would proxy untrusted URLs. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={caption} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setPreview(preview === "original" && image.thumbnailUrl && image.thumbnailUrl !== image.url ? "thumbnail" : "unavailable")} />
+      </a>}
+    <figcaption>
+      <p>{caption}</p>
+      {preview === "thumbnail" && <p className="web-images-note">Showing a smaller preview because the original could not be loaded.</p>}
+      <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>View source: {new URL(image.sourceUrl).hostname}<Icon name="link" size={13} /></a>
+    </figcaption>
+  </figure>;
 }

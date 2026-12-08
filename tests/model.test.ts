@@ -6,12 +6,12 @@ import { modelRequest, streamModel } from "@api/server/openai";
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-function webReply(searched: boolean, url?: string) {
+function webReply(searched: boolean, url?: string, results?: unknown[]) {
   const text = "A specialist educational source explains the topic.";
   const events = [
     { type: "response.output_text.delta", delta: text },
     { type: "response.completed", response: { id: "resp_offline", object: "response", status: "completed", output: [
-      ...(searched ? [{ id: "search_offline", type: "web_search_call", status: "completed" }] : []),
+      ...(searched ? [{ id: "search_offline", type: "web_search_call", status: "completed", results }] : []),
       { id: "msg_offline", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: url ? [{ type: "url_citation", title: "Specialist education notes", url, start_index: 0, end_index: text.length }] : [] }] }
     ], usage: { input_tokens: 100, output_tokens: 20 } } }
   ];
@@ -31,10 +31,23 @@ describe("model request boundaries", () => {
   });
   it("attaches the required real web tool but never includes book text in its input", () => {
     const result = modelRequest({ question: "Headache?", includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true);
-    expect(result.tools).toEqual([{ type: "web_search" }]);
+    expect(result.tools).toEqual([{ type: "web_search", search_content_types: ["image", "text"], image_settings: { max_results: 3, caption: true } }]);
+    expect(result.include).toEqual(["web_search_call.results"]);
     expect(result.tool_choice).toBe("required");
     expect(result.max_tool_calls).toBe(1);
     expect(result.input).not.toContain("Private excerpt");
+  });
+  it.each([false, true])("supplies direct-first, evidence-bounded disease context instructions in web=%s mode", (web) => {
+    const result = modelRequest({ question: "What is asthma?", includeWeb: web, history: [] }, [{ id: "B1", title: "Book", text: "Current source evidence" }], web);
+    expect(result.input).toContain("What is asthma?");
+    expect(result.instructions).toContain("Start with a short, direct answer");
+    expect(result.instructions).toContain("cure versus long-term control");
+    expect(result.instructions).toContain("medicine classes or examples");
+    expect(result.instructions).toContain("complications, prevention and warning signs");
+    expect(result.instructions).toContain("Do not turn a narrow question");
+    expect(result.instructions).toContain("Do not promise a cure");
+    expect(result.instructions).toContain("state that evidence gap");
+    expect(result.instructions).toContain("not a personalized prescription");
   });
   it("uses book-only assistant turns to understand follow-ups, but never sends them to web search", () => {
     const request = { question: "Explain the second point", includeWeb: true, history: [
@@ -59,7 +72,7 @@ describe("model request boundaries", () => {
     await streamModel({ question: "Explain rehabilitation approaches", includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true, (event) => events.push(event), new AbortController().signal, usage);
     expect(fetcher).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
-    expect(body.tools).toEqual([{ type: "web_search" }]);
+    expect(body.tools).toEqual([{ type: "web_search", search_content_types: ["image", "text"], image_settings: { max_results: 3, caption: true } }]);
     expect(body.max_tool_calls).toBe(1);
     expect(body.instructions).toContain("Do not restrict or prefer results by domain or source category");
     expect(body.instructions).toContain("broad source eligibility does not make every claim reliable");
@@ -67,8 +80,105 @@ describe("model request boundaries", () => {
     expect(body.instructions).toContain("concise bullet lists");
     expect(body.instructions).toContain("each factual paragraph or list item");
     expect(body.input).not.toContain("Private excerpt");
-    expect(events).toContainEqual({ type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] });
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url }] }));
     expect(usage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", images: [], imageNotice: "No suitable web images were returned for this question." }));
+  });
+
+  it("uses only validated provider image results, deduplicates and caps results even when Azure returns too many", async () => {
+    const image = (number: number) => ({
+      type: "image_result", image_url: `https://images.example.org/nephron-${number}.png`,
+      source_website_url: `https://education.example.org/nephron-${number}`,
+      thumbnail_url: `https://preview.example.org/nephron-${number}.jpg`,
+      caption: `Labeled nephron ${number}`
+    });
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, "https://education.example.org/nephron", [
+      { type: "text_result", image_url: "https://images.example.org/not-an-image.png" },
+      image(1), image(1), image(2), image(3), image(4)
+    ])));
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Show a labeled nephron diagram", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", images: [1, 2, 3].map((number) => ({
+      url: `https://images.example.org/nephron-${number}.png`, sourceUrl: `https://education.example.org/nephron-${number}`,
+      thumbnailUrl: `https://preview.example.org/nephron-${number}.jpg`, caption: `Labeled nephron ${number}`
+    })) }));
+  });
+
+  it("requests focused supporting context and published management flowcharts through the same cited web call", async () => {
+    const sourceUrl = "https://education.example.org/asthma-management";
+    const imageUrl = "https://images.example.org/asthma-management-flowchart.png";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, [{
+      type: "image_result", image_url: imageUrl, source_website_url: sourceUrl, caption: "Published asthma treatment algorithm"
+    }]));
+    vi.stubGlobal("fetch", fetcher);
+    const events: ChatEvent[] = [];
+    const question = "Explain asthma management in children, not adults, with a treatment flowchart";
+    await streamModel({ question, includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true, (event) => events.push(event), new AbortController().signal);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.input).toContain(question);
+    expect(body.input).not.toContain("Private excerpt");
+    expect(body.instructions).toContain("up to three closely related evidence-seeking facets");
+    expect(body.instructions).toContain("published treatment flowchart");
+    expect(body.instructions).toContain("rather than a generic anatomy picture");
+    expect(body.instructions).toContain("Do not generate a flowchart");
+    expect(body.instructions).toContain("date and population");
+    expect(body.max_tool_calls).toBe(1);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web",
+      images: [{ url: imageUrl, sourceUrl, caption: "Published asthma treatment algorithm" }],
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }]
+    }));
+  });
+
+  it("rejects malformed or unsafe image metadata without losing a valid text answer, and does not trust an unsafe thumbnail", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, "https://education.example.org/nephron", [
+      { type: "image_result", image_url: "javascript:alert(1)", source_website_url: "https://education.example.org/nephron" },
+      { type: "image_result", image_url: "https://images.example.org/nephron.png", source_website_url: "https://127.0.0.1/admin" },
+      { type: "image_result", image_url: null },
+      { type: "image_result", image_url: "https://images.example.org/nephron.png", source_website_url: "https://education.example.org/nephron", caption: null, thumbnail_url: "https://user:password@images.example.org/private" }
+    ])));
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Show a nephron", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web", images: [{ url: "https://images.example.org/nephron.png", sourceUrl: "https://education.example.org/nephron" }], imageNotice: expect.stringContaining("metadata or URLs were invalid") }));
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web" }));
+    expect(JSON.stringify(events)).not.toContain("password");
+  });
+
+  it("keeps image provenance separate and never treats image results as citations for unverified clinical text", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, undefined, [
+      { type: "image_result", image_url: "https://images.example.org/nephron.png", source_website_url: "https://education.example.org/nephron" }
+    ])));
+    const events: ChatEvent[] = [];
+    await expect(streamModel({ question: "Show a nephron", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal)).rejects.toThrow("no completed search with website citations");
+    expect(events).toContainEqual({ type: "sources", section: "web", sources: [], images: [{ url: "https://images.example.org/nephron.png", sourceUrl: "https://education.example.org/nephron" }] });
+    expect(events.some((event) => event.type === "sources" && event.sources.length > 0)).toBe(false);
+  });
+
+  it("drops home.arpa images and source pages and omits local thumbnails without losing safe cited text", async () => {
+    const sourceUrl = "https://education.example.org/nephron";
+    const imageUrl = "https://images.example.org/nephron.png";
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, sourceUrl, [
+      { type: "image_result", image_url: "https://router.home.arpa/image.png", source_website_url: sourceUrl },
+      { type: "image_result", image_url: imageUrl, source_website_url: "https://home.arpa/nephron" },
+      { type: "image_result", image_url: imageUrl, source_website_url: sourceUrl, thumbnail_url: "https://preview.home.arpa/image.png" }
+    ])));
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Show a nephron", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal);
+    expect(events).toContainEqual(expect.objectContaining({ type: "sources", section: "web",
+      images: [{ url: imageUrl, sourceUrl }],
+      sources: [{ kind: "web", id: "W1", title: "Specialist education notes", url: sourceUrl }],
+      imageNotice: expect.stringContaining("metadata or URLs were invalid")
+    }));
+    expect(JSON.stringify(events)).not.toContain("home.arpa");
+  });
+
+  it("does not accept image payloads in book mode", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, "https://education.example.org/nephron", [
+      { type: "image_result", image_url: "https://images.example.org/nephron.png", source_website_url: "https://education.example.org/nephron" }
+    ])));
+    const events: ChatEvent[] = [];
+    await streamModel({ question: "Nephron?", includeWeb: false, history: [] }, [], false, (event) => events.push(event), new AbortController().signal);
+    expect(events.some((event) => event.type === "sources" && event.images)).toBe(false);
   });
 
   it.each([
@@ -81,6 +191,6 @@ describe("model request boundaries", () => {
     const events: ChatEvent[] = [];
     await expect(streamModel({ question: "Headache?", includeWeb: true, history: [] }, [], true, (event) => events.push(event), new AbortController().signal)).rejects.toThrow("no completed search with website citations");
     expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(events.some((event) => event.type === "sources")).toBe(false);
+    expect(events.some((event) => event.type === "sources" && event.sources.length > 0)).toBe(false);
   });
 });

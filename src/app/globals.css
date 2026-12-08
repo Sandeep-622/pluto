@@ -138,6 +138,18 @@ h1 em { font-weight: 300; color: #2f6bff; }
 .source-card small { display: block; font-size: 8px; color: #616877; margin-top: 4px; }
 .source-card > svg { flex-shrink: 0; }
 a.source-card:hover { border-color: #2f6bff; background: #eef2f8; }
+.web-images { margin-top: 22px; }
+.web-images h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.web-images-note { font-size: 11px; line-height: 1.7; color: var(--muted); margin: 8px 0 12px; }
+.web-image-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.web-image-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
+.web-image-preview { display: flex; align-items: center; justify-content: center; height: clamp(240px, 42vw, 460px); width: 100%; background: var(--mist); }
+.web-image-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.web-image-card figcaption { padding: 12px 14px; overflow-wrap: anywhere; }
+.web-image-card figcaption > p { font-size: 12px; line-height: 1.7; margin: 0 0 8px; }
+.web-image-card figcaption a { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--accent-deep); text-underline-offset: 3px; }
+.web-image-card figcaption a:hover { text-decoration: underline; }
+.web-image-unavailable { min-height: 160px; padding: 24px; display: flex; align-items: center; justify-content: center; background: var(--mist); color: var(--muted); font-size: 12px; line-height: 1.8; }
 .thinking { color: #5a6170; font-size: 12px; margin: 12px 0; }
 .dots { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
