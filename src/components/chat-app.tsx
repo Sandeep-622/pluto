@@ -660,36 +660,27 @@ export function ChatApp() {
     <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
-      <div className="sidebar-actions">
-        <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
-        {cloudAvailable && <button className="new-group-btn" type="button" onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="user" size={15} />{groupPanelOpen ? "Close group panel" : "New / Join study group"}</button>}
+      <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
+      <div className="sidebar-scroll">
+        {cloudAvailable && groupConversations.length > 0 && <div className="sidebar-section">
+          <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
+          <nav className="history-list" aria-label="Study groups">
+            {groupConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
+              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span><small className="group-count">{item.memberCount ?? 1}</small></button>
+            </div>)}
+          </nav>
+        </div>}
+        <div className="sidebar-section">
+          <div className="history-heading">YOUR CONVERSATIONS<span>{directConversations.length.toString().padStart(2, "0")}</span></div>
+          <nav className="history-list" aria-label="Saved conversations">
+            {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
+            {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
+              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+              <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
+            </div>)}
+          </nav>
+        </div>
       </div>
-      {cloudAvailable && groupPanelOpen && <div className="group-panel">
-        <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleCreateGroup(); }}>
-          <input type="text" placeholder="Study group name..." value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} maxLength={100} disabled={groupBusy} />
-          <button type="submit" disabled={groupBusy || !newGroupName.trim()}>Create</button>
-        </form>
-        <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleJoinGroup(); }}>
-          <input type="text" placeholder="Paste invite link or code..." value={joinCodeInput} onChange={(event) => setJoinCodeInput(event.target.value)} maxLength={200} disabled={groupBusy} />
-          <button type="submit" disabled={groupBusy || joinCodeInput.trim().length < 8}>Join</button>
-        </form>
-      </div>}
-      {cloudAvailable && groupConversations.length > 0 && <>
-        <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
-        <nav className="history-list group-list" aria-label="Study groups">
-          {groupConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-            <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span><small className="group-count">{item.memberCount ?? 1}</small></button>
-          </div>)}
-        </nav>
-      </>}
-      <div className="history-heading">YOUR CONVERSATIONS<span>{directConversations.length.toString().padStart(2, "0")}</span></div>
-      <nav className="history-list" aria-label="Saved conversations">
-        {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
-        {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
-          <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
-        </div>)}
-      </nav>
       <div className="sidebar-bottom">
         {cloudAvailable && pendingImport.length > 0 && <button className="clear-history" disabled={busy || importing} onClick={async () => { if (!auth?.token || importing) return; setImporting(true); const result = await importLocalConversations(auth.token, pendingImport); setImporting(false); if (result) { for (const entry of pendingImport) cloudLoadedIds.current.add(entry.id); setPendingImport([]); } else setError("Could not sync local chats to cloud. Please retry."); }}><Icon name="check" size={14}/>{importing ? "Syncing local chats..." : `Sync ${pendingImport.length} local ${pendingImport.length === 1 ? "chat" : "chats"} to cloud`}</button>}
         <div className="local-note"><Icon name="shield" size={16}/>{cloudAvailable ? <span>Synced to your account.<br/><small>Your chat history stays available across devices.</small></span> : <span>Just this browser.<br/><small>Your chat history stays on this device.</small></span>}</div>
@@ -719,6 +710,24 @@ export function ChatApp() {
             <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Copied link!" : "Copy invite"}</button>
             <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
+          {cloudAvailable && <div className="group-popover-wrap">
+            <button type="button" className={`room-action-btn group-trigger-btn ${groupPanelOpen ? "active" : ""}`} aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/>Study group</button>
+            {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create or join study group">
+              <div className="group-popover-head">
+                <strong>Study groups</strong>
+                <button type="button" className="icon-button" aria-label="Close" onClick={() => setGroupPanelOpen(false)}><Icon name="close" size={13}/></button>
+              </div>
+              <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleCreateGroup(); }}>
+                <input type="text" placeholder="New group name..." value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} maxLength={100} disabled={groupBusy} />
+                <button type="submit" disabled={groupBusy || !newGroupName.trim()}>Create</button>
+              </form>
+              <div className="group-popover-divider">or join with invite</div>
+              <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleJoinGroup(); }}>
+                <input type="text" placeholder="Paste invite link or code..." value={joinCodeInput} onChange={(event) => setJoinCodeInput(event.target.value)} maxLength={200} disabled={groupBusy} />
+                <button type="submit" disabled={groupBusy || joinCodeInput.trim().length < 8}>Join</button>
+              </form>
+            </div>}
+          </div>}
           <ThemeToggle />
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
