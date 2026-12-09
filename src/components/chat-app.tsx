@@ -357,7 +357,9 @@ export function ChatApp() {
             );
           } else if (event.type === "members.changed") {
             void fetchRoomMembers(authToken, activeId).then((list) => {
-              if (list) setRoomMembers(list);
+              if (!list) return;
+              setRoomMembers(list);
+              setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
             });
           }
         }
@@ -477,12 +479,14 @@ export function ChatApp() {
     return () => window.clearTimeout(timer);
   }, [auth]);
 
-  // Load room members when member drawer is opened.
+  // Load room members when member drawer is opened and sync memberCount immediately.
   useEffect(() => {
     if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
     void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
-      if (!controller.signal.aborted && list) setRoomMembers(list);
+      if (controller.signal.aborted || !list) return;
+      setRoomMembers(list);
+      setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
     });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
