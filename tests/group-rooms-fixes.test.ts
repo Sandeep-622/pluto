@@ -256,7 +256,18 @@ describe("group rooms: handler bugs", () => {
   });
 
   it("9. /api/chat refuses a conversationId that belongs to a group room", async () => {
-    const appendMessage = vi.fn(async () => ({}));
+    const appendMessage = vi.fn(async () => ({
+      id: "m1",
+      seq: "1",
+      role: "user" as const,
+      senderType: "user" as const,
+      senderId: "u",
+      text: "hi",
+      includeWeb: false,
+      sections: [],
+      status: "complete" as const,
+      createdAt: 1
+    }));
     const { handlers } = build({
       ensureDirectConversation: vi.fn(async () => roomSummary),
       listMessages: vi.fn(async () => ({ messages: [] })),
@@ -277,7 +288,7 @@ describe("group rooms: handler bugs", () => {
   it("10. a reader cannot flood a room with messages", async () => {
     const { handlers } = build({
       assertMember: vi.fn(async () => roomSummary),
-      appendMessage: vi.fn(async () => ({ id: "m1", seq: "1", role: "user", senderType: "user", senderId: "u", text: "hi", includeWeb: false, sections: [], status: "complete", createdAt: 1 }))
+      appendMessage: vi.fn(async () => ({ id: "m1", seq: "1", role: "user" as const, senderType: "user" as const, senderId: "u", text: "hi", includeWeb: false, sections: [], status: "complete" as const, createdAt: 1 }))
     });
 
     const statuses: number[] = [];
