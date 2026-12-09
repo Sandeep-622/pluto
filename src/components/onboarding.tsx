@@ -20,7 +20,7 @@ export function Onboarding({ name, saving, error, onSubmit }: {
       <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
       <div className="landing-header-actions">
         <ThemeToggle />
-        <div className="landing-badge"><span />ONE-TIME SETUP</div>
+        <div className="landing-badge setup-badge"><span />ONE-TIME SETUP</div>
       </div>
     </header>
     <main className="onboarding-main">

@@ -839,7 +839,7 @@ export function ChatApp() {
     </aside>
 
     <main className="main-panel">
-      <header className="topbar">
+      <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
@@ -849,11 +849,11 @@ export function ChatApp() {
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
-            <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
+            <button type="button" className="room-action-btn room-action-icon room-action-link" aria-label={inviteCopied ? "Link copied!" : "Copy invite link"} onClick={() => void handleCopyInvite()}><Icon name={inviteCopied ? "check" : "link"} size={13}/><span className="btn-label">{inviteCopied ? "Link copied!" : "Copy invite link"}</span></button>
             <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
           {cloudAvailable && <div className="group-popover-wrap">
-            <button type="button" className={`room-action-btn group-trigger-btn ${groupPanelOpen ? "active" : ""}`} aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/>Study group</button>
+            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>

@@ -25,7 +25,7 @@ export function LandingPage({
       </div>
       <div className="landing-header-actions">
         <ThemeToggle />
-        <div className="landing-badge"><span />MEDICAL READING ROOM<b>POC</b></div>
+        <div className="landing-badge"><span /><span className="landing-badge-text">MEDICAL READING ROOM</span><b>POC</b></div>
       </div>
     </header>
 
