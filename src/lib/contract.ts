@@ -221,6 +221,79 @@ export const importConversationsRequestSchema = z.object({
 }).strict();
 export type ImportConversationsRequest = z.infer<typeof importConversationsRequestSchema>;
 
+export const roomMemberSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  picture: z.string().url().max(2048).optional(),
+  role: conversationRoleSchema,
+  joinedAt: z.number()
+});
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+
+export const createRoomRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
+
+export const joinRoomRequestSchema = z.object({
+  code: z.string().trim().min(8).max(120)
+}).strict();
+export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
+
+export const roomMessageRequestSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  clientMessageId: trackingIdSchema.optional()
+}).strict();
+export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
+
+export const roomAskRequestSchema = z.object({
+  question: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  messageId: trackingIdSchema.optional(),
+  sessionId: trackingIdSchema.optional()
+}).strict();
+export type RoomAskRequest = z.infer<typeof roomAskRequestSchema>;
+
+export const realtimeNegotiateRequestSchema = z.object({
+  conversationId: trackingIdSchema
+}).strict();
+export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSchema>;
+
+export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.created"),
+    roomId: trackingIdSchema,
+    message: cloudMessageSchema
+  }),
+  z.object({
+    type: z.literal("bot.delta"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("bot.done"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    status: z.enum(["complete", "error", "stopped"]),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("members.changed"),
+    roomId: trackingIdSchema
+  })
+]);
+export type RoomRealtimeEvent = z.infer<typeof roomRealtimeEventSchema>;
+
+export function hasMedeulaMention(text: string): boolean {
+  return /(?:^|\s)(?:@medeula|\/ask)(?:\b|$)/i.test(text);
+}
+
+export function stripMedeulaMention(text: string): string {
+  return text.replace(/(?:^|\s)(?:@medeula|\/ask)(?:\b|:|,)?/gi, " ").replace(/\s+/g, " ").trim();
+}
+
 export function applyChatEventToSections(sections: AnswerSection[], event: ChatEvent): AnswerSection[] {
   if (event.type === "done") return sections;
   const next = [...sections];

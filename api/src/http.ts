@@ -4,9 +4,16 @@ import { ReadableStream } from "node:stream/web";
 import {
   applyChatEventToSections,
   chatRequestSchema,
+  createRoomRequestSchema,
   feedbackRequestSchema,
+  hasMedeulaMention,
   importConversationsRequestSchema,
+  joinRoomRequestSchema,
   profileRequestSchema,
+  realtimeNegotiateRequestSchema,
+  roomAskRequestSchema,
+  roomMessageRequestSchema,
+  stripMedeulaMention,
   trackRequestSchema,
   trackingIdSchema,
   updateConversationRequestSchema,
@@ -16,13 +23,27 @@ import {
   type CloudMessage
 } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
-import { reserveRequest } from "./server/limits";
+import { allowRoomMessage, reserveRequest, reserveRoomBotQuota } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
 import { defaultChatStore, ForbiddenConversationError, type ChatStore } from "./server/chat-store";
+import { defaultRealtimeService, type RealtimeService } from "./server/realtime";
 
-type Kind = "chat" | "health" | "feedback" | "profile" | "track" | "conversations" | "conversationMessages";
+type Kind =
+  | "chat"
+  | "health"
+  | "feedback"
+  | "profile"
+  | "track"
+  | "conversations"
+  | "conversationMessages"
+  | "rooms"
+  | "roomMembers"
+  | "roomInvites"
+  | "roomMessages"
+  | "roomAsk"
+  | "realtimeNegotiate";
 
 type Dependencies = {
   getConfig: () => {
@@ -31,6 +52,7 @@ type Dependencies = {
     GOOGLE_CLIENT_ID: string;
   };
   reserveRequest: typeof reserveRequest;
+  reserveRoomBotQuota?: typeof reserveRoomBotQuota;
   runChat: typeof runChat;
   verifyAuth?: typeof verifyGoogleToken;
   recordAnalytics?: typeof recordChatAnalytics;
@@ -39,6 +61,8 @@ type Dependencies = {
   saveProfile?: typeof saveProfile;
   recordTrack?: typeof recordTrack;
   chatStore?: ChatStore;
+  allowRoomMessage?: (visitor: string) => boolean;
+  realtime?: RealtimeService;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -83,11 +107,14 @@ async function readBody(request: HttpRequest, maxBytes = 65536) {
   } finally { reader.releaseLock(); }
 }
 
-function historyFromStoredMessages(messages: CloudMessage[]): ChatRequest["history"] {
-  const start = messages.map((message, index) => message.role === "user" ? index : -1).filter((index) => index >= 0).slice(-3)[0];
+function historyFromStoredMessages(messages: CloudMessage[], isGroup = false): ChatRequest["history"] {
+  const start = messages.map((message, index) => message.role === "user" ? index : -1).filter((index) => index >= 0).slice(isGroup ? -5 : -3)[0];
   if (start === undefined) return [];
   const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {
-    if (message.role === "user") return [{ role: "user", content: message.text.slice(0, 2000), includeWeb: message.includeWeb }];
+    if (message.role === "user") {
+      const label = isGroup && message.senderName ? `[${message.senderName}]: ` : "";
+      return [{ role: "user", content: `${label}${message.text}`.slice(0, 2000), includeWeb: message.includeWeb }];
+    }
     const books = message.sections.find((section) => section.kind === "books" && section.status === "complete" && !section.notice && section.sources.length > 0);
     if ((message.status !== "complete" && message.status !== "error") || !books) return [];
     return [{ role: "assistant", content: books.text.slice(0, 4000), includeWeb: false }];
@@ -111,6 +138,9 @@ export function createHandlers(dependencies: Dependencies = {
   const writeProfile = dependencies.saveProfile ?? saveProfile;
   const track = dependencies.recordTrack ?? recordTrack;
   const chatStore = dependencies.chatStore ?? defaultChatStore;
+  const canPostRoomMessage = dependencies.allowRoomMessage ?? allowRoomMessage;
+  const realtime = dependencies.realtime ?? defaultRealtimeService;
+  const checkRoomBotQuota = dependencies.reserveRoomBotQuota ?? reserveRoomBotQuota;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -144,7 +174,9 @@ export function createHandlers(dependencies: Dependencies = {
         ? ["GET", "POST"]
         : kind === "conversations"
           ? ["GET", "POST", "PATCH", "DELETE"]
-          : ["POST"];
+          : kind === "roomMembers"
+            ? ["GET", "DELETE"]
+            : ["POST"];
     const needsAuthHeaders = kind !== "health";
     if (request.method === "OPTIONS") {
       const method = request.headers.get("access-control-request-method");
@@ -236,6 +268,265 @@ export function createHandlers(dependencies: Dependencies = {
       return { status: 200, headers, jsonBody: { ok: true } };
     }
 
+    if (kind === "realtimeNegotiate") {
+      const input = await authenticatedJson(request, config.GOOGLE_CLIENT_ID, headers, "Invalid realtime negotiate request.");
+      if ("response" in input) return input.response;
+      if (!chatStore.isAvailable()) return { status: 200, headers, jsonBody: { enabled: false } };
+      const parsed = realtimeNegotiateRequestSchema.safeParse(input.raw);
+      if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Valid conversationId is required." } };
+      const uid = userIdFor(input.user.sub);
+      const member = await chatStore.assertMember(uid, parsed.data.conversationId);
+      if (!member || member.type !== "group") return { status: 403, headers, jsonBody: { error: "You do not have access to this study group." } };
+      const negotiated = realtime.negotiateRoomClient(uid, parsed.data.conversationId);
+      return { status: 200, headers, jsonBody: negotiated };
+    }
+
+    if (kind === "rooms" || kind === "roomMembers" || kind === "roomInvites" || kind === "roomMessages" || kind === "roomAsk") {
+      const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
+      if ("response" in authResult) return authResult.response;
+      if (!chatStore.isAvailable()) return { status: 503, headers, jsonBody: { error: "Cloud chat storage is not configured." } };
+      const uid = userIdFor(authResult.user.sub);
+      const storeUser = { userId: uid, name: authResult.user.name, picture: authResult.user.picture };
+
+      if (kind === "rooms") {
+        const action = request.params?.action?.trim();
+        if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
+        let raw: unknown;
+        try { raw = await readBody(request); } catch {
+          return { status: 400, headers, jsonBody: { error: "Invalid room request." } };
+        }
+        if (action === "join") {
+          const parsed = joinRoomRequestSchema.safeParse(raw);
+          if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a valid invite code." } };
+          const joined = await chatStore.joinRoomByInvite(storeUser, parsed.data.code);
+          if ("error" in joined) return { status: joined.status, headers, jsonBody: { error: joined.error } };
+          if (!joined.alreadyMember) {
+            void realtime.publishRoomEvent(joined.conversation.id, { type: "members.changed", roomId: joined.conversation.id });
+          }
+          return { status: 200, headers, jsonBody: joined };
+        }
+        if (action) return { status: 404, headers, jsonBody: { error: "Unknown room action." } };
+        const parsed = createRoomRequestSchema.safeParse(raw);
+        if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a group name of 1-100 characters." } };
+        const conversation = await chatStore.createGroupRoom(storeUser, parsed.data.title);
+        return { status: 201, headers, jsonBody: { conversation } };
+      }
+
+      const parsedId = trackingIdSchema.safeParse(request.params?.id?.trim());
+      if (!parsedId.success) return { status: 400, headers, jsonBody: { error: "Invalid room ID." } };
+      const roomId = parsedId.data;
+
+      if (kind === "roomMembers") {
+        if (request.method === "GET") {
+          const members = await chatStore.listRoomMembers(uid, roomId);
+          if (!members) return { status: 404, headers, jsonBody: { error: "Group room not found." } };
+          return { status: 200, headers, jsonBody: { members } };
+        }
+        const rawTarget = request.params?.memberId?.trim();
+        if (!rawTarget) return { status: 400, headers, jsonBody: { error: "Member ID is required." } };
+        const targetId = rawTarget === "me" ? uid : rawTarget;
+        const removed = await chatStore.removeRoomMember(uid, roomId, targetId);
+        if (!removed.ok) return { status: removed.status, headers, jsonBody: { error: removed.error } };
+        void realtime.publishRoomEvent(roomId, { type: "members.changed", roomId });
+        return { status: 200, headers, jsonBody: { ok: true } };
+      }
+
+      if (kind === "roomInvites") {
+        const invite = await chatStore.createRoomInvite(uid, roomId);
+        if (!invite) return { status: 404, headers, jsonBody: { error: "Group room not found." } };
+        return { status: 200, headers, jsonBody: invite };
+      }
+
+      if (kind === "roomMessages") {
+        const member = await chatStore.assertMember(uid, roomId);
+        if (!member || member.type !== "group") return { status: 404, headers, jsonBody: { error: "Group room not found." } };
+        if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
+        let raw: unknown;
+        try { raw = await readBody(request); } catch {
+          return { status: 400, headers, jsonBody: { error: "Invalid message payload." } };
+        }
+        const parsed = roomMessageRequestSchema.safeParse(raw);
+        if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a message of 1-2,000 characters." } };
+        if (!canPostRoomMessage(authResult.user.sub)) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "You are sending messages too quickly. Please wait a minute." } };
+        const message = await chatStore.appendMessage(storeUser, roomId, {
+          id: parsed.data.clientMessageId ?? randomUUID(),
+          role: "user",
+          senderType: "user",
+          senderId: uid,
+          senderName: authResult.user.name || authResult.user.email.split("@")[0] || "Member",
+          text: parsed.data.text,
+          includeWeb: parsed.data.includeWeb,
+          sections: [],
+          status: "complete",
+          createdAt: Date.now()
+        });
+        void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message });
+        return {
+          status: 200,
+          headers,
+          jsonBody: { message, shouldInvokeBot: hasMedeulaMention(parsed.data.text) }
+        };
+      }
+
+      // kind === "roomAsk": stream @medeula bot answer to caller & persist to room
+      if (config.CHAT_ENABLED !== "true") return { status: 503, headers, jsonBody: { error: "This demo is paused by its administrator." } };
+      const member = await chatStore.assertMember(uid, roomId);
+      if (!member || member.type !== "group") return { status: 404, headers, jsonBody: { error: "Group room not found." } };
+      if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
+      let raw: unknown;
+      try { raw = await readBody(request); } catch {
+        return { status: 400, headers, jsonBody: { error: "Invalid bot request." } };
+      }
+      const parsed = roomAskRequestSchema.safeParse(raw);
+      if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a question of 1-2,000 characters." } };
+
+      const quota = checkRoomBotQuota(roomId, uid);
+      if (!quota.allowed) {
+        return { status: 429, headers: { ...headers, "Retry-After": String(quota.retryAfterSec) }, jsonBody: { error: quota.reason } };
+      }
+      const reservation = dependencies.reserveRequest(authResult.user.sub);
+      if (!reservation) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "This small demo is busy. Please wait a minute and try again." } };
+      let released = false;
+      const release = () => { if (!released) { released = true; reservation(); } };
+      const cleanQuestion = stripMedeulaMention(parsed.data.question) || parsed.data.question;
+      const speakerPrefix = authResult.user.name ? `[Group study room "${member.title}" — asked by ${authResult.user.name}]: ` : `[Group study room "${member.title}"]: `;
+      const botMessageId = parsed.data.messageId ?? randomUUID();
+      // Anything that can fail on storage between taking the slot/lock and starting the stream must give both back,
+      // otherwise a storage blip would hold the room's bot lock and one of the few concurrent request slots.
+      let lockId: string | undefined;
+      let groupHistory: ChatRequest["history"] = [];
+      let placeholder: CloudMessage | undefined;
+      try {
+        lockId = await chatStore.tryAcquireBotLock(roomId);
+        if (!lockId) {
+          release();
+          return { status: 409, headers, jsonBody: { error: "Medeula is already answering a question in this group. Please wait a moment." } };
+        }
+        const stored = await chatStore.listMessages(uid, roomId, { limit: 15 });
+        groupHistory = stored ? historyFromStoredMessages(stored.messages, true) : [];
+        placeholder = await chatStore.appendMessage(storeUser, roomId, {
+          id: botMessageId,
+          role: "assistant",
+          senderType: "assistant",
+          senderId: "medeula",
+          senderName: "Medeula",
+          text: "",
+          includeWeb: parsed.data.includeWeb,
+          sections: [],
+          status: "loading",
+          createdAt: Date.now()
+        });
+      } catch (error) {
+        release();
+        if (lockId) await chatStore.releaseBotLock(roomId, lockId).catch(() => undefined);
+        console.error("Room bot setup failed", { type: error instanceof Error ? error.name : "unknown" });
+        return { status: 503, headers, jsonBody: { error: "Medeula could not start. Please try again." } };
+      }
+      const heldLock: string = lockId;
+      const placeholderSeq: string = placeholder.seq;
+      void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message: placeholder });
+
+      const controller = new AbortController();
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(190000)]);
+      const encoder = new TextEncoder();
+      const startedAt = Date.now();
+      const metrics: ChatMetrics = { bookHits: 0, inputTokens: 0, outputTokens: 0 };
+      let hadError = false;
+      let cancelled = false;
+      let firstTokenAt: number | undefined;
+      let answerChars = 0;
+      let webHits = 0;
+      const errorSections = new Set<string>();
+      let streamedSections: AnswerSection[] = [];
+      let lastRealtimeBroadcast = 0;
+      const roomChatInput: ChatRequest = {
+        question: `${speakerPrefix}${cleanQuestion}`.slice(0, 2000),
+        includeWeb: parsed.data.includeWeb,
+        history: groupHistory,
+        messageId: botMessageId,
+        sessionId: parsed.data.sessionId,
+        conversationId: roomId
+      };
+
+      const body = new ReadableStream<Uint8Array>({
+        async start(output) {
+          const emit = (event: ChatEvent) => {
+            streamedSections = applyChatEventToSections(streamedSections, event);
+            if (event.type === "error") { hadError = true; errorSections.add(event.section); }
+            if (event.type === "delta") { firstTokenAt ??= Date.now(); answerChars += event.text.length; }
+            if (event.type === "sources" && event.section === "web") webHits = event.sources.length;
+            if (!signal.aborted) output.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            const now = Date.now();
+            if (realtime.isEnabled() && now - lastRealtimeBroadcast >= 350) {
+              lastRealtimeBroadcast = now;
+              void realtime.publishRoomEvent(roomId, {
+                type: "bot.delta",
+                roomId,
+                messageId: botMessageId,
+                sections: streamedSections
+              });
+            }
+          };
+          try {
+            await dependencies.runChat(roomChatInput, emit, signal, (update) => {
+              if (typeof update.bookHits === "number") metrics.bookHits = update.bookHits;
+              if (typeof update.inputTokens === "number") metrics.inputTokens = update.inputTokens;
+              if (typeof update.outputTokens === "number") metrics.outputTokens = update.outputTokens;
+            });
+          } catch (error) {
+            hadError = true;
+            if (!signal.aborted) {
+              console.error("Room bot stream failed", { type: error instanceof Error ? error.name : "unknown" });
+              emit({ type: "error", section: "books", message: "The connection ended before the answer finished. Please retry." });
+            }
+          } finally {
+            release();
+            const finalStatus: CloudMessage["status"] = signal.aborted ? "stopped" : hadError ? "error" : "complete";
+            const finalSections: AnswerSection[] = streamedSections.map((section) =>
+              section.status === "loading" ? { ...section, status: finalStatus } : section
+            );
+            await chatStore
+              .updateMessage(roomId, placeholderSeq,{ sections: finalSections, status: finalStatus })
+              .catch((error: unknown) => console.warn("Room bot update skipped", { type: error instanceof Error ? error.name : "unknown" }));
+            await chatStore
+              .releaseBotLock(roomId, heldLock)
+              .catch(() => undefined);
+            void realtime.publishRoomEvent(roomId, {
+              type: "bot.done",
+              roomId,
+              messageId: botMessageId,
+              status: finalStatus,
+              sections: finalSections
+            });
+            await recordAnalytics({
+              userSub: authResult.user.sub,
+              userEmail: authResult.user.email,
+              includeWeb: parsed.data.includeWeb,
+              questionLength: cleanQuestion.length,
+              historyCount: groupHistory.length,
+              status: signal.aborted ? "aborted" : hadError ? "error" : "complete",
+              durationMs: Date.now() - startedAt,
+              bookHits: metrics.bookHits,
+              inputTokens: metrics.inputTokens,
+              outputTokens: metrics.outputTokens,
+              messageId: botMessageId,
+              sessionId: parsed.data.sessionId,
+              conversationId: roomId,
+              webHits,
+              answerChars,
+              timeToFirstTokenMs: firstTokenAt === undefined ? undefined : firstTokenAt - startedAt,
+              noEvidence: metrics.bookHits === 0 && !errorSections.has("books") && !signal.aborted,
+              errorSections: [...errorSections].sort().join(","),
+              deployment: process.env.AZURE_OPENAI_CHAT_DEPLOYMENT
+            });
+            if (!cancelled) output.close();
+          }
+        },
+        cancel() { cancelled = true; controller.abort(); release(); }
+      });
+      return { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8", "X-Accel-Buffering": "no" }, body };
+    }
+
     if (kind === "profile" || kind === "track" || kind === "feedback") {
       const input = await authenticatedJson(request, config.GOOGLE_CLIENT_ID, headers, `Invalid ${kind} request.`);
       if ("response" in input) return input.response;
@@ -293,7 +584,9 @@ export function createHandlers(dependencies: Dependencies = {
 
     if (chatStore.isAvailable() && conversationId) {
       try {
-        await chatStore.ensureDirectConversation(storeUser, conversationId, parsed.data.question.slice(0, 60));
+        const opened = await chatStore.ensureDirectConversation(storeUser, conversationId, parsed.data.question.slice(0, 60));
+        // Group rooms have their own endpoints (mention lock, shared history); this route is for direct chats only.
+        if (opened?.type === "group") return { status: 400, headers, jsonBody: { error: "Use the group room to ask Medeula in a group." } };
         const stored = await chatStore.listMessages(uid, conversationId, { limit: 20 });
         if (stored && stored.messages.length > 0) {
           const serverHistory = historyFromStoredMessages(stored.messages);
@@ -414,6 +707,12 @@ export function createHandlers(dependencies: Dependencies = {
     profile: (request: HttpRequest) => handle(request, "profile"),
     track: (request: HttpRequest) => handle(request, "track"),
     conversations: (request: HttpRequest) => handle(request, "conversations"),
-    conversationMessages: (request: HttpRequest) => handle(request, "conversationMessages")
+    conversationMessages: (request: HttpRequest) => handle(request, "conversationMessages"),
+    rooms: (request: HttpRequest) => handle(request, "rooms"),
+    roomMembers: (request: HttpRequest) => handle(request, "roomMembers"),
+    roomInvites: (request: HttpRequest) => handle(request, "roomInvites"),
+    roomMessages: (request: HttpRequest) => handle(request, "roomMessages"),
+    roomAsk: (request: HttpRequest) => handle(request, "roomAsk"),
+    realtimeNegotiate: (request: HttpRequest) => handle(request, "realtimeNegotiate")
   };
 }

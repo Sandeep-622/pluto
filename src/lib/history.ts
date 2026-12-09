@@ -6,11 +6,17 @@ export const messageSchema = z.object({
   includeWeb: z.boolean(), sections: z.array(sectionStateSchema).max(2),
   status: z.enum(["loading", "complete", "error", "stopped"]),
   feedback: feedbackValueSchema.optional(),
-  feedbackReason: feedbackReasonSchema.optional()
+  feedbackReason: feedbackReasonSchema.optional(),
+  seq: z.string().optional(),
+  senderId: z.string().optional(),
+  senderName: z.string().optional()
 });
 export type Message = z.infer<typeof messageSchema>;
 const conversationSchema = z.object({
-  id: z.string(), title: z.string().max(100), updatedAt: z.number(), messages: z.array(messageSchema).max(100)
+  id: z.string(), title: z.string().max(100), updatedAt: z.number(), messages: z.array(messageSchema).max(100),
+  type: z.enum(["direct", "group"]).optional(),
+  role: z.enum(["owner", "member"]).optional(),
+  memberCount: z.number().int().min(1).optional()
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 export const historySchema = z.object({ version: z.literal(1), conversations: z.array(conversationSchema).max(30) });

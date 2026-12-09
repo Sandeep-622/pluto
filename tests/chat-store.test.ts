@@ -204,4 +204,61 @@ describe("AzureStorageChatStore", () => {
     const renamed = await store.renameConversation(alice.userId, "conv-import-1", "Renamed chat");
     expect(renamed?.title).toBe("Renamed chat");
   });
+
+  it("supports group rooms, hashed invites, member management, preview fan-out, and bot locking", async () => {
+    const { provider } = createInMemoryStorageProvider();
+    const store = createAzureStorageChatStore(provider);
+    const alice = { userId: "user-alice", name: "Dr. Alice" };
+    const bob = { userId: "user-bob", name: "Dr. Bob" };
+
+    const room = await store.createGroupRoom(alice, "Pulmonary Case Review", 10_000);
+    expect(room).toMatchObject({ type: "group", role: "owner", memberCount: 1, title: "Pulmonary Case Review" });
+
+    const invite = await store.createRoomInvite(alice.userId, room.id, 60_000);
+    expect(invite?.code).toBeTruthy();
+
+    // Invalid code rejected
+    const badJoin = await store.joinRoomByInvite(bob, "invalid-invite-code", 10_500);
+    expect("error" in badJoin && badJoin.status).toBe(404);
+
+    // Bob joins with valid code
+    const joined = await store.joinRoomByInvite(bob, invite!.code, 10_500);
+    expect("conversation" in joined && joined.alreadyMember).toBe(false);
+    expect("conversation" in joined && joined.conversation.memberCount).toBe(2);
+
+    const members = await store.listRoomMembers(bob.userId, room.id);
+    expect(members?.map((m) => m.displayName)).toEqual(["Dr. Alice", "Dr. Bob"]);
+
+    // Appending a message updates preview for both members
+    await store.appendMessage(bob, room.id, {
+      id: "grp-msg-1",
+      role: "user",
+      senderType: "user",
+      senderId: bob.userId,
+      senderName: bob.name,
+      text: "@medeula what is first-line OSA therapy?",
+      includeWeb: true,
+      sections: [],
+      status: "complete",
+      createdAt: 11_000
+    });
+    const aliceList = await store.listConversations(alice.userId);
+    expect(aliceList[0]?.lastPreview).toContain("@medeula");
+
+    // Bot lock blocks concurrent acquisition until released
+    const lock1 = await store.tryAcquireBotLock(room.id, 60_000, 12_000);
+    expect(lock1).toBeTruthy();
+    const lock2 = await store.tryAcquireBotLock(room.id, 60_000, 12_500);
+    expect(lock2).toBeUndefined();
+    await store.releaseBotLock(room.id, lock1!);
+    const lock3 = await store.tryAcquireBotLock(room.id, 60_000, 13_000);
+    expect(lock3).toBeTruthy();
+
+    // Non-owner cannot remove owner; self-leave works
+    const forbiddenRemove = await store.removeRoomMember(bob.userId, room.id, alice.userId);
+    expect(forbiddenRemove.ok).toBe(false);
+    const selfLeave = await store.removeRoomMember(bob.userId, room.id, bob.userId);
+    expect(selfLeave.ok).toBe(true);
+    expect(await store.listRoomMembers(alice.userId, room.id)).toHaveLength(1);
+  });
 });
