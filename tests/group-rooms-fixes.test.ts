@@ -32,6 +32,11 @@ function createProvider() {
         if (!found) throw notFound();
         return { ...found } as unknown as T;
       },
+      async createEntity(entity: Row) {
+        const k = key(entity.partitionKey, entity.rowKey);
+        if (store.has(k)) throw Object.assign(new Error("Entity already exists"), { statusCode: 409 });
+        store.set(k, { ...entity, etag: String(++version) });
+      },
       async upsertEntity(entity: Row, mode: "Merge" | "Replace" = "Merge") {
         const k = key(entity.partitionKey, entity.rowKey);
         const existing = store.get(k);
@@ -208,15 +213,36 @@ describe("group rooms: storage bugs", () => {
     expect(tables.get("plutoconversations")?.get(`${room.id}::meta`)).toBeUndefined();
   });
 
-  it("13. an invite minted by a member who was later removed is rejected with 410", async () => {
+  it("13. an invite minted by a member who is no longer in the room is rejected with 410 for new users, while existing members still get alreadyMember", async () => {
     const { provider } = createProvider();
     const { store, room } = await roomWithBob(provider);
     const bobsInvite = await store.createRoomInvite(bob.userId, room.id);
     expect(bobsInvite).toBeDefined();
 
     await store.removeRoomMember(alice.userId, room.id, bob.userId);
-    const attempt = await store.joinRoomByInvite({ userId: "user-charlie", name: "Charlie" }, bobsInvite!.code, 5000);
-    expect(attempt).toEqual({ error: "This invite link is no longer active.", status: 410 });
+    const outsider = await store.joinRoomByInvite({ userId: "user-charlie", name: "Charlie" }, bobsInvite!.code, 5000);
+    expect(outsider).toEqual({ error: "This invite link is no longer active.", status: 410 });
+
+    const existingMember = await store.joinRoomByInvite(alice, bobsInvite!.code, 5000);
+    expect("error" in existingMember).toBe(false);
+    if (!("error" in existingMember)) expect(existingMember.alreadyMember).toBe(true);
+  });
+
+  it("14. concurrent joins by the same user do not permanently inflate memberCount", async () => {
+    const { provider, tables } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const invite = await store.createRoomInvite(alice.userId, room.id);
+    const charlie = { userId: "user-charlie", name: "Charlie" };
+
+    const results = await Promise.all([
+      store.joinRoomByInvite(charlie, invite!.code, 5000),
+      store.joinRoomByInvite(charlie, invite!.code, 5000)
+    ]);
+    expect(results.every((r) => !("error" in r))).toBe(true);
+    const members = await store.listRoomMembers(alice.userId, room.id);
+    expect(members).toHaveLength(3);
+    const meta = tables.get("plutoconversations")?.get(`${room.id}::meta`);
+    expect(meta?.memberCount).toBe(3);
   });
 });
 
