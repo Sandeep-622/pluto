@@ -48,6 +48,7 @@ export const chatRequestSchema = z.object({
     content: z.string().max(8000),
     includeWeb: z.boolean().default(false)
   }).strict()).max(6).default([]),
+  userMessageId: trackingIdSchema.optional(),
   messageId: trackingIdSchema.optional(),
   sessionId: trackingIdSchema.optional(),
   conversationId: trackingIdSchema.optional()
@@ -153,4 +154,164 @@ export function safeUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export const conversationTypeSchema = z.enum(["direct", "group"]);
+export type ConversationType = z.infer<typeof conversationTypeSchema>;
+
+export const conversationRoleSchema = z.enum(["owner", "member"]);
+export type ConversationRole = z.infer<typeof conversationRoleSchema>;
+
+export const senderTypeSchema = z.enum(["user", "assistant", "system"]);
+export type SenderType = z.infer<typeof senderTypeSchema>;
+
+export const cloudMessageSchema = z.object({
+  id: z.string().min(1).max(100),
+  seq: z.string().min(1).max(120),
+  role: z.enum(["user", "assistant"]),
+  senderType: senderTypeSchema,
+  senderId: z.string().min(1).max(100),
+  senderName: z.string().max(120).optional(),
+  text: z.string().max(100000),
+  includeWeb: z.boolean(),
+  sections: z.array(sectionStateSchema).max(2),
+  status: z.enum(["loading", "complete", "error", "stopped"]),
+  feedback: feedbackValueSchema.optional(),
+  feedbackReason: feedbackReasonSchema.optional(),
+  createdAt: z.number()
+});
+export type CloudMessage = z.infer<typeof cloudMessageSchema>;
+
+export const conversationSummarySchema = z.object({
+  id: trackingIdSchema,
+  type: conversationTypeSchema,
+  title: z.string().trim().min(1).max(100),
+  role: conversationRoleSchema,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  lastPreview: z.string().max(200).optional(),
+  memberCount: z.number().int().min(1).default(1)
+});
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+
+export const updateConversationRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type UpdateConversationRequest = z.infer<typeof updateConversationRequestSchema>;
+
+export const importConversationSchema = z.object({
+  id: trackingIdSchema,
+  title: z.string().trim().min(1).max(100),
+  updatedAt: z.number(),
+  messages: z.array(z.object({
+    id: z.string().min(1).max(100),
+    role: z.enum(["user", "assistant"]),
+    text: z.string().max(100000),
+    includeWeb: z.boolean(),
+    sections: z.array(sectionStateSchema).max(2),
+    status: z.enum(["loading", "complete", "error", "stopped"]),
+    feedback: feedbackValueSchema.optional(),
+    feedbackReason: feedbackReasonSchema.optional()
+  })).max(100)
+});
+export type ImportConversationInput = z.infer<typeof importConversationSchema>;
+
+export const importConversationsRequestSchema = z.object({
+  conversations: z.array(importConversationSchema).min(1).max(30)
+}).strict();
+export type ImportConversationsRequest = z.infer<typeof importConversationsRequestSchema>;
+
+export const roomMemberSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  picture: z.string().url().max(2048).optional(),
+  role: conversationRoleSchema,
+  joinedAt: z.number()
+});
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+
+export const createRoomRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
+
+export const joinRoomRequestSchema = z.object({
+  code: z.string().trim().min(8).max(120)
+}).strict();
+export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
+
+export const roomMessageRequestSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  clientMessageId: trackingIdSchema.optional()
+}).strict();
+export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
+
+export const roomAskRequestSchema = z.object({
+  question: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  messageId: trackingIdSchema.optional(),
+  sessionId: trackingIdSchema.optional()
+}).strict();
+export type RoomAskRequest = z.infer<typeof roomAskRequestSchema>;
+
+export const realtimeNegotiateRequestSchema = z.object({
+  conversationId: trackingIdSchema
+}).strict();
+export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSchema>;
+
+export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.created"),
+    roomId: trackingIdSchema,
+    message: cloudMessageSchema
+  }),
+  z.object({
+    type: z.literal("bot.delta"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("bot.done"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    status: z.enum(["complete", "error", "stopped"]),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("members.changed"),
+    roomId: trackingIdSchema
+  })
+]);
+export type RoomRealtimeEvent = z.infer<typeof roomRealtimeEventSchema>;
+
+export function hasMedeulaMention(text: string): boolean {
+  return /(?:^|\s)(?:@medeula|\/ask)(?:\b|$)/i.test(text);
+}
+
+export function stripMedeulaMention(text: string): string {
+  return text.replace(/(?:^|\s)(?:@medeula|\/ask)(?:\b|:|,)?/gi, " ").replace(/\s+/g, " ").trim();
+}
+
+export function applyChatEventToSections(sections: AnswerSection[], event: ChatEvent): AnswerSection[] {
+  if (event.type === "done") return sections;
+  const next = [...sections];
+  let index = next.findIndex((section) => section.kind === event.section);
+  if (index === -1) {
+    next.push({ kind: event.section, text: "", sources: [], status: "loading" });
+    index = next.length - 1;
+  }
+  let section: AnswerSection = { ...next[index] };
+  if (event.type === "delta") section.text += event.text;
+  if (event.type === "sources") {
+    section.sources = event.sources;
+    if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
+  }
+  if (event.type === "notice") section.notice = event.message;
+  if (event.type === "error") section = { ...section, status: "error", notice: event.message };
+  if (event.type === "section-done") section.status = "complete";
+  next[index] = section;
+  next.sort((a, b) => a.kind === b.kind ? 0 : a.kind === "web" ? -1 : 1);
+  return next;
 }

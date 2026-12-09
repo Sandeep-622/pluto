@@ -1,0 +1,303 @@
+/*
+ * Regression tests for the review fixes on the group rooms PR (race conditions, access after leaving, lock lifetime,
+ * idempotent sends, rate limiting). The storage fake mirrors Azure: Merge upserts create missing rows, updateEntity
+ * returns 404 for missing rows and 412 for stale ETags.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpRequest } from "@azure/functions";
+import { createHandlers } from "@api/http";
+import {
+  createAzureStorageChatStore,
+  type AppendMessageInput,
+  type ChatStore,
+  type StorageProvider,
+  type TableLike
+} from "@api/server/chat-store";
+
+type Row = { partitionKey: string; rowKey: string } & Record<string, unknown>;
+
+function createProvider() {
+  const tables = new Map<string, Map<string, Row>>();
+  let version = 0;
+  const key = (pk: string, rk: string) => `${pk}::${rk}`;
+  const notFound = () => Object.assign(new Error("Not found"), { statusCode: 404 });
+
+  function table(name: string): TableLike {
+    let rows = tables.get(name);
+    if (!rows) { rows = new Map(); tables.set(name, rows); }
+    const store = rows;
+    return {
+      async getEntity<T extends object>(pk: string, rk: string): Promise<T> {
+        const found = store.get(key(pk, rk));
+        if (!found) throw notFound();
+        return { ...found } as unknown as T;
+      },
+      async upsertEntity(entity: Row, mode: "Merge" | "Replace" = "Merge") {
+        const k = key(entity.partitionKey, entity.rowKey);
+        const existing = store.get(k);
+        // Same as Azure: a Merge upsert on a missing row CREATES it.
+        store.set(k, { ...(mode === "Merge" && existing ? { ...existing, ...entity } : { ...entity }), etag: String(++version) });
+      },
+      // Same as Azure: 404 when the row is missing, 412 when the caller's ETag is stale.
+      async updateEntity(entity: Row, mode: "Merge" | "Replace" = "Merge", options?: { etag?: string }) {
+        const k = key(entity.partitionKey, entity.rowKey);
+        const existing = store.get(k);
+        if (!existing) throw notFound();
+        if (options?.etag && options.etag !== existing.etag) throw Object.assign(new Error("Precondition failed"), { statusCode: 412 });
+        store.set(k, { ...(mode === "Merge" ? { ...existing, ...entity } : { ...entity }), etag: String(++version) });
+      },
+      async deleteEntity(pk: string, rk: string) {
+        if (!store.delete(key(pk, rk))) throw notFound();
+      },
+      async *listEntities<T extends object>(options?: { queryOptions?: { filter?: string } }): AsyncIterable<T> {
+        const filter = options?.queryOptions?.filter ?? "";
+        const pk = filter.match(/PartitionKey eq '([^']*)'/)?.[1];
+        const id = filter.match(/id eq '([^']*)'/)?.[1];
+        for (const row of [...store.values()]) {
+          if (pk !== undefined && row.partitionKey !== pk) continue;
+          if (id !== undefined && row.id !== id) continue;
+          yield { ...row } as unknown as T;
+        }
+      }
+    };
+  }
+
+  const provider: StorageProvider = {
+    isConfigured: () => true,
+    openTable: async (name) => table(name),
+    openBlobContainer: async () => ({ uploadJson: async () => undefined, downloadJson: async () => undefined, deleteBlob: async () => undefined })
+  };
+  return { provider, tables };
+}
+
+/** Pauses the FIRST listing of plutoroommembers after it has taken its snapshot, so a test can interleave another request. */
+function withMemberListGate(base: StorageProvider) {
+  let armed = false;
+  let reached!: () => void;
+  let open!: () => void;
+  const reachedPromise = new Promise<void>((resolve) => { reached = resolve; });
+  const openPromise = new Promise<void>((resolve) => { open = resolve; });
+  const provider: StorageProvider = {
+    ...base,
+    async openTable(name) {
+      const inner = await base.openTable(name);
+      if (!inner || name !== "plutoroommembers") return inner;
+      return {
+        ...inner,
+        async *listEntities<T extends object>(options?: { queryOptions?: { filter?: string } }): AsyncIterable<T> {
+          const snapshot: T[] = [];
+          for await (const row of inner.listEntities<T>(options)) snapshot.push(row);
+          if (armed) { armed = false; reached(); await openPromise; }
+          for (const row of snapshot) yield row;
+        }
+      };
+    }
+  };
+  return { provider, arm: () => { armed = true; }, reached: reachedPromise, open };
+}
+
+const alice = { userId: "user-alice", name: "Alice" };
+const bob = { userId: "user-bob", name: "Bob" };
+
+function message(id: string, from: { userId: string; name?: string }, createdAt: number): AppendMessageInput {
+  return { id, role: "user", senderType: "user", senderId: from.userId, senderName: from.name, text: `hello ${id}`, includeWeb: false, sections: [], status: "complete", createdAt };
+}
+
+async function roomWithBob(provider: StorageProvider) {
+  const store = createAzureStorageChatStore(provider);
+  const room = await store.createGroupRoom(alice, "Cardiology rounds", 1000);
+  const invite = await store.createRoomInvite(alice.userId, room.id);
+  await store.joinRoomByInvite(bob, invite!.code, 2000);
+  return { store, room };
+}
+
+describe("group rooms: storage bugs", () => {
+  it("1. deleting a group removes the user from it and a later message does not bring them back", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.deleteConversation(bob.userId, room.id);
+    await store.appendMessage(alice, room.id, message("m1", alice, 3000));
+
+    const members = await store.listRoomMembers(alice.userId, room.id);
+    expect(members?.map((member) => member.userId)).not.toContain(bob.userId);
+    expect(await store.assertMember(bob.userId, room.id)).toBeUndefined();
+  });
+
+  it("2. a member removed while a message is being fanned out does not regain access", async () => {
+    const gate = withMemberListGate(createProvider().provider);
+    const { store, room } = await roomWithBob(gate.provider);
+
+    gate.arm();
+    const sending = store.appendMessage(alice, room.id, message("m1", alice, 3000));
+    await gate.reached; // the fan-out has already read the member list, which still contains Bob
+    await store.removeRoomMember(alice.userId, room.id, bob.userId);
+    gate.open();
+    await sending;
+
+    expect(await store.assertMember(bob.userId, room.id)).toBeUndefined();
+  });
+
+  it("3. a deleted-then-reopened owner cannot turn a group into a direct chat", async () => {
+    const { provider, tables } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.deleteConversation(alice.userId, room.id); // Alice leaves; Bob keeps the room alive
+    await store.ensureDirectConversation(alice, room.id, "Reopened", 5000).catch(() => undefined);
+
+    const meta = tables.get("plutoconversations")?.get(`${room.id}::meta`);
+    expect(meta?.type).toBe("group");
+  });
+
+  it("4. the bot lock outlives the 190 s request timeout", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    const first = await store.tryAcquireBotLock(room.id, undefined, 0);
+    expect(first).toBeDefined();
+    // 150 s later the first answer can still be streaming (the request allows 190 s), so nobody else may start one.
+    expect(await store.tryAcquireBotLock(room.id, undefined, 150_000)).toBeUndefined();
+  });
+
+  it("5. retrying a message with the same id does not create a duplicate row", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.appendMessage(alice, room.id, message("same-id-0001", alice, 3000));
+    await store.appendMessage(alice, room.id, message("same-id-0001", alice, 3001));
+
+    const page = await store.listMessages(alice.userId, room.id);
+    expect(page?.messages.filter((item) => item.id === "same-id-0001")).toHaveLength(1);
+  });
+
+  it("6. simultaneous joins never exceed the 25 member limit", async () => {
+    const { provider } = createProvider();
+    const store = createAzureStorageChatStore(provider);
+    const room = await store.createGroupRoom(alice, "Big group", 1000);
+    const invite = await store.createRoomInvite(alice.userId, room.id);
+
+    await Promise.all(Array.from({ length: 40 }, (_, index) => store.joinRoomByInvite({ userId: `user-${index}`, name: `U${index}` }, invite!.code, 2000)));
+
+    const members = await store.listRoomMembers(alice.userId, room.id);
+    expect(members?.length).toBeLessThanOrEqual(25);
+  });
+
+  // Left as the author's call: today any member can mint invites. Switch to a real test if owner-only is wanted.
+  it.todo("7. (design question) only the owner can mint invite links");
+
+  it("11. when the owner leaves, the longest-standing member becomes owner and can still remove people", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.removeRoomMember(alice.userId, room.id, alice.userId);
+
+    const members = await store.listRoomMembers(bob.userId, room.id);
+    expect(members?.find((member) => member.userId === bob.userId)?.role).toBe("owner");
+    expect((await store.assertMember(bob.userId, room.id))?.memberCount).toBe(1);
+  });
+
+  it("12. the room and its messages are deleted once the last member leaves", async () => {
+    const { provider, tables } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    await store.appendMessage(alice, room.id, message("m1", alice, 3000));
+
+    await store.removeRoomMember(alice.userId, room.id, alice.userId);
+    await store.deleteConversation(bob.userId, room.id);
+
+    expect(tables.get("plutomessages")?.size ?? 0).toBe(0);
+    expect(tables.get("plutoconversations")?.get(`${room.id}::meta`)).toBeUndefined();
+  });
+});
+
+describe("group rooms: handler bugs", () => {
+  beforeEach(() => { vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const roomSummary = { id: "room-12345678", type: "group" as const, title: "Cardiology rounds", role: "member" as const, createdAt: 1, updatedAt: 1, memberCount: 2 };
+
+  function build(store: Partial<ChatStore>) {
+    const releaseSlot = vi.fn();
+    const reserve = vi.fn(() => releaseSlot);
+    const handlers = createHandlers({
+      runChat: vi.fn(async () => undefined),
+      reserveRequest: reserve,
+      getConfig: () => ({ CHAT_ENABLED: "true", ENABLE_WEB_SEARCH: "true", GOOGLE_CLIENT_ID: "test-google-client-id" }),
+      verifyAuth: async () => ({ sub: "google-user-123", email: "reader@example.com", name: "Reader" }),
+      recordAnalytics: vi.fn(async () => undefined),
+      recordFeedback: vi.fn(async () => undefined),
+      chatStore: { isAvailable: () => true, ...store } as unknown as ChatStore
+    });
+    return { handlers, reserve, releaseSlot };
+  }
+
+  const roomRequest = (path: string, body: unknown) => new HttpRequest({
+    url: `http://localhost:7071/api/rooms/room-12345678/${path}`,
+    method: "POST",
+    headers: authHeaders,
+    params: { id: "room-12345678" },
+    body: { string: JSON.stringify(body) }
+  });
+
+  it("8. a storage error while setting up @medeula releases the rate-limit slot and the bot lock", async () => {
+    const releaseBotLock = vi.fn(async () => undefined);
+    const { handlers, releaseSlot } = build({
+      assertMember: vi.fn(async () => roomSummary),
+      tryAcquireBotLock: vi.fn(async () => "lock-1"),
+      listMessages: vi.fn(async () => { throw new Error("storage unavailable"); }),
+      appendMessage: vi.fn(async () => { throw new Error("storage unavailable"); }),
+      releaseBotLock
+    });
+
+    await handlers.roomAsk(roomRequest("ask", { question: "@medeula what is CPAP?", includeWeb: false })).catch(() => undefined);
+
+    expect(releaseSlot).toHaveBeenCalled();
+    expect(releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");
+  });
+
+  it("9. /api/chat refuses a conversationId that belongs to a group room", async () => {
+    const appendMessage = vi.fn(async () => ({
+      id: "m1",
+      seq: "1",
+      role: "user" as const,
+      senderType: "user" as const,
+      senderId: "u",
+      text: "hi",
+      includeWeb: false,
+      sections: [],
+      status: "complete" as const,
+      createdAt: 1
+    }));
+    const { handlers } = build({
+      ensureDirectConversation: vi.fn(async () => roomSummary),
+      listMessages: vi.fn(async () => ({ messages: [] })),
+      appendMessage
+    });
+
+    const response = await handlers.chat(new HttpRequest({
+      url: "http://localhost:7071/api/chat",
+      method: "POST",
+      headers: authHeaders,
+      body: { string: JSON.stringify({ question: "Sneak a bot answer into the group", conversationId: "room-12345678" }) }
+    }));
+
+    expect(response.status ?? 200).toBeGreaterThanOrEqual(400);
+    expect(appendMessage).not.toHaveBeenCalled();
+  });
+
+  it("10. a reader cannot flood a room with messages", async () => {
+    const { handlers } = build({
+      assertMember: vi.fn(async () => roomSummary),
+      appendMessage: vi.fn(async () => ({ id: "m1", seq: "1", role: "user" as const, senderType: "user" as const, senderId: "u", text: "hi", includeWeb: false, sections: [], status: "complete" as const, createdAt: 1 }))
+    });
+
+    const statuses: number[] = [];
+    for (let index = 0; index < 60; index += 1) {
+      const response = await handlers.roomMessages(roomRequest("messages", { text: `hello team ${index}`, includeWeb: false }));
+      statuses.push(response.status ?? 200);
+    }
+
+    expect(statuses[0]).toBe(200);
+    expect(statuses).toContain(429);
+  });
+});
