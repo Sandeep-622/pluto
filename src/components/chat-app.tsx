@@ -224,7 +224,7 @@ export function ChatApp() {
       setConversations((localItems) => {
         const localById = new Map(localItems.map((item) => [item.id, item]));
         const localOnly = localItems.filter((item) => !cloudIds.has(item.id) && item.messages.length > 0);
-        setPendingImport(localOnly);
+        queueMicrotask(() => setPendingImport(localOnly));
         const merged: Conversation[] = result.conversations.map((summary) => {
           const cached = localById.get(summary.id);
           return {
@@ -244,7 +244,7 @@ export function ChatApp() {
       setActiveId((current) => {
         if (pendingJoinCode) return current;
         const next = current ?? result.conversations[0]?.id ?? null;
-        if (next) syncChatUrl(next, true);
+        if (next) queueMicrotask(() => syncChatUrl(next, true));
         return next;
       });
     });
