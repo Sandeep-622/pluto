@@ -266,6 +266,10 @@ a.source-card:hover { border-color: var(--accent); background: var(--surface-act
 
 .landing-shell { min-height: 100dvh; display: flex; flex-direction: column; background: radial-gradient(ellipse 70% 55% at 75% 18%, var(--haze) 0%, var(--paper) 58%); padding: 28px 36px 24px; }
 .landing-loading { align-items: center; justify-content: center; }
+/* Signed-in visitors (marked by layout.tsx before hydration) see only the brand until the session is restored. */
+html[data-session] .landing-shell { justify-content: center; }
+html[data-session] .landing-header { justify-content: center; }
+html[data-session] .landing-main, html[data-session] .landing-header-actions, html[data-session] .landing-footer { display: none; }
 .landing-header { max-width: 1020px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .landing-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .landing-badge { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--copy); border: 1px solid var(--line); background: var(--surface-pill); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }

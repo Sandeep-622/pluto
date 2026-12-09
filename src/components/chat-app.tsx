@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
@@ -98,6 +98,11 @@ export function ChatApp() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  // layout.tsx marks a signed-in visitor before hydration so the landing stays hidden. Clear the mark in the
+  // commit that shows the restored view, before the browser paints it.
+  useLayoutEffect(() => {
+    if (ready) document.documentElement.removeAttribute("data-session");
+  }, [ready]);
   const [question, setQuestion] = useState("");
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -767,9 +772,15 @@ export function ChatApp() {
   }
 
   if (!ready) {
-    return <div className="landing-shell landing-loading" aria-busy="true">
-      <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
-    </div>;
+    // Same markup as the prerendered HTML, so the landing heading is visible before any script runs.
+    return <LandingPage
+      showSignIn={false}
+      error={error}
+      hasPendingInvite={Boolean(pendingJoinCode)}
+      onDismissError={() => setError("")}
+      onCredential={handleCredential}
+      onError={(message) => setError(message)}
+    />;
   }
 
   if (!auth) {
