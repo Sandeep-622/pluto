@@ -22,7 +22,7 @@ import {
   type CloudMessage
 } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
-import { reserveRequest } from "./server/limits";
+import { allowRoomMessage, reserveRequest } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
@@ -57,6 +57,7 @@ type Dependencies = {
   saveProfile?: typeof saveProfile;
   recordTrack?: typeof recordTrack;
   chatStore?: ChatStore;
+  allowRoomMessage?: (visitor: string) => boolean;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -132,6 +133,7 @@ export function createHandlers(dependencies: Dependencies = {
   const writeProfile = dependencies.saveProfile ?? saveProfile;
   const track = dependencies.recordTrack ?? recordTrack;
   const chatStore = dependencies.chatStore ?? defaultChatStore;
+  const canPostRoomMessage = dependencies.allowRoomMessage ?? allowRoomMessage;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -321,6 +323,7 @@ export function createHandlers(dependencies: Dependencies = {
         }
         const parsed = roomMessageRequestSchema.safeParse(raw);
         if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a message of 1-2,000 characters." } };
+        if (!canPostRoomMessage(authResult.user.sub)) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "You are sending messages too quickly. Please wait a minute." } };
         const message = await chatStore.appendMessage(storeUser, roomId, {
           id: parsed.data.clientMessageId ?? randomUUID(),
           role: "user",
@@ -354,31 +357,45 @@ export function createHandlers(dependencies: Dependencies = {
 
       const reservation = dependencies.reserveRequest(authResult.user.sub);
       if (!reservation) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "This small demo is busy. Please wait a minute and try again." } };
-      const lockId = await chatStore.tryAcquireBotLock(roomId);
-      if (!lockId) {
-        reservation();
-        return { status: 409, headers, jsonBody: { error: "Medeula is already answering a question in this group. Please wait a moment." } };
-      }
-
       let released = false;
       const release = () => { if (!released) { released = true; reservation(); } };
-      const stored = await chatStore.listMessages(uid, roomId, { limit: 15 });
-      const groupHistory = stored ? historyFromStoredMessages(stored.messages, true) : [];
       const cleanQuestion = stripMedeulaMention(parsed.data.question) || parsed.data.question;
       const speakerPrefix = authResult.user.name ? `[Group study room "${member.title}" — asked by ${authResult.user.name}]: ` : `[Group study room "${member.title}"]: `;
       const botMessageId = parsed.data.messageId ?? randomUUID();
-      const placeholder = await chatStore.appendMessage(storeUser, roomId, {
-        id: botMessageId,
-        role: "assistant",
-        senderType: "assistant",
-        senderId: "medeula",
-        senderName: "Medeula",
-        text: "",
-        includeWeb: parsed.data.includeWeb,
-        sections: [],
-        status: "loading",
-        createdAt: Date.now()
-      });
+
+      // Anything that can fail on storage between taking the slot/lock and starting the stream must give both back,
+      // otherwise a storage blip would hold the room's bot lock and one of the few concurrent request slots.
+      let lockId: string | undefined;
+      let groupHistory: ChatRequest["history"] = [];
+      let placeholder: CloudMessage | undefined;
+      try {
+        lockId = await chatStore.tryAcquireBotLock(roomId);
+        if (!lockId) {
+          release();
+          return { status: 409, headers, jsonBody: { error: "Medeula is already answering a question in this group. Please wait a moment." } };
+        }
+        const stored = await chatStore.listMessages(uid, roomId, { limit: 15 });
+        groupHistory = stored ? historyFromStoredMessages(stored.messages, true) : [];
+        placeholder = await chatStore.appendMessage(storeUser, roomId, {
+          id: botMessageId,
+          role: "assistant",
+          senderType: "assistant",
+          senderId: "medeula",
+          senderName: "Medeula",
+          text: "",
+          includeWeb: parsed.data.includeWeb,
+          sections: [],
+          status: "loading",
+          createdAt: Date.now()
+        });
+      } catch (error) {
+        release();
+        if (lockId) await chatStore.releaseBotLock(roomId, lockId).catch(() => undefined);
+        console.error("Room bot setup failed", { type: error instanceof Error ? error.name : "unknown" });
+        return { status: 503, headers, jsonBody: { error: "Medeula could not start. Please try again." } };
+      }
+      const heldLock: string = lockId;
+      const placeholderSeq: string = placeholder.seq;
 
       const controller = new AbortController();
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(190000)]);
@@ -429,10 +446,10 @@ export function createHandlers(dependencies: Dependencies = {
               section.status === "loading" ? { ...section, status: finalStatus } : section
             );
             await chatStore
-              .updateMessage(roomId, placeholder.seq, { sections: finalSections, status: finalStatus })
+              .updateMessage(roomId, placeholderSeq,{ sections: finalSections, status: finalStatus })
               .catch((error: unknown) => console.warn("Room bot update skipped", { type: error instanceof Error ? error.name : "unknown" }));
             await chatStore
-              .releaseBotLock(roomId, lockId)
+              .releaseBotLock(roomId, heldLock)
               .catch(() => undefined);
             await recordAnalytics({
               userSub: authResult.user.sub,
@@ -520,7 +537,9 @@ export function createHandlers(dependencies: Dependencies = {
 
     if (chatStore.isAvailable() && conversationId) {
       try {
-        await chatStore.ensureDirectConversation(storeUser, conversationId, parsed.data.question.slice(0, 60));
+        const opened = await chatStore.ensureDirectConversation(storeUser, conversationId, parsed.data.question.slice(0, 60));
+        // Group rooms have their own endpoints (mention lock, shared history); this route is for direct chats only.
+        if (opened?.type === "group") return { status: 400, headers, jsonBody: { error: "Use the group room to ask Medeula in a group." } };
         const stored = await chatStore.listMessages(uid, conversationId, { limit: 20 });
         if (stored && stored.messages.length > 0) {
           const serverHistory = historyFromStoredMessages(stored.messages);
