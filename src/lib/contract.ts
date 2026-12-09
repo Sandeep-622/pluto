@@ -255,6 +255,37 @@ export const roomAskRequestSchema = z.object({
 }).strict();
 export type RoomAskRequest = z.infer<typeof roomAskRequestSchema>;
 
+export const realtimeNegotiateRequestSchema = z.object({
+  conversationId: trackingIdSchema
+}).strict();
+export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSchema>;
+
+export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.created"),
+    roomId: trackingIdSchema,
+    message: cloudMessageSchema
+  }),
+  z.object({
+    type: z.literal("bot.delta"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("bot.done"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    status: z.enum(["complete", "error", "stopped"]),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("members.changed"),
+    roomId: trackingIdSchema
+  })
+]);
+export type RoomRealtimeEvent = z.infer<typeof roomRealtimeEventSchema>;
+
 export function hasMedeulaMention(text: string): boolean {
   return /(?:^|\s)(?:@medeula|\/ask)(?:\b|$)/i.test(text);
 }

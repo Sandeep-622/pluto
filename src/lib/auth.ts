@@ -34,6 +34,12 @@ export function isAuthSessionValid(session: AuthSession | null | undefined, nowM
   return Boolean(session && session.token && session.exp * 1000 > nowMs + 30_000);
 }
 
+export function msUntilSessionRefresh(session: AuthSession | null | undefined, nowMs = Date.now()): number | null {
+  if (!session?.exp) return null;
+  const leadMs = 3 * 60 * 1000;
+  return Math.max(0, session.exp * 1000 - leadMs - nowMs);
+}
+
 export function parseGoogleCredential(token: string, nowMs = Date.now()): AuthSession {
   const parts = token.split(".");
   if (parts.length !== 3 || !parts[1]) throw new Error("Invalid Google sign-in token.");

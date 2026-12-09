@@ -6,11 +6,13 @@ import { ThemeToggle } from "./theme-toggle";
 
 export function LandingPage({
   error,
+  hasPendingInvite = false,
   onDismissError,
   onCredential,
   onError
 }: {
   error: string;
+  hasPendingInvite?: boolean;
   onDismissError: () => void;
   onCredential: (credential: string) => void;
   onError: (message: string) => void;
@@ -53,18 +55,20 @@ export function LandingPage({
           <li>
             <span className="landing-highlight-icon"><Icon name="shield" size={17} /></span>
             <div>
-              <strong>Browser-local history</strong>
-              <span>Your conversations stay on this device and can be cleared anytime.</span>
+              <strong>Synced chats &amp; study groups</strong>
+              <span>Keep conversations across devices and collaborate in invite-only study groups.</span>
             </div>
           </li>
         </ul>
       </section>
 
       <section className="landing-card" aria-label="Sign in to Medeula">
-        <div className="landing-card-eyebrow">GOOGLE AUTHENTICATION</div>
-        <h2>Sign in to continue</h2>
+        <div className="landing-card-eyebrow">{hasPendingInvite ? "STUDY GROUP INVITE" : "GOOGLE AUTHENTICATION"}</div>
+        <h2>{hasPendingInvite ? "Join your study group" : "Sign in to continue"}</h2>
         <p className="landing-card-copy">
-          Sign in with your Google account to open the reading room and start asking questions.
+          {hasPendingInvite
+            ? "Sign in with Google to open the study group chat directly."
+            : "Sign in with your Google account to open the reading room and start asking questions."}
         </p>
 
         {error && <div className="request-error landing-error" role="alert">

@@ -10,6 +10,7 @@ import {
   importConversationsRequestSchema,
   joinRoomRequestSchema,
   profileRequestSchema,
+  realtimeNegotiateRequestSchema,
   roomAskRequestSchema,
   roomMessageRequestSchema,
   stripMedeulaMention,
@@ -22,11 +23,12 @@ import {
   type CloudMessage
 } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
-import { allowRoomMessage, reserveRequest } from "./server/limits";
+import { allowRoomMessage, reserveRequest, reserveRoomBotQuota } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
 import { defaultChatStore, ForbiddenConversationError, type ChatStore } from "./server/chat-store";
+import { defaultRealtimeService, type RealtimeService } from "./server/realtime";
 
 type Kind =
   | "chat"
@@ -40,7 +42,8 @@ type Kind =
   | "roomMembers"
   | "roomInvites"
   | "roomMessages"
-  | "roomAsk";
+  | "roomAsk"
+  | "realtimeNegotiate";
 
 type Dependencies = {
   getConfig: () => {
@@ -49,6 +52,7 @@ type Dependencies = {
     GOOGLE_CLIENT_ID: string;
   };
   reserveRequest: typeof reserveRequest;
+  reserveRoomBotQuota?: typeof reserveRoomBotQuota;
   runChat: typeof runChat;
   verifyAuth?: typeof verifyGoogleToken;
   recordAnalytics?: typeof recordChatAnalytics;
@@ -58,6 +62,7 @@ type Dependencies = {
   recordTrack?: typeof recordTrack;
   chatStore?: ChatStore;
   allowRoomMessage?: (visitor: string) => boolean;
+  realtime?: RealtimeService;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -134,6 +139,8 @@ export function createHandlers(dependencies: Dependencies = {
   const track = dependencies.recordTrack ?? recordTrack;
   const chatStore = dependencies.chatStore ?? defaultChatStore;
   const canPostRoomMessage = dependencies.allowRoomMessage ?? allowRoomMessage;
+  const realtime = dependencies.realtime ?? defaultRealtimeService;
+  const checkRoomBotQuota = dependencies.reserveRoomBotQuota ?? reserveRoomBotQuota;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -261,6 +268,19 @@ export function createHandlers(dependencies: Dependencies = {
       return { status: 200, headers, jsonBody: { ok: true } };
     }
 
+    if (kind === "realtimeNegotiate") {
+      const input = await authenticatedJson(request, config.GOOGLE_CLIENT_ID, headers, "Invalid realtime negotiate request.");
+      if ("response" in input) return input.response;
+      if (!chatStore.isAvailable()) return { status: 200, headers, jsonBody: { enabled: false } };
+      const parsed = realtimeNegotiateRequestSchema.safeParse(input.raw);
+      if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Valid conversationId is required." } };
+      const uid = userIdFor(input.user.sub);
+      const member = await chatStore.assertMember(uid, parsed.data.conversationId);
+      if (!member || member.type !== "group") return { status: 403, headers, jsonBody: { error: "You do not have access to this study group." } };
+      const negotiated = realtime.negotiateRoomClient(uid, parsed.data.conversationId);
+      return { status: 200, headers, jsonBody: negotiated };
+    }
+
     if (kind === "rooms" || kind === "roomMembers" || kind === "roomInvites" || kind === "roomMessages" || kind === "roomAsk") {
       const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
       if ("response" in authResult) return authResult.response;
@@ -280,6 +300,9 @@ export function createHandlers(dependencies: Dependencies = {
           if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a valid invite code." } };
           const joined = await chatStore.joinRoomByInvite(storeUser, parsed.data.code);
           if ("error" in joined) return { status: joined.status, headers, jsonBody: { error: joined.error } };
+          if (!joined.alreadyMember) {
+            void realtime.publishRoomEvent(joined.conversation.id, { type: "members.changed", roomId: joined.conversation.id });
+          }
           return { status: 200, headers, jsonBody: joined };
         }
         if (action) return { status: 404, headers, jsonBody: { error: "Unknown room action." } };
@@ -304,6 +327,7 @@ export function createHandlers(dependencies: Dependencies = {
         const targetId = rawTarget === "me" ? uid : rawTarget;
         const removed = await chatStore.removeRoomMember(uid, roomId, targetId);
         if (!removed.ok) return { status: removed.status, headers, jsonBody: { error: removed.error } };
+        void realtime.publishRoomEvent(roomId, { type: "members.changed", roomId });
         return { status: 200, headers, jsonBody: { ok: true } };
       }
 
@@ -336,6 +360,7 @@ export function createHandlers(dependencies: Dependencies = {
           status: "complete",
           createdAt: Date.now()
         });
+        void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message });
         return {
           status: 200,
           headers,
@@ -355,6 +380,10 @@ export function createHandlers(dependencies: Dependencies = {
       const parsed = roomAskRequestSchema.safeParse(raw);
       if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a question of 1-2,000 characters." } };
 
+      const quota = checkRoomBotQuota(roomId, uid);
+      if (!quota.allowed) {
+        return { status: 429, headers: { ...headers, "Retry-After": String(quota.retryAfterSec) }, jsonBody: { error: quota.reason } };
+      }
       const reservation = dependencies.reserveRequest(authResult.user.sub);
       if (!reservation) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "This small demo is busy. Please wait a minute and try again." } };
       let released = false;
@@ -362,7 +391,6 @@ export function createHandlers(dependencies: Dependencies = {
       const cleanQuestion = stripMedeulaMention(parsed.data.question) || parsed.data.question;
       const speakerPrefix = authResult.user.name ? `[Group study room "${member.title}" — asked by ${authResult.user.name}]: ` : `[Group study room "${member.title}"]: `;
       const botMessageId = parsed.data.messageId ?? randomUUID();
-
       // Anything that can fail on storage between taking the slot/lock and starting the stream must give both back,
       // otherwise a storage blip would hold the room's bot lock and one of the few concurrent request slots.
       let lockId: string | undefined;
@@ -396,6 +424,7 @@ export function createHandlers(dependencies: Dependencies = {
       }
       const heldLock: string = lockId;
       const placeholderSeq: string = placeholder.seq;
+      void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message: placeholder });
 
       const controller = new AbortController();
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(190000)]);
@@ -409,6 +438,7 @@ export function createHandlers(dependencies: Dependencies = {
       let webHits = 0;
       const errorSections = new Set<string>();
       let streamedSections: AnswerSection[] = [];
+      let lastRealtimeBroadcast = 0;
       const roomChatInput: ChatRequest = {
         question: `${speakerPrefix}${cleanQuestion}`.slice(0, 2000),
         includeWeb: parsed.data.includeWeb,
@@ -426,6 +456,16 @@ export function createHandlers(dependencies: Dependencies = {
             if (event.type === "delta") { firstTokenAt ??= Date.now(); answerChars += event.text.length; }
             if (event.type === "sources" && event.section === "web") webHits = event.sources.length;
             if (!signal.aborted) output.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+            const now = Date.now();
+            if (realtime.isEnabled() && now - lastRealtimeBroadcast >= 350) {
+              lastRealtimeBroadcast = now;
+              void realtime.publishRoomEvent(roomId, {
+                type: "bot.delta",
+                roomId,
+                messageId: botMessageId,
+                sections: streamedSections
+              });
+            }
           };
           try {
             await dependencies.runChat(roomChatInput, emit, signal, (update) => {
@@ -451,6 +491,13 @@ export function createHandlers(dependencies: Dependencies = {
             await chatStore
               .releaseBotLock(roomId, heldLock)
               .catch(() => undefined);
+            void realtime.publishRoomEvent(roomId, {
+              type: "bot.done",
+              roomId,
+              messageId: botMessageId,
+              status: finalStatus,
+              sections: finalSections
+            });
             await recordAnalytics({
               userSub: authResult.user.sub,
               userEmail: authResult.user.email,
@@ -665,6 +712,7 @@ export function createHandlers(dependencies: Dependencies = {
     roomMembers: (request: HttpRequest) => handle(request, "roomMembers"),
     roomInvites: (request: HttpRequest) => handle(request, "roomInvites"),
     roomMessages: (request: HttpRequest) => handle(request, "roomMessages"),
-    roomAsk: (request: HttpRequest) => handle(request, "roomAsk")
+    roomAsk: (request: HttpRequest) => handle(request, "roomAsk"),
+    realtimeNegotiate: (request: HttpRequest) => handle(request, "realtimeNegotiate")
   };
 }

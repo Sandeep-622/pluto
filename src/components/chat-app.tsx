@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
-import { authStorageKey, isAuthSessionValid, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
+import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
   createGroupRoom,
@@ -17,6 +17,7 @@ import {
   sendRoomMessage,
   toLocalMessage
 } from "@/lib/chats-api";
+import { connectRoomRealtime, negotiateRoomRealtime } from "@/lib/realtime";
 import { readChatStream } from "@/lib/stream";
 import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
@@ -55,6 +56,9 @@ function syncChatUrl(id: string | null, replace = false) {
   } catch { /* Ignore history API restrictions. */ }
 }
 
+const pendingJoinStorageKey = "pluto-pending-join-code";
+const roomSeenStorageKey = "pluto-room-seen-v1";
+
 function readJoinCodeFromLocation(): string | null {
   if (typeof window === "undefined") return null;
   if (!window.location.pathname.startsWith("/join")) return null;
@@ -62,14 +66,20 @@ function readJoinCodeFromLocation(): string | null {
   return code && code.length >= 8 ? code : null;
 }
 
-function extractInviteCode(raw: string): string {
-  const trimmed = raw.trim();
+function readSeenRooms(): Record<string, number> {
   try {
-    const parsed = new URL(trimmed);
-    const code = parsed.searchParams.get("code")?.trim();
-    if (code) return code;
-  } catch { /* Treat as raw invite code. */ }
-  return trimmed;
+    const raw = localStorage.getItem(roomSeenStorageKey);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    const result: Record<string, number> = {};
+    for (const [key, value] of Object.entries(parsed)) {
+      if (typeof value === "number" && Number.isFinite(value)) result[key] = value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
 }
 
 function mergeRoomMessages(existing: Message[], incoming: Message[]): Message[] {
@@ -104,12 +114,13 @@ export function ChatApp() {
   const [importing, setImporting] = useState(false);
   const [groupPanelOpen, setGroupPanelOpen] = useState(false);
   const [newGroupName, setNewGroupName] = useState("");
-  const [joinCodeInput, setJoinCodeInput] = useState("");
   const [groupBusy, setGroupBusy] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [seenRooms, setSeenRooms] = useState<Record<string, number>>({});
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
@@ -123,8 +134,14 @@ export function ChatApp() {
   useEffect(() => {
     // Browser persistence is restored after hydration, never during server rendering.
     const urlChatId = readChatIdFromPath(window.location.pathname);
-    const joinCode = readJoinCodeFromLocation();
-    if (joinCode) setPendingJoinCode(joinCode);
+    const urlJoinCode = readJoinCodeFromLocation();
+    let effectiveJoinCode = urlJoinCode;
+    try {
+      if (urlJoinCode) sessionStorage.setItem(pendingJoinStorageKey, urlJoinCode);
+      else effectiveJoinCode = sessionStorage.getItem(pendingJoinStorageKey);
+    } catch { /* Ignore sessionStorage failures. */ }
+    if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
+    setSeenRooms(readSeenRooms());
     try {
       const saved = localStorage.getItem(historyKey);
       if (saved) {
@@ -134,7 +151,7 @@ export function ChatApp() {
         setActiveId(initialId);
         const initialConv = restored.find((item) => item.id === initialId);
         setIncludeWeb(initialConv?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
-        if (initialId && !urlChatId) syncChatUrl(initialId, true);
+        if (initialId && !urlChatId && !effectiveJoinCode) syncChatUrl(initialId, true);
       } else if (urlChatId) {
         setActiveId(urlChatId);
       }
@@ -223,13 +240,14 @@ export function ChatApp() {
         return merged.slice(0, 30);
       });
       setActiveId((current) => {
+        if (pendingJoinCode) return current;
         const next = current ?? result.conversations[0]?.id ?? null;
         if (next) syncChatUrl(next, true);
         return next;
       });
     });
     return () => { controller.abort(); };
-  }, [ready, authToken]);
+  }, [ready, authToken, pendingJoinCode]);
 
   // Auto-join group room when landing on /join?code=...
   useEffect(() => {
@@ -237,6 +255,7 @@ export function ChatApp() {
     let cancelled = false;
     void joinRoomByCode(authToken, pendingJoinCode).then((result) => {
       if (cancelled) return;
+      try { sessionStorage.removeItem(pendingJoinStorageKey); } catch { /* ignore */ }
       setPendingJoinCode(null);
       if ("error" in result) {
         setError(result.error);
@@ -282,9 +301,76 @@ export function ChatApp() {
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
   const hasLoadingMessage = messages.some((message) => message.status === "loading");
 
-  // Active-tab incremental sync for group rooms (paused automatically when tab is hidden).
+  // Optional Phase 4 Web PubSub WebSocket push for active group room (falls back to cursor polling when disabled).
   useEffect(() => {
-    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy) return;
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
+    const controller = new AbortController();
+    let disconnect: (() => void) | undefined;
+    void negotiateRoomRealtime(authToken, activeId, controller.signal).then((negotiated) => {
+      if (controller.signal.aborted || !negotiated.enabled) {
+        setWsConnected(false);
+        return;
+      }
+      disconnect = connectRoomRealtime({
+        url: negotiated.url,
+        group: negotiated.group,
+        onConnected: () => setWsConnected(true),
+        onDisconnected: () => setWsConnected(false),
+        onEvent: (event) => {
+          if (event.roomId !== activeId) return;
+          if (event.type === "message.created") {
+            const incoming = toLocalMessage(event.message);
+            setConversations((items) =>
+              items.map((item) =>
+                item.id === activeId
+                  ? { ...item, updatedAt: Math.max(item.updatedAt, event.message.createdAt), messages: mergeRoomMessages(item.messages, [incoming]) }
+                  : item
+              )
+            );
+          } else if (event.type === "bot.delta") {
+            setConversations((items) =>
+              items.map((item) =>
+                item.id === activeId
+                  ? {
+                    ...item,
+                    messages: item.messages.map((message) =>
+                      message.id === event.messageId ? { ...message, sections: event.sections } : message
+                    )
+                  }
+                  : item
+              )
+            );
+          } else if (event.type === "bot.done") {
+            setConversations((items) =>
+              items.map((item) =>
+                item.id === activeId
+                  ? {
+                    ...item,
+                    messages: item.messages.map((message) =>
+                      message.id === event.messageId ? { ...message, sections: event.sections, status: event.status } : message
+                    )
+                  }
+                  : item
+              )
+            );
+          } else if (event.type === "members.changed") {
+            void fetchRoomMembers(authToken, activeId).then((list) => {
+              if (list) setRoomMembers(list);
+            });
+          }
+        }
+      });
+    });
+    return () => {
+      controller.abort();
+      disconnect?.();
+      setWsConnected(false);
+    };
+  }, [cloudAvailable, authToken, activeId, isGroupRoom]);
+
+  // Active-tab incremental sync for group rooms (paused when tab is hidden or live WebSocket is connected).
+  useEffect(() => {
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy || wsConnected) return;
     let active = true;
     const poll = () => {
       if (!active || document.visibilityState !== "visible") return;
@@ -307,7 +393,87 @@ export function ChatApp() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, lastSeq, hasLoadingMessage]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage]);
+
+  // Mark active study group as read and persist seen timestamps for unread indicators.
+  const activeUpdatedAt = conversation?.updatedAt;
+  useEffect(() => {
+    if (!activeId || !isGroupRoom) return;
+    let cancelled = false;
+    const timestamp = Math.max(activeUpdatedAt ?? 0, Date.now());
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setSeenRooms((prev) => {
+        if ((prev[activeId] ?? 0) >= timestamp) return prev;
+        const next = { ...prev, [activeId]: timestamp };
+        try { localStorage.setItem(roomSeenStorageKey, JSON.stringify(next)); } catch { /* ignore */ }
+        return next;
+      });
+    });
+    return () => { cancelled = true; };
+  }, [activeId, isGroupRoom, activeUpdatedAt, messages.length]);
+
+  // Periodically refresh conversation metadata when visible so unread dots & member counts stay fresh.
+  useEffect(() => {
+    if (!cloudAvailable || !authToken || busy) return;
+    let active = true;
+    const refreshList = () => {
+      if (!active || document.visibilityState !== "visible") return;
+      void fetchCloudConversations(authToken).then((result) => {
+        if (!active || !result?.available) return;
+        setConversations((items) => {
+          const byId = new Map(items.map((item) => [item.id, item]));
+          const merged: Conversation[] = result.conversations.map((summary) => {
+            const cached = byId.get(summary.id);
+            return {
+              id: summary.id,
+              title: summary.title,
+              updatedAt: summary.updatedAt,
+              type: summary.type,
+              role: summary.role,
+              memberCount: summary.memberCount,
+              messages: cached?.messages ?? []
+            };
+          });
+          const cloudIds = new Set(result.conversations.map((summary) => summary.id));
+          for (const local of items) {
+            if (!cloudIds.has(local.id) && local.messages.length > 0) merged.push(local);
+          }
+          merged.sort((a, b) => b.updatedAt - a.updatedAt);
+          return merged.slice(0, 30);
+        });
+      });
+    };
+    const timer = window.setInterval(refreshList, 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [cloudAvailable, authToken, busy]);
+
+  // Schedule silent Google One Tap token refresh 3 minutes before the 60-minute ID token expires.
+  useEffect(() => {
+    if (!auth) return;
+    const delay = msUntilSessionRefresh(auth);
+    if (delay === null) return;
+    const timer = window.setTimeout(() => {
+      const gsi = window.google?.accounts?.id;
+      if (!gsi) return;
+      try {
+        gsi.initialize({
+          client_id: googleClientId(),
+          auto_select: true,
+          callback: (response) => {
+            if (!response.credential) return;
+            try {
+              const refreshed = parseGoogleCredential(response.credential);
+              setAuth(refreshed);
+              try { localStorage.setItem(authStorageKey, JSON.stringify(refreshed)); } catch { /* ignore */ }
+            } catch { /* Keep current session until expiry. */ }
+          }
+        });
+        gsi.prompt?.();
+      } catch { /* Silent refresh is best-effort. */ }
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [auth]);
 
   // Load room members when member drawer is opened.
   useEffect(() => {
@@ -436,33 +602,6 @@ export function ChatApp() {
     setMembersOpen(false);
     setSidebarOpen(false);
     textarea.current?.focus();
-  }
-
-  async function handleJoinGroup() {
-    const code = extractInviteCode(joinCodeInput);
-    if (code.length < 8 || !isAuthSessionValid(auth) || groupBusy) return;
-    setGroupBusy(true);
-    setError("");
-    const result = await joinRoomByCode(auth.token, code);
-    setGroupBusy(false);
-    if ("error" in result) { setError(result.error); return; }
-    const joined: Conversation = {
-      id: result.conversation.id,
-      title: result.conversation.title,
-      updatedAt: result.conversation.updatedAt,
-      type: "group",
-      role: result.conversation.role,
-      memberCount: result.conversation.memberCount,
-      messages: []
-    };
-    cloudLoadedIds.current.delete(joined.id);
-    setConversations((items) => [joined, ...items.filter((item) => item.id !== joined.id)].slice(0, 30));
-    setActiveId(joined.id);
-    syncChatUrl(joined.id);
-    setJoinCodeInput("");
-    setGroupPanelOpen(false);
-    setMembersOpen(false);
-    setSidebarOpen(false);
   }
 
   async function handleCopyInvite() {
@@ -636,6 +775,7 @@ export function ChatApp() {
   if (!auth) {
     return <LandingPage
       error={error}
+      hasPendingInvite={Boolean(pendingJoinCode)}
       onDismissError={() => setError("")}
       onCredential={handleCredential}
       onError={(message) => setError(message)}
@@ -665,9 +805,12 @@ export function ChatApp() {
         {cloudAvailable && groupConversations.length > 0 && <div className="sidebar-section">
           <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
           <nav className="history-list" aria-label="Study groups">
-            {groupConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span><small className="group-count">{item.memberCount ?? 1}</small></button>
-            </div>)}
+            {groupConversations.map((item) => {
+              const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
+              return <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
+                <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
+              </div>;
+            })}
           </nav>
         </div>}
         <div className="sidebar-section">
@@ -706,25 +849,21 @@ export function ChatApp() {
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
-            <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Copied link!" : "Copy invite"}</button>
+            <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
             <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
           {cloudAvailable && <div className="group-popover-wrap">
             <button type="button" className={`room-action-btn group-trigger-btn ${groupPanelOpen ? "active" : ""}`} aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/>Study group</button>
-            {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create or join study group">
+            {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
-                <strong>Study groups</strong>
+                <strong>New study group</strong>
                 <button type="button" className="icon-button" aria-label="Close" onClick={() => setGroupPanelOpen(false)}><Icon name="close" size={13}/></button>
               </div>
               <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleCreateGroup(); }}>
-                <input type="text" placeholder="New group name..." value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} maxLength={100} disabled={groupBusy} />
+                <input type="text" placeholder="Study group name..." value={newGroupName} onChange={(event) => setNewGroupName(event.target.value)} maxLength={100} disabled={groupBusy} />
                 <button type="submit" disabled={groupBusy || !newGroupName.trim()}>Create</button>
               </form>
-              <div className="group-popover-divider">or join with invite</div>
-              <form className="group-form" onSubmit={(event) => { event.preventDefault(); void handleJoinGroup(); }}>
-                <input type="text" placeholder="Paste invite link or code..." value={joinCodeInput} onChange={(event) => setJoinCodeInput(event.target.value)} maxLength={200} disabled={groupBusy} />
-                <button type="submit" disabled={groupBusy || joinCodeInput.trim().length < 8}>Join</button>
-              </form>
+              <p className="group-popover-hint">Share the invite link from the top bar so peers open the group chat directly.</p>
             </div>}
           </div>}
           <ThemeToggle />

@@ -18,6 +18,17 @@ export function allowRoomMessage(visitor: string): boolean {
   return true;
 }
 
+const hourWindowMs = 60 * 60 * 1000;
+const roomBotBuckets = new Map<string, { started: number; count: number }>();
+const userBotBuckets = new Map<string, { started: number; count: number }>();
+
+function positiveIntEnv(name: string, fallback: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export function reserveRequest(visitor = "shared"): (() => void) | undefined {
   const now = Date.now();
   for (const [key, value] of visitors) {
@@ -32,4 +43,56 @@ export function reserveRequest(visitor = "shared"): (() => void) | undefined {
   return () => {
     if (!released) { active -= 1; released = true; }
   };
+}
+
+export type BotQuotaResult =
+  | { allowed: true }
+  | { allowed: false; retryAfterSec: number; reason: string };
+
+export function reserveRoomBotQuota(
+  roomId: string,
+  userId: string,
+  nowMs = Date.now(),
+  limits?: { roomHourly?: number; userHourly?: number }
+): BotQuotaResult {
+  const roomLimit = limits?.roomHourly ?? positiveIntEnv("ROOM_BOT_HOURLY_LIMIT", 40);
+  const userLimit = limits?.userHourly ?? positiveIntEnv("USER_BOT_HOURLY_LIMIT", 25);
+
+  for (const [key, bucket] of roomBotBuckets) {
+    if (nowMs - bucket.started >= hourWindowMs) roomBotBuckets.delete(key);
+  }
+  for (const [key, bucket] of userBotBuckets) {
+    if (nowMs - bucket.started >= hourWindowMs) userBotBuckets.delete(key);
+  }
+
+  const roomBucket = roomBotBuckets.get(roomId) ?? { started: nowMs, count: 0 };
+  if (roomBucket.count >= roomLimit) {
+    const retryAfterSec = Math.max(1, Math.ceil((roomBucket.started + hourWindowMs - nowMs) / 1000));
+    return {
+      allowed: false,
+      retryAfterSec,
+      reason: "This study group has reached its hourly @medeula question limit. Please try again shortly."
+    };
+  }
+
+  const userBucket = userBotBuckets.get(userId) ?? { started: nowMs, count: 0 };
+  if (userBucket.count >= userLimit) {
+    const retryAfterSec = Math.max(1, Math.ceil((userBucket.started + hourWindowMs - nowMs) / 1000));
+    return {
+      allowed: false,
+      retryAfterSec,
+      reason: "You have reached your hourly @medeula study group question limit. Please try again shortly."
+    };
+  }
+
+  roomBucket.count += 1;
+  roomBotBuckets.set(roomId, roomBucket);
+  userBucket.count += 1;
+  userBotBuckets.set(userId, userBucket);
+  return { allowed: true };
+}
+
+export function resetRoomBotQuotas(): void {
+  roomBotBuckets.clear();
+  userBotBuckets.clear();
 }
