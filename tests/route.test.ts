@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpRequest, HttpResponse } from "@azure/functions";
 import { createHandlers } from "@api/http";
+import { ForbiddenConversationError, type ChatStore } from "@api/server/chat-store";
 import type { ProfileResponse } from "../src/lib/contract";
 
 const config = (): { CHAT_ENABLED: "true" | "false"; ENABLE_WEB_SEARCH: "true" | "false"; GOOGLE_CLIENT_ID: string } => ({
@@ -270,5 +271,101 @@ describe("Functions request boundary", () => {
       feedback: "not_helpful",
       includeWeb: true
     });
+  });
+
+  it("exposes conversation CRUD, message listing, import, and server-side chat persistence", async () => {
+    const sampleSummary = {
+      id: "conv-12345678",
+      type: "direct" as const,
+      title: "Saved chat",
+      role: "owner" as const,
+      createdAt: 1000,
+      updatedAt: 2000,
+      memberCount: 1
+    };
+    const mockStore: ChatStore = {
+      isAvailable: vi.fn(() => true),
+      listConversations: vi.fn(async () => [sampleSummary]),
+      assertMember: vi.fn(async () => sampleSummary),
+      ensureDirectConversation: vi.fn(async () => sampleSummary),
+      listMessages: vi.fn(async () => ({ messages: [], nextCursor: undefined })),
+      appendMessage: vi.fn(async (_user, _convId, msg) => ({ ...msg, seq: "0000000001000_0001_m", createdAt: 1000 })),
+      updateMessage: vi.fn(async () => undefined),
+      updateFeedback: vi.fn(async () => true),
+      renameConversation: vi.fn(async (_uid: string, id: string, title: string) => ({ ...sampleSummary, id, title, updatedAt: 3000 })),
+      deleteConversation: vi.fn(async () => true),
+      importConversations: vi.fn(async () => ({ imported: 1 }))
+    };
+    const cloudHandlers = createHandlers({
+      runChat: model,
+      reserveRequest: reserve,
+      getConfig,
+      verifyAuth,
+      recordAnalytics,
+      recordFeedback,
+      getProfile,
+      saveProfile,
+      recordTrack,
+      chatStore: mockStore
+    });
+    const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token" };
+
+    // List conversations
+    const listRes = await cloudHandlers.conversations(new HttpRequest({ url: "http://localhost:7071/api/conversations", method: "GET", headers: authHeaders }));
+    expect(listRes.status).toBe(200);
+    expect(listRes.jsonBody).toMatchObject({ available: true, conversations: [{ id: "conv-12345678" }] });
+
+    // List messages
+    const msgRes = await cloudHandlers.conversationMessages(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678/messages?limit=20",
+      method: "GET",
+      headers: authHeaders,
+      params: { id: "conv-12345678" }
+    }));
+    expect(msgRes.status).toBe(200);
+
+    // Rename conversation
+    const patchRes = await cloudHandlers.conversations(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678",
+      method: "PATCH",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "conv-12345678" },
+      body: { string: JSON.stringify({ title: "Updated Title" }) }
+    }));
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.jsonBody).toMatchObject({ conversation: { title: "Updated Title" } });
+
+    // Delete conversation
+    const delRes = await cloudHandlers.conversations(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678",
+      method: "DELETE",
+      headers: authHeaders,
+      params: { id: "conv-12345678" }
+    }));
+    expect(delRes.status).toBe(200);
+
+    // Chat request persists user + assistant messages
+    model.mockImplementation(async (_req, emit) => {
+      emit({ type: "start", section: "books" });
+      emit({ type: "delta", section: "books", text: "Grounded answer." });
+      emit({ type: "section-done", section: "books" });
+      emit({ type: "done" });
+    });
+    const chatRes = await cloudHandlers.chat(request({
+      question: "What causes headache?",
+      conversationId: "conv-12345678",
+      userMessageId: "user-msg-0001",
+      messageId: "asst-msg-0001"
+    }));
+    await new HttpResponse(chatRes).text();
+    expect(mockStore.appendMessage).toHaveBeenCalledTimes(2);
+
+    // Forbidden conversation ID returns 403
+    vi.mocked(mockStore.ensureDirectConversation).mockRejectedValueOnce(new ForbiddenConversationError());
+    const forbiddenRes = await cloudHandlers.chat(request({
+      question: "Hijack attempt",
+      conversationId: "conv-foreign1"
+    }));
+    expect(forbiddenRes.status).toBe(403);
   });
 });

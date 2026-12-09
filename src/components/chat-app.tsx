@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { type ChatEvent, type AnswerSection, type FeedbackReason, type FeedbackValue, type ProfileRequest } from "@/lib/contract";
+import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest } from "@/lib/contract";
 import { authStorageKey, isAuthSessionValid, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
+import {
+  deleteCloudConversation,
+  fetchCloudConversations,
+  fetchConversationMessages,
+  importLocalConversations,
+  toLocalMessage
+} from "@/lib/chats-api";
 import { readChatStream } from "@/lib/stream";
 import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
@@ -22,24 +29,24 @@ const suggestions = [
 
 function applyEvent(message: Message, event: ChatEvent): Message {
   if (event.type === "done") return { ...message, status: message.sections.some((section) => section.status === "error") ? "error" : "complete" };
-  const sections = [...message.sections];
-  let index = sections.findIndex((section) => section.kind === event.section);
-  if (index === -1) {
-    sections.push({ kind: event.section, text: "", sources: [], status: "loading" });
-    index = sections.length - 1;
-  }
-  let section: AnswerSection = { ...sections[index] };
-  if (event.type === "delta") section.text += event.text;
-  if (event.type === "sources") {
-    section.sources = event.sources;
-    if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
-  }
-  if (event.type === "notice") section.notice = event.message;
-  if (event.type === "error") section = { ...section, status: "error", notice: event.message };
-  if (event.type === "section-done") section.status = "complete";
-  sections[index] = section;
-  sections.sort((a, b) => a.kind === b.kind ? 0 : a.kind === "web" ? -1 : 1);
-  return { ...message, sections };
+  return { ...message, sections: applyChatEventToSections(message.sections, event) };
+}
+
+function readChatIdFromPath(pathname: string): string | null {
+  const match = pathname.match(/^\/chat\/([^/?#]+)\/?$/);
+  if (!match?.[1]) return null;
+  const decoded = decodeURIComponent(match[1]);
+  return trackingIdSchema.safeParse(decoded).success ? decoded : null;
+}
+
+function syncChatUrl(id: string | null, replace = false) {
+  if (typeof window === "undefined") return;
+  const target = id ? `/chat/${encodeURIComponent(id)}` : "/";
+  if (window.location.pathname === target) return;
+  try {
+    if (replace) window.history.replaceState(null, "", target);
+    else window.history.pushState(null, "", target);
+  } catch { /* Ignore history API restrictions. */ }
 }
 
 export function ChatApp() {
@@ -57,10 +64,14 @@ export function ChatApp() {
   const [profileStatus, setProfileStatus] = useState<"checking" | "needed" | "done">("checking");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [cloudAvailable, setCloudAvailable] = useState(false);
+  const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
+  const [importing, setImporting] = useState(false);
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
   const historyWritable = useRef(true);
+  const cloudLoadedIds = useRef<Set<string>>(new Set());
   const bottom = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const useWeb = includeWeb && webAvailable;
@@ -68,15 +79,25 @@ export function ChatApp() {
   /* eslint-disable react-hooks/set-state-in-effect -- Restore browser-only state after hydration and report storage failures. */
   useEffect(() => {
     // Browser persistence is restored after hydration, never during server rendering.
+    const urlChatId = readChatIdFromPath(window.location.pathname);
     try {
       const saved = localStorage.getItem(historyKey);
       if (saved) {
         const restored = restoreHistory(saved);
         setConversations(restored);
-        setActiveId(restored[0]?.id ?? null);
-        setIncludeWeb(restored[0]?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
+        const initialId = urlChatId ?? restored[0]?.id ?? null;
+        setActiveId(initialId);
+        const initialConv = restored.find((item) => item.id === initialId);
+        setIncludeWeb(initialConv?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
+        if (initialId && !urlChatId) syncChatUrl(initialId, true);
+      } else if (urlChatId) {
+        setActiveId(urlChatId);
       }
-    } catch { historyWritable.current = false; setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats."); }
+    } catch {
+      historyWritable.current = false;
+      setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats.");
+      if (urlChatId) setActiveId(urlChatId);
+    }
     try {
       const savedAuth = localStorage.getItem(authStorageKey);
       if (savedAuth) {
@@ -86,6 +107,13 @@ export function ChatApp() {
       }
     } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
     setReady(true);
+    const onPopState = () => {
+      const nextId = readChatIdFromPath(window.location.pathname);
+      setActiveId(nextId);
+      setSidebarOpen(false);
+      setError("");
+    };
+    window.addEventListener("popstate", onPopState);
     const controller = new AbortController();
     Promise.resolve().then(() => fetch(apiUrl("health"), { signal: controller.signal })).then(async (response) => {
       if (!response.ok) throw new Error("The demo server is not ready.");
@@ -94,7 +122,7 @@ export function ChatApp() {
     }).catch((failure: unknown) => {
       if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Unable to check demo availability.");
     });
-    return () => { controller.abort(); abort.current?.abort(); };
+    return () => { window.removeEventListener("popstate", onPopState); controller.abort(); abort.current?.abort(); };
   }, []);
 
   useEffect(() => {
@@ -119,6 +147,56 @@ export function ChatApp() {
     });
     return () => { cancelled = true; };
   }, [authToken, authEmail]);
+
+  // Sync conversation list from cloud storage once signed in.
+  useEffect(() => {
+    if (!ready || !authToken) return;
+    const controller = new AbortController();
+    void fetchCloudConversations(authToken, controller.signal).then((result) => {
+      if (controller.signal.aborted || !result) return;
+      setCloudAvailable(result.available);
+      if (!result.available) return;
+      const cloudIds = new Set(result.conversations.map((item) => item.id));
+      setConversations((localItems) => {
+        const localById = new Map(localItems.map((item) => [item.id, item]));
+        const localOnly = localItems.filter((item) => !cloudIds.has(item.id) && item.messages.length > 0);
+        setPendingImport(localOnly);
+        const merged: Conversation[] = result.conversations.map((summary) => {
+          const cached = localById.get(summary.id);
+          return {
+            id: summary.id,
+            title: summary.title,
+            updatedAt: summary.updatedAt,
+            messages: cached?.messages ?? []
+          };
+        });
+        for (const item of localOnly) merged.push(item);
+        merged.sort((a, b) => b.updatedAt - a.updatedAt);
+        return merged.slice(0, 30);
+      });
+      setActiveId((current) => {
+        const next = current ?? result.conversations[0]?.id ?? null;
+        if (next) syncChatUrl(next, true);
+        return next;
+      });
+    });
+    return () => { controller.abort(); };
+  }, [ready, authToken]);
+
+  // Lazy-load messages for the active cloud conversation.
+  useEffect(() => {
+    if (!cloudAvailable || !authToken || !activeId || busy) return;
+    if (cloudLoadedIds.current.has(activeId)) return;
+    const controller = new AbortController();
+    void fetchConversationMessages(authToken, activeId, { limit: 100 }, controller.signal).then((page) => {
+      if (controller.signal.aborted || !page) return;
+      cloudLoadedIds.current.add(activeId);
+      const loaded = page.messages.map(toLocalMessage);
+      setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: loaded } : item));
+      setIncludeWeb(loaded.findLast((message) => message.role === "user")?.includeWeb ?? true);
+    });
+    return () => { controller.abort(); };
+  }, [cloudAvailable, authToken, activeId, busy]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const conversation = conversations.find((item) => item.id === activeId);
@@ -129,6 +207,7 @@ export function ChatApp() {
     if (sending.current) return;
     track("new_chat");
     setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false);
+    syncChatUrl(null);
     textarea.current?.focus();
   }
 
@@ -192,7 +271,11 @@ export function ChatApp() {
     endSession();
     try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
+    cloudLoadedIds.current.clear();
+    setCloudAvailable(false);
+    setPendingImport([]);
     setAuth(null);
+    syncChatUrl(null, true);
     setError("");
     setSidebarOpen(false);
   }
@@ -222,23 +305,25 @@ export function ChatApp() {
     if ((conversation?.messages.length ?? 0) >= 98) { setError("This chat has reached the demo limit. Start a new chat to continue."); return; }
     sending.current = true;
     const id = activeId ?? crypto.randomUUID();
+    const userMessageId = crypto.randomUUID();
     const messageId = crypto.randomUUID();
-    const user: Message = { id: crypto.randomUUID(), role: "user", text: trimmed, includeWeb: useWeb, sections: [], status: "complete" };
+    const user: Message = { id: userMessageId, role: "user", text: trimmed, includeWeb: useWeb, sections: [], status: "complete" };
     const assistant: Message = { id: messageId, role: "assistant", text: "", includeWeb: useWeb, sections: [], status: "loading" };
     const history = requestHistory(messages);
+    cloudLoadedIds.current.add(id);
     setConversations((items) => {
       const existing = items.find((item) => item.id === id);
       const updated: Conversation = { id, title: existing?.title ?? trimmed.slice(0, 60), updatedAt: Date.now(), messages: [...(existing?.messages ?? []), user, assistant] };
       return [updated, ...items.filter((item) => item.id !== id)].slice(0, 30);
     });
-    setActiveId(id); setQuestion(""); setBusy(true); setError("");
+    setActiveId(id); syncChatUrl(id); setQuestion(""); setBusy(true); setError("");
     const controller = new AbortController();
     abort.current = controller;
     try {
       const response = await fetch(apiUrl("chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
-        body: JSON.stringify({ question: trimmed, includeWeb: useWeb, history, messageId, sessionId: sessionId(), conversationId: id }),
+        body: JSON.stringify({ question: trimmed, includeWeb: useWeb, history, userMessageId, messageId, sessionId: sessionId(), conversationId: id }),
         signal: controller.signal
       });
       if (response.status === 401) {
@@ -294,13 +379,14 @@ export function ChatApp() {
       <nav className="history-list" aria-label="Saved conversations">
         {conversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
         {conversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
-          <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
+          <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+          <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
         </div>)}
       </nav>
       <div className="sidebar-bottom">
-        <div className="local-note"><Icon name="shield" size={16}/><span>Just this browser.<br/><small>Your chat history stays on this device.</small></span></div>
-        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm("Delete all saved chats from this browser?")) return; track("history_cleared"); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
+        {cloudAvailable && pendingImport.length > 0 && <button className="clear-history" disabled={busy || importing} onClick={async () => { if (!auth?.token || importing) return; setImporting(true); const result = await importLocalConversations(auth.token, pendingImport); setImporting(false); if (result) { for (const entry of pendingImport) cloudLoadedIds.current.add(entry.id); setPendingImport([]); } else setError("Could not sync local chats to cloud. Please retry."); }}><Icon name="check" size={14}/>{importing ? "Syncing local chats..." : `Sync ${pendingImport.length} local ${pendingImport.length === 1 ? "chat" : "chats"} to cloud`}</button>}
+        <div className="local-note"><Icon name="shield" size={16}/>{cloudAvailable ? <span>Synced to your account.<br/><small>Your chat history stays available across devices.</small></span> : <span>Just this browser.<br/><small>Your chat history stays on this device.</small></span>}</div>
+        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm(cloudAvailable ? "Delete all saved chats from your account and this browser?" : "Delete all saved chats from this browser?")) return; track("history_cleared"); if (cloudAvailable && auth?.token) { for (const entry of conversations) void deleteCloudConversation(auth.token, entry.id); } cloudLoadedIds.current.clear(); setPendingImport([]); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); syncChatUrl(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
           <div className="account-meta">
             <Icon name="user" size={15}/>

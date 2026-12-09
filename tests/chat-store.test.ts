@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import {
+  createAzureStorageChatStore,
+  ForbiddenConversationError,
+  type BlobContainerLike,
+  type StorageProvider,
+  type TableLike
+} from "@api/server/chat-store";
+
+type Row = { partitionKey: string; rowKey: string } & Record<string, unknown>;
+
+function createInMemoryStorageProvider() {
+  const tables = new Map<string, Map<string, Row>>();
+  const blobs = new Map<string, string>();
+
+  function getTable(name: string): TableLike {
+    let rows = tables.get(name);
+    if (!rows) {
+      rows = new Map();
+      tables.set(name, rows);
+    }
+    const store = rows;
+    const key = (pk: string, rk: string) => `${pk}::${rk}`;
+    return {
+      async getEntity<T extends object>(partitionKey: string, rowKey: string): Promise<T> {
+        const found = store.get(key(partitionKey, rowKey));
+        if (!found) {
+          const error = new Error("Not found") as Error & { statusCode?: number };
+          error.statusCode = 404;
+          throw error;
+        }
+        return { ...found } as unknown as T;
+      },
+      async upsertEntity(entity: Row, mode: "Merge" | "Replace" = "Merge") {
+        const k = key(entity.partitionKey, entity.rowKey);
+        const existing = store.get(k);
+        store.set(k, mode === "Merge" && existing ? { ...existing, ...entity } : { ...entity });
+      },
+      async deleteEntity(partitionKey: string, rowKey: string) {
+        const k = key(partitionKey, rowKey);
+        if (!store.has(k)) {
+          const error = new Error("Not found") as Error & { statusCode?: number };
+          error.statusCode = 404;
+          throw error;
+        }
+        store.delete(k);
+      },
+      async *listEntities<T extends object>(options?: { queryOptions?: { filter?: string } }): AsyncIterable<T> {
+        const filter = options?.queryOptions?.filter ?? "";
+        const pkMatch = filter.match(/PartitionKey eq '([^']*)'/);
+        const idMatch = filter.match(/id eq '([^']*)'/);
+        const ltMatch = filter.match(/RowKey lt '([^']*)'/);
+        const gtMatch = filter.match(/RowKey gt '([^']*)'/);
+        for (const row of store.values()) {
+          if (pkMatch && row.partitionKey !== pkMatch[1]) continue;
+          if (idMatch && row.id !== idMatch[1]) continue;
+          if (ltMatch && !(row.rowKey < ltMatch[1])) continue;
+          if (gtMatch && !(row.rowKey > gtMatch[1])) continue;
+          yield { ...row } as unknown as T;
+        }
+      }
+    };
+  }
+
+  const blobContainer: BlobContainerLike = {
+    async uploadJson(name: string, payload: string) {
+      blobs.set(name, payload);
+    },
+    async downloadJson(name: string) {
+      return blobs.get(name);
+    },
+    async deleteBlob(name: string) {
+      blobs.delete(name);
+    }
+  };
+
+  const provider: StorageProvider = {
+    isConfigured: () => true,
+    openTable: async (name) => getTable(name),
+    openBlobContainer: async () => blobContainer
+  };
+
+  return { provider, tables, blobs };
+}
+
+describe("AzureStorageChatStore", () => {
+  it("persists direct conversations, appends messages in order, and enforces ownership", async () => {
+    const { provider } = createInMemoryStorageProvider();
+    const store = createAzureStorageChatStore(provider);
+    const alice = { userId: "user-alice", name: "Dr. Alice" };
+    const bob = { userId: "user-bob", name: "Dr. Bob" };
+
+    await store.ensureDirectConversation(alice, "conv-12345678", "Headache differential", 1000);
+    await store.appendMessage(alice, "conv-12345678", {
+      id: "msg-user-1",
+      role: "user",
+      senderType: "user",
+      senderId: alice.userId,
+      senderName: alice.name,
+      text: "What causes thunderclap headache?",
+      includeWeb: true,
+      sections: [],
+      status: "complete",
+      createdAt: 1001
+    });
+    await store.appendMessage(alice, "conv-12345678", {
+      id: "msg-ai-1",
+      role: "assistant",
+      senderType: "assistant",
+      senderId: "medeula",
+      senderName: "Medeula",
+      text: "",
+      includeWeb: true,
+      sections: [{ kind: "books", text: "Subarachnoid hemorrhage must be ruled out first.", sources: [], status: "complete" }],
+      status: "complete",
+      createdAt: 1002
+    });
+
+    const list = await store.listConversations(alice.userId);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: "conv-12345678", type: "direct", title: "Headache differential" });
+
+    const page = await store.listMessages(alice.userId, "conv-12345678");
+    expect(page?.messages.map((m) => m.id)).toEqual(["msg-user-1", "msg-ai-1"]);
+
+    // Bob cannot access or hijack Alice's conversation
+    expect(await store.listMessages(bob.userId, "conv-12345678")).toBeUndefined();
+    await expect(store.ensureDirectConversation(bob, "conv-12345678", "Hijack")).rejects.toThrow(
+      ForbiddenConversationError
+    );
+  });
+
+  it("overflows large payloads (>30KB) to Blob Storage and cleans up blobs on delete", async () => {
+    const { provider, blobs } = createInMemoryStorageProvider();
+    const store = createAzureStorageChatStore(provider);
+    const alice = { userId: "user-alice", name: "Dr. Alice" };
+    const largeText = "A".repeat(45_000);
+
+    await store.ensureDirectConversation(alice, "conv-blob-001", "Large answer", 2000);
+    await store.appendMessage(alice, "conv-blob-001", {
+      id: "msg-big-1",
+      role: "assistant",
+      senderType: "assistant",
+      senderId: "medeula",
+      senderName: "Medeula",
+      text: "",
+      includeWeb: false,
+      sections: [{ kind: "books", text: largeText, sources: [], status: "complete" }],
+      status: "complete",
+      createdAt: 2001
+    });
+
+    expect(blobs.size).toBe(1);
+    const page = await store.listMessages(alice.userId, "conv-blob-001");
+    expect(page?.messages[0]?.sections[0]?.text).toBe(largeText);
+
+    const deleted = await store.deleteConversation(alice.userId, "conv-blob-001");
+    expect(deleted).toBe(true);
+    expect(blobs.size).toBe(0);
+    expect(await store.listConversations(alice.userId)).toHaveLength(0);
+  });
+
+  it("supports cursor pagination (after/before), rename, feedback updates, and idempotent import", async () => {
+    const { provider } = createInMemoryStorageProvider();
+    const store = createAzureStorageChatStore(provider);
+    const alice = { userId: "user-alice", name: "Dr. Alice" };
+
+    const firstImport = await store.importConversations(alice, [
+      {
+        id: "conv-import-1",
+        title: "Imported chat",
+        updatedAt: 5000,
+        messages: [
+          { id: "m1", role: "user", text: "Q1", includeWeb: false, sections: [], status: "complete" },
+          { id: "m2", role: "assistant", text: "", includeWeb: false, sections: [{ kind: "books", text: "A1", sources: [], status: "complete" }], status: "complete" },
+          { id: "m3", role: "user", text: "Q2", includeWeb: true, sections: [], status: "complete" }
+        ]
+      }
+    ]);
+    expect(firstImport.imported).toBe(1);
+
+    // Re-importing the same conversation skips it
+    const secondImport = await store.importConversations(alice, [
+      {
+        id: "conv-import-1",
+        title: "Imported chat",
+        updatedAt: 5000,
+        messages: [{ id: "m1", role: "user", text: "Q1", includeWeb: false, sections: [], status: "complete" }]
+      }
+    ]);
+    expect(secondImport.imported).toBe(0);
+
+    const all = await store.listMessages(alice.userId, "conv-import-1");
+    expect(all?.messages).toHaveLength(3);
+
+    const afterFirst = await store.listMessages(alice.userId, "conv-import-1", { after: all!.messages[0].seq, limit: 10 });
+    expect(afterFirst?.messages.map((m) => m.id)).toEqual(["m2", "m3"]);
+
+    const updatedFeedback = await store.updateFeedback(alice.userId, "conv-import-1", "m2", "helpful");
+    expect(updatedFeedback).toBe(true);
+    const reloaded = await store.listMessages(alice.userId, "conv-import-1");
+    expect(reloaded?.messages[1]?.feedback).toBe("helpful");
+
+    const renamed = await store.renameConversation(alice.userId, "conv-import-1", "Renamed chat");
+    expect(renamed?.title).toBe("Renamed chat");
+  });
+});

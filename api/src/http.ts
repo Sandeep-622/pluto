@@ -1,13 +1,28 @@
 import type { HttpRequest, HttpResponseInit } from "@azure/functions";
+import { randomUUID } from "node:crypto";
 import { ReadableStream } from "node:stream/web";
-import { chatRequestSchema, feedbackRequestSchema, profileRequestSchema, trackRequestSchema, type ChatEvent } from "../../src/lib/contract";
+import {
+  applyChatEventToSections,
+  chatRequestSchema,
+  feedbackRequestSchema,
+  importConversationsRequestSchema,
+  profileRequestSchema,
+  trackRequestSchema,
+  trackingIdSchema,
+  updateConversationRequestSchema,
+  type AnswerSection,
+  type ChatEvent,
+  type ChatRequest,
+  type CloudMessage
+} from "../../src/lib/contract";
 import { getConfig } from "./server/config";
 import { reserveRequest } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
-import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile } from "./server/analytics";
+import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
+import { defaultChatStore, ForbiddenConversationError, type ChatStore } from "./server/chat-store";
 
-type Kind = "chat" | "health" | "feedback" | "profile" | "track";
+type Kind = "chat" | "health" | "feedback" | "profile" | "track" | "conversations" | "conversationMessages";
 
 type Dependencies = {
   getConfig: () => {
@@ -23,6 +38,7 @@ type Dependencies = {
   getProfile?: typeof getProfile;
   saveProfile?: typeof saveProfile;
   recordTrack?: typeof recordTrack;
+  chatStore?: ChatStore;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -46,7 +62,7 @@ function originHeaders(request: HttpRequest): { headers: Record<string, string> 
   } };
 }
 
-async function readBody(request: HttpRequest) {
+async function readBody(request: HttpRequest, maxBytes = 65536) {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Request body is required.");
   const decoder = new TextDecoder();
@@ -57,7 +73,7 @@ async function readBody(request: HttpRequest) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > 65536) {
+      if (bytes > maxBytes) {
         await reader.cancel();
         throw new Error("Request body exceeds the demo limit.");
       }
@@ -65,6 +81,19 @@ async function readBody(request: HttpRequest) {
     }
     return JSON.parse(text + decoder.decode()) as unknown;
   } finally { reader.releaseLock(); }
+}
+
+function historyFromStoredMessages(messages: CloudMessage[]): ChatRequest["history"] {
+  const start = messages.map((message, index) => message.role === "user" ? index : -1).filter((index) => index >= 0).slice(-3)[0];
+  if (start === undefined) return [];
+  const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {
+    if (message.role === "user") return [{ role: "user", content: message.text.slice(0, 2000), includeWeb: message.includeWeb }];
+    const books = message.sections.find((section) => section.kind === "books" && section.status === "complete" && !section.notice && section.sources.length > 0);
+    if ((message.status !== "complete" && message.status !== "error") || !books) return [];
+    return [{ role: "assistant", content: books.text.slice(0, 4000), includeWeb: false }];
+  }).slice(-6);
+  while (turns[0]?.role === "assistant" || new TextEncoder().encode(JSON.stringify(turns)).length > 50000) turns.shift();
+  return turns;
 }
 
 export function createHandlers(dependencies: Dependencies = {
@@ -81,6 +110,7 @@ export function createHandlers(dependencies: Dependencies = {
   const readProfile = dependencies.getProfile ?? getProfile;
   const writeProfile = dependencies.saveProfile ?? saveProfile;
   const track = dependencies.recordTrack ?? recordTrack;
+  const chatStore = dependencies.chatStore ?? defaultChatStore;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -93,12 +123,12 @@ export function createHandlers(dependencies: Dependencies = {
     }
   }
 
-  async function authenticatedJson(request: HttpRequest, clientId: string, headers: Record<string, string>, invalid: string): Promise<{ user: AuthenticatedUser; raw: unknown } | { response: HttpResponseInit }> {
+  async function authenticatedJson(request: HttpRequest, clientId: string, headers: Record<string, string>, invalid: string, maxBytes = 65536): Promise<{ user: AuthenticatedUser; raw: unknown } | { response: HttpResponseInit }> {
     const authResult = await authenticate(request, clientId, headers);
     if ("response" in authResult) return authResult;
     if (!request.headers.get("content-type")?.includes("application/json")) return { response: { status: 415, headers, jsonBody: { error: "Send a JSON request." } } };
     try {
-      return { user: authResult.user, raw: await readBody(request) };
+      return { user: authResult.user, raw: await readBody(request, maxBytes) };
     } catch {
       return { response: { status: 400, headers, jsonBody: { error: invalid } } };
     }
@@ -108,7 +138,13 @@ export function createHandlers(dependencies: Dependencies = {
     const result = originHeaders(request);
     if ("response" in result) return result.response;
     const { headers } = result;
-    const allowedMethods = kind === "health" ? ["GET"] : kind === "profile" ? ["GET", "POST"] : ["POST"];
+    const allowedMethods = kind === "health" || kind === "conversationMessages"
+      ? ["GET"]
+      : kind === "profile"
+        ? ["GET", "POST"]
+        : kind === "conversations"
+          ? ["GET", "POST", "PATCH", "DELETE"]
+          : ["POST"];
     const needsAuthHeaders = kind !== "health";
     if (request.method === "OPTIONS") {
       const method = request.headers.get("access-control-request-method");
@@ -132,6 +168,72 @@ export function createHandlers(dependencies: Dependencies = {
       const profile = await readProfile({ sub: authResult.user.sub, email: authResult.user.email });
       if (!profile) return { status: 503, headers, jsonBody: { error: "Your profile could not be loaded." } };
       return { status: 200, headers, jsonBody: profile };
+    }
+
+    if (kind === "conversations" || kind === "conversationMessages") {
+      const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
+      if ("response" in authResult) return authResult.response;
+      const uid = userIdFor(authResult.user.sub);
+      const storeUser = { userId: uid, name: authResult.user.name };
+      const rawId = request.params?.id?.trim();
+
+      if (kind === "conversationMessages") {
+        const parsedId = trackingIdSchema.safeParse(rawId);
+        if (!parsedId.success) return { status: 400, headers, jsonBody: { error: "Invalid conversation ID." } };
+        if (!chatStore.isAvailable()) return { status: 503, headers, jsonBody: { error: "Cloud chat storage is not configured." } };
+        const url = new URL(request.url);
+        const before = url.searchParams.get("before") ?? undefined;
+        const after = url.searchParams.get("after") ?? undefined;
+        const rawLimit = url.searchParams.get("limit");
+        const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+        const page = await chatStore.listMessages(uid, parsedId.data, {
+          before,
+          after,
+          limit: Number.isFinite(limit) ? limit : undefined
+        });
+        if (!page) return { status: 404, headers, jsonBody: { error: "Conversation not found." } };
+        return { status: 200, headers, jsonBody: page };
+      }
+
+      if (request.method === "GET") {
+        if (!chatStore.isAvailable()) return { status: 200, headers, jsonBody: { conversations: [], available: false } };
+        const conversations = await chatStore.listConversations(uid);
+        return { status: 200, headers, jsonBody: { conversations, available: true } };
+      }
+
+      if (request.method === "POST") {
+        if (!chatStore.isAvailable()) return { status: 503, headers, jsonBody: { error: "Cloud chat storage is not configured." } };
+        if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
+        let raw: unknown;
+        try { raw = await readBody(request, 1_048_576); } catch {
+          return { status: 400, headers, jsonBody: { error: "Import payload is invalid or exceeds 1 MB." } };
+        }
+        const parsed = importConversationsRequestSchema.safeParse(raw);
+        if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Invalid conversation import payload." } };
+        const summary = await chatStore.importConversations(storeUser, parsed.data.conversations);
+        return { status: 200, headers, jsonBody: summary };
+      }
+
+      const parsedId = trackingIdSchema.safeParse(rawId);
+      if (!parsedId.success) return { status: 400, headers, jsonBody: { error: "Invalid conversation ID." } };
+      if (!chatStore.isAvailable()) return { status: 503, headers, jsonBody: { error: "Cloud chat storage is not configured." } };
+
+      if (request.method === "PATCH") {
+        if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
+        let raw: unknown;
+        try { raw = await readBody(request); } catch {
+          return { status: 400, headers, jsonBody: { error: "Invalid update payload." } };
+        }
+        const parsed = updateConversationRequestSchema.safeParse(raw);
+        if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a title of 1-100 characters." } };
+        const updated = await chatStore.renameConversation(uid, parsedId.data, parsed.data.title);
+        if (!updated) return { status: 404, headers, jsonBody: { error: "Conversation not found." } };
+        return { status: 200, headers, jsonBody: { conversation: updated } };
+      }
+
+      const deleted = await chatStore.deleteConversation(uid, parsedId.data);
+      if (!deleted) return { status: 404, headers, jsonBody: { error: "Conversation not found." } };
+      return { status: 200, headers, jsonBody: { ok: true } };
     }
 
     if (kind === "profile" || kind === "track" || kind === "feedback") {
@@ -162,6 +264,11 @@ export function createHandlers(dependencies: Dependencies = {
         sessionId: parsed.data.sessionId,
         conversationId: parsed.data.conversationId
       });
+      if (chatStore.isAvailable() && parsed.data.conversationId) {
+        await chatStore
+          .updateFeedback(userIdFor(user.sub), parsed.data.conversationId, parsed.data.messageId, parsed.data.feedback, parsed.data.reason)
+          .catch((error: unknown) => console.warn("Chat feedback persistence skipped", { type: error instanceof Error ? error.name : "unknown" }));
+      }
       return { status: 200, headers, jsonBody: { ok: true, feedback: parsed.data.feedback } };
     }
 
@@ -177,6 +284,42 @@ export function createHandlers(dependencies: Dependencies = {
     }
     const parsed = chatRequestSchema.safeParse(raw);
     if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a question of 1-2,000 characters and at most six recent messages." } };
+
+    const uid = userIdFor(user.sub);
+    const storeUser = { userId: uid, name: user.name };
+    const conversationId = parsed.data.conversationId;
+    let chatInput: ChatRequest = parsed.data;
+    let persistConversation = false;
+
+    if (chatStore.isAvailable() && conversationId) {
+      try {
+        await chatStore.ensureDirectConversation(storeUser, conversationId, parsed.data.question.slice(0, 60));
+        const stored = await chatStore.listMessages(uid, conversationId, { limit: 20 });
+        if (stored && stored.messages.length > 0) {
+          const serverHistory = historyFromStoredMessages(stored.messages);
+          if (serverHistory.length > 0) chatInput = { ...parsed.data, history: serverHistory };
+        }
+        await chatStore.appendMessage(storeUser, conversationId, {
+          id: parsed.data.userMessageId ?? randomUUID(),
+          role: "user",
+          senderType: "user",
+          senderId: uid,
+          senderName: user.name,
+          text: parsed.data.question,
+          includeWeb: parsed.data.includeWeb,
+          sections: [],
+          status: "complete",
+          createdAt: Date.now()
+        });
+        persistConversation = true;
+      } catch (error) {
+        if (error instanceof ForbiddenConversationError) {
+          return { status: 403, headers, jsonBody: { error: error.message } };
+        }
+        console.warn("Chat store pre-write skipped", { type: error instanceof Error ? error.name : "unknown" });
+      }
+    }
+
     const reservation = dependencies.reserveRequest(user.sub);
     if (!reservation) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "This small demo is busy. Please wait a minute and try again." } };
     let released = false;
@@ -192,16 +335,18 @@ export function createHandlers(dependencies: Dependencies = {
     let answerChars = 0;
     let webHits = 0;
     const errorSections = new Set<string>();
+    let streamedSections: AnswerSection[] = [];
     const body = new ReadableStream<Uint8Array>({
       async start(output) {
         const emit = (event: ChatEvent) => {
+          streamedSections = applyChatEventToSections(streamedSections, event);
           if (event.type === "error") { hadError = true; errorSections.add(event.section); }
           if (event.type === "delta") { firstTokenAt ??= Date.now(); answerChars += event.text.length; }
           if (event.type === "sources" && event.section === "web") webHits = event.sources.length;
           if (!signal.aborted) output.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         };
         try {
-          await dependencies.runChat(parsed.data, emit, signal, (update) => {
+          await dependencies.runChat(chatInput, emit, signal, (update) => {
             if (typeof update.bookHits === "number") metrics.bookHits = update.bookHits;
             if (typeof update.inputTokens === "number") metrics.inputTokens = update.inputTokens;
             if (typeof update.outputTokens === "number") metrics.outputTokens = update.outputTokens;
@@ -214,12 +359,32 @@ export function createHandlers(dependencies: Dependencies = {
           }
         } finally {
           release();
+          if (persistConversation && conversationId) {
+            const finalStatus: CloudMessage["status"] = signal.aborted ? "stopped" : hadError ? "error" : "complete";
+            const finalSections: AnswerSection[] = streamedSections.map((section) =>
+              section.status === "loading" ? { ...section, status: finalStatus } : section
+            );
+            await chatStore
+              .appendMessage(storeUser, conversationId, {
+                id: parsed.data.messageId ?? randomUUID(),
+                role: "assistant",
+                senderType: "assistant",
+                senderId: "medeula",
+                senderName: "Medeula",
+                text: "",
+                includeWeb: parsed.data.includeWeb,
+                sections: finalSections,
+                status: finalStatus,
+                createdAt: Date.now()
+              })
+              .catch((error: unknown) => console.warn("Chat assistant persistence skipped", { type: error instanceof Error ? error.name : "unknown" }));
+          }
           await recordAnalytics({
             userSub: user.sub,
             userEmail: user.email,
             includeWeb: parsed.data.includeWeb,
             questionLength: parsed.data.question.length,
-            historyCount: parsed.data.history.length,
+            historyCount: chatInput.history.length,
             status: signal.aborted ? "aborted" : hadError ? "error" : "complete",
             durationMs: Date.now() - startedAt,
             bookHits: metrics.bookHits,
@@ -247,6 +412,8 @@ export function createHandlers(dependencies: Dependencies = {
     health: (request: HttpRequest) => handle(request, "health"),
     feedback: (request: HttpRequest) => handle(request, "feedback"),
     profile: (request: HttpRequest) => handle(request, "profile"),
-    track: (request: HttpRequest) => handle(request, "track")
+    track: (request: HttpRequest) => handle(request, "track"),
+    conversations: (request: HttpRequest) => handle(request, "conversations"),
+    conversationMessages: (request: HttpRequest) => handle(request, "conversationMessages")
   };
 }
