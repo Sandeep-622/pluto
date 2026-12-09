@@ -237,7 +237,7 @@ function connectionString(): string | undefined {
 }
 
 function isInsecure(conn: string): boolean {
-  return conn.includes("http://") || conn.includes("DefaultEndpointsProtocol=http");
+  return conn.includes("http://") || /(?:^|;)DefaultEndpointsProtocol=http(?:;|$)/i.test(conn);
 }
 
 function statusOf(error: unknown): number | undefined {
@@ -986,6 +986,9 @@ export function createAzureStorageChatStore(
       const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
       if (!meta || meta.type !== "group") return { error: "Group room no longer exists.", status: 404 };
 
+      const creatorStillMember = await findEntity<RoomMemberRow>(membersTable, pk, safeKey(invite.createdBy));
+      if (!creatorStillMember) return { error: "This invite link is no longer active.", status: 410 };
+
       const existing = await findEntity<UserConversationRow>(userConvTable, uid, pk);
       if (existing) {
         return { conversation: toSummary(existing), alreadyMember: true };
@@ -994,6 +997,7 @@ export function createAzureStorageChatStore(
       // Claim a seat first. The claim is an ETag-conditional bump of the room's member counter, so simultaneous joins
       // cannot all pass the limit check and overshoot it.
       let claimed = false;
+      let claimedCount = 0;
       if (convTable.updateEntity) {
         for (let attempt = 0; attempt < 8 && !claimed; attempt += 1) {
           const current = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
@@ -1003,6 +1007,7 @@ export function createAzureStorageChatStore(
           try {
             await convTable.updateEntity({ partitionKey: pk, rowKey: META_ROW_KEY, memberCount: count + 1, updatedAt: now }, "Merge", { etag: current.etag });
             claimed = true;
+            claimedCount = count + 1;
           } catch (error) {
             if (statusOf(error) !== 412) throw error;
           }
@@ -1020,7 +1025,7 @@ export function createAzureStorageChatStore(
           return { error: `This group has reached the ${MAX_ROOM_MEMBERS}-member limit.`, status: 409 };
         }
 
-        const nextCount = existingMembers.length + 1;
+        const nextCount = claimed ? Math.max(claimedCount, existingMembers.length + 1) : existingMembers.length + 1;
         await membersTable.upsertEntity(
           clean({
             partitionKey: pk,
@@ -1034,11 +1039,12 @@ export function createAzureStorageChatStore(
           "Replace"
         );
 
-        // Reconcile the counter with the real member list (self-heals any drift from failed joins).
-        await convTable.upsertEntity(
-          { partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount, updatedAt: now },
-          "Merge"
-        );
+        if (!claimed) {
+          await convTable.upsertEntity(
+            { partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount, updatedAt: now },
+            "Merge"
+          );
+        }
 
         const newSummary: UserConversationRow = {
           partitionKey: uid,

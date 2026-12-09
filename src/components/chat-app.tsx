@@ -142,6 +142,16 @@ export function ChatApp() {
     } catch { /* Ignore sessionStorage failures. */ }
     if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
     setSeenRooms(readSeenRooms());
+    let restoredAuth: AuthSession | null = null;
+    try {
+      const savedAuth = localStorage.getItem(authStorageKey);
+      if (savedAuth) {
+        restoredAuth = restoreAuthSession(savedAuth);
+        if (restoredAuth) setAuth(restoredAuth);
+        else localStorage.removeItem(authStorageKey);
+      }
+    } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
+    if (!restoredAuth && urlChatId && !effectiveJoinCode) syncChatUrl(null, true);
     try {
       const saved = localStorage.getItem(historyKey);
       if (saved) {
@@ -151,7 +161,7 @@ export function ChatApp() {
         setActiveId(initialId);
         const initialConv = restored.find((item) => item.id === initialId);
         setIncludeWeb(initialConv?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
-        if (initialId && !urlChatId && !effectiveJoinCode) syncChatUrl(initialId, true);
+        if (restoredAuth && initialId && !urlChatId && !effectiveJoinCode) syncChatUrl(initialId, true);
       } else if (urlChatId) {
         setActiveId(urlChatId);
       }
@@ -160,14 +170,6 @@ export function ChatApp() {
       setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats.");
       if (urlChatId) setActiveId(urlChatId);
     }
-    try {
-      const savedAuth = localStorage.getItem(authStorageKey);
-      if (savedAuth) {
-        const restoredAuth = restoreAuthSession(savedAuth);
-        if (restoredAuth) setAuth(restoredAuth);
-        else localStorage.removeItem(authStorageKey);
-      }
-    } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
     setReady(true);
     const onPopState = () => {
       const nextId = readChatIdFromPath(window.location.pathname);

@@ -207,6 +207,17 @@ describe("group rooms: storage bugs", () => {
     expect(tables.get("plutomessages")?.size ?? 0).toBe(0);
     expect(tables.get("plutoconversations")?.get(`${room.id}::meta`)).toBeUndefined();
   });
+
+  it("13. an invite minted by a member who was later removed is rejected with 410", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const bobsInvite = await store.createRoomInvite(bob.userId, room.id);
+    expect(bobsInvite).toBeDefined();
+
+    await store.removeRoomMember(alice.userId, room.id, bob.userId);
+    const attempt = await store.joinRoomByInvite({ userId: "user-charlie", name: "Charlie" }, bobsInvite!.code, 5000);
+    expect(attempt).toEqual({ error: "This invite link is no longer active.", status: 410 });
+  });
 });
 
 describe("group rooms: handler bugs", () => {
