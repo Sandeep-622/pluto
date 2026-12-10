@@ -387,3 +387,17 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
   .group-popover { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
   .age-field select, .onboarding-submit, .clear-history, .history-list button { min-height: 44px; }
 }
+
+/* Keep the landing header and chat topbar on one row on narrow screens (320 px and 521-600 px wraps). */
+@media (max-width: 600px) {
+  .landing-badge-text { display: none; }
+}
+@media (max-width: 359px) {
+  .landing-shell { padding-left: 14px; padding-right: 14px; }
+  .landing-header { gap: 8px; }
+  .brand > span:last-child { font-size: 30px; }
+}
+@media (max-width: 760px) {
+  .topbar-left > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar:not(.topbar-room) .topbar-actions { flex-wrap: nowrap; flex-shrink: 0; }
+}
