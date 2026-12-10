@@ -58,6 +58,7 @@ function syncChatUrl(id: string | null, replace = false) {
 
 const pendingJoinStorageKey = "pluto-pending-join-code";
 const roomSeenStorageKey = "pluto-room-seen-v1";
+const sidebarCollapsedStorageKey = "pluto-sidebar-collapsed-v1";
 
 function readJoinCodeFromLocation(): string | null {
   if (typeof window === "undefined") return null;
@@ -107,6 +108,7 @@ export function ChatApp() {
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState("");
   const [webAvailable, setWebAvailable] = useState(true);
@@ -147,6 +149,9 @@ export function ChatApp() {
     } catch { /* Ignore sessionStorage failures. */ }
     if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
     setSeenRooms(readSeenRooms());
+    try {
+      if (localStorage.getItem(sidebarCollapsedStorageKey) === "1") setSidebarCollapsed(true);
+    } catch { /* Ignore storage failures. */ }
     let restoredAuth: AuthSession | null = null;
     try {
       const savedAuth = localStorage.getItem(authStorageKey);
@@ -497,6 +502,29 @@ export function ChatApp() {
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        setSidebarCollapsed((prev) => {
+          const next = !prev;
+          try { localStorage.setItem(sidebarCollapsedStorageKey, next ? "1" : "0"); } catch { /* ignore */ }
+          return next;
+        });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function toggleSidebarCollapsed() {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(sidebarCollapsedStorageKey, next ? "1" : "0"); } catch { /* ignore */ }
+      return next;
+    });
+  }
+
   function newChat() {
     if (sending.current) return;
     track("new_chat");
@@ -814,7 +842,7 @@ export function ChatApp() {
 
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
-    <aside className={`sidebar ${sidebarOpen ? "open" : ""}`}>
+    <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
       <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
@@ -859,6 +887,7 @@ export function ChatApp() {
       <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
+          <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
           <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
           <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
           <span className="topbar-divider">/</span>
