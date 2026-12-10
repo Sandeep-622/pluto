@@ -18,6 +18,9 @@
 #   run.sh summarize-qa <report.json>                    step and axe summary of a QA run
 #   run.sh pixdiff <a.png> <b.png>                       bounding box of differing pixels (macOS sips)
 #   run.sh verify-landing <baseUrl>                      landing checks (no-JS, signed-out, pre-hydration)
+#   run.sh grayband <video> [fps] [w] [h]                flags flat gray bands in the bottom of recording frames
+#   run.sh pr-embeds <pr> [filenamePattern]              checks a PR's embedded images and MP4 links as an anonymous visitor
+#   run.sh widths <production|local> <width...>          header and topbar screenshots, with overflow at each width
 # Environment: APP_DIR (app to build and serve; default: the repo containing this folder),
 #              UI_OUT (output folder; default tools/ui-walkthrough/.out), CHROME_PATH (default: Google Chrome on macOS),
 #              DELIVER_DIR (compose output; default $UI_OUT/video), PORT (emulator port; default 3443).
@@ -154,6 +157,26 @@ case "$cmd" in
   verify-landing)
     require_deps
     node "$TOOLS_DIR/verify-landing.mjs" "${1:?usage: $0 verify-landing <baseUrl>}"
+    ;;
+
+  grayband)
+    require_deps
+    node "$TOOLS_DIR/gray-band-scan.mjs" "$@"
+    ;;
+
+  pr-embeds)
+    require_deps
+    node "$TOOLS_DIR/check-pr-embeds.mjs" "$@"
+    ;;
+
+  widths)
+    target="${1:-}"
+    [[ "$target" =~ ^(production|local)$ ]] || die "usage: $0 widths <production|local> <width...>"
+    shift
+    [ $# -gt 0 ] || die "usage: $0 widths <production|local> <width...>"
+    require_deps
+    [ "$target" != local ] || check_emulator
+    TARGET="$target" node "$TOOLS_DIR/header-widths.mjs" "$UI_OUT/widths/$target" "$@"
     ;;
 
   help|-h|--help)
