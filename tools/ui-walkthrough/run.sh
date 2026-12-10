@@ -21,6 +21,8 @@
 #   run.sh grayband <video> [fps] [w] [h]                flags flat gray bands in the bottom of recording frames
 #   run.sh pr-embeds <pr> [filenamePattern]              checks a PR's embedded images and MP4 links as an anonymous visitor
 #   run.sh widths <production|local> <width...>          header and topbar screenshots, with overflow at each width
+#   run.sh ui-audit                                      UI audit: overflow, small text, small targets, contrast, clipping (read-only)
+#   run.sh ui-audit-compare <before.json> <after.json>   issue counts per run, before and after
 # Environment: APP_DIR (app to build and serve; default: the repo containing this folder),
 #              UI_OUT (output folder; default tools/ui-walkthrough/.out), CHROME_PATH (default: Google Chrome on macOS),
 #              DELIVER_DIR (compose output; default $UI_OUT/video), PORT (emulator port; default 3443).
@@ -71,6 +73,8 @@ case "$cmd" in
       # npm 11 does not run install scripts unless approved, so fetch the ffmpeg binary explicitly.
       (cd "$TOOLS_DIR" && node node_modules/ffmpeg-static/install.js)
     fi
+    # The UI audit renders phones in WebKit. The install is skipped when the build is already present.
+    (cd "$TOOLS_DIR" && node node_modules/playwright-core/cli.js install webkit)
     ensure_certs
     echo "setup ok: dependencies, ffmpeg binary, certificate in $CERT_DIR"
     ;;
@@ -177,6 +181,15 @@ case "$cmd" in
     require_deps
     [ "$target" != local ] || check_emulator
     TARGET="$target" node "$TOOLS_DIR/header-widths.mjs" "$UI_OUT/widths/$target" "$@"
+    ;;
+
+  ui-audit)
+    require_deps
+    node "$TOOLS_DIR/ui-audit.mjs" "$@"
+    ;;
+
+  ui-audit-compare)
+    node "$TOOLS_DIR/ui-audit-compare.mjs" "$@"
     ;;
 
   help|-h|--help)
