@@ -211,6 +211,24 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .user-label { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--muted); font-weight: 500; display: flex; gap: 12px; align-items: center; }
 .user-label span { font-weight: 400; letter-spacing: 0; }
 .user-message p { font-size: 14px; line-height: 1.8; margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+/* Study group messages: yours on the right in the accent colour, other members on the left with an avatar, and Medeula's
+   answers in a tinted panel. Direct chats keep .user-message and .assistant-answer. */
+.room-message { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 22px; }
+.room-message-bubble { min-width: 0; max-width: calc(100% - 42px); padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.room-message-bubble p { font-size: 14px; line-height: 1.8; margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.room-message-mine { justify-content: flex-end; }
+.room-message-mine .room-message-bubble { max-width: 86%; background: var(--accent-solid); border-color: var(--accent-solid); border-bottom-right-radius: 4px; }
+.room-message-mine .room-message-bubble .user-label, .room-message-mine .room-message-bubble p { color: #fff; }
+.room-message-member .room-message-bubble { border-top-left-radius: 4px; }
+.room-avatar { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-active); color: var(--accent-text); border: 1px solid var(--line); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-weight: 600; }
+.room-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-message-medeula { margin-bottom: 30px; padding: 16px 18px 6px; border-left: 3px solid var(--accent-solid); border-radius: 0 12px 12px 0; background: var(--surface-active); }
+.room-message-medeula .assistant-answer { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .room-message-bubble { max-width: calc(100% - 38px); }
+  .room-message-mine .room-message-bubble { max-width: 90%; }
+  .room-avatar { width: 28px; height: 28px; font-size: 10px; }
+}
 .assistant-answer { margin-bottom: 35px; }
 .answer-byline { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; color: var(--ink); }
 .answer-byline strong { font-weight: 600; font-size: 12px; }

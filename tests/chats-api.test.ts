@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchRoomBlocks, isRoomRevoked, removeRoomMember, unblockRoomMember } from "../src/lib/chats-api";
+import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, unblockRoomMember } from "../src/lib/chats-api";
 
 const API = "https://api.example.test";
 const roomId = "room-12345678";
@@ -138,5 +138,46 @@ describe("isRoomRevoked", () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ available: false, conversations: [] }));
 
     expect(await isRoomRevoked("token-1", roomId)).toBe(false);
+  });
+});
+
+describe("fetchCloudConversations viewer ID", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = API;
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the viewer's room user ID alongside the list", async () => {
+    const viewerId = "a".repeat(32);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [summary(roomId)], viewerId }));
+
+    const result = await fetchCloudConversations("token-1");
+    expect(result?.viewerId).toBe(viewerId);
+    expect(result?.conversations.map((item) => item.id)).toEqual([roomId]);
+  });
+
+  it("leaves the viewer ID out when the server does not send one", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [] }));
+
+    expect((await fetchCloudConversations("token-1"))?.viewerId).toBeUndefined();
+  });
+
+  it("ignores a viewer ID that is not a plausible string", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [], viewerId: 42 }));
+    expect((await fetchCloudConversations("token-1"))?.viewerId).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [], viewerId: "" }));
+    expect((await fetchCloudConversations("token-1"))?.viewerId).toBeUndefined();
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [], viewerId: "x".repeat(101) }));
+    expect((await fetchCloudConversations("token-1"))?.viewerId).toBeUndefined();
   });
 });

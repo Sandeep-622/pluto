@@ -231,7 +231,8 @@ export function createHandlers(dependencies: Dependencies = {
       if (request.method === "GET") {
         if (!chatStore.isAvailable()) return { status: 200, headers, jsonBody: { conversations: [], available: false } };
         const conversations = await chatStore.listConversations(uid);
-        return { status: 200, headers, jsonBody: { conversations, available: true } };
+        // The viewer's own room user ID, so the client can tell its messages from other members' messages.
+        return { status: 200, headers, jsonBody: { conversations, available: true, viewerId: uid } };
       }
 
       if (request.method === "POST") {

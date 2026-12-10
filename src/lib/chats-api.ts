@@ -14,6 +14,8 @@ import type { Conversation, Message } from "./history";
 export type CloudConversationsResult = {
   available: boolean;
   conversations: ConversationSummary[];
+  /** This viewer's own user ID in cloud rooms. Missing when the server does not send one. */
+  viewerId?: string;
 };
 
 export function toLocalMessage(message: CloudMessage): Message {
@@ -52,7 +54,10 @@ export async function fetchCloudConversations(
       const parsed = conversationSummarySchema.safeParse(item);
       if (parsed.success) conversations.push(parsed.data);
     }
-    return { available, conversations };
+    const viewerId = "viewerId" in data && typeof data.viewerId === "string" && data.viewerId.length > 0 && data.viewerId.length <= 100
+      ? data.viewerId
+      : undefined;
+    return { available, conversations, viewerId };
   } catch {
     return null;
   }

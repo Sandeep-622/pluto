@@ -31,6 +31,7 @@ import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
 import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
+import { RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
 
 const suggestions = [
@@ -64,6 +65,13 @@ function syncChatUrl(id: string | null, replace = false) {
 const pendingJoinStorageKey = "pluto-pending-join-code";
 const roomSeenStorageKey = "pluto-room-seen-v1";
 const sidebarCollapsedStorageKey = "pluto-sidebar-collapsed-v1";
+const viewerIdStorageKey = "pluto-viewer-id-v1";
+
+// The viewer's own room user ID. Remembered so a reload can tell this viewer's group messages apart before the list loads.
+function readStoredViewerId(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return localStorage.getItem(viewerIdStorageKey); } catch { return null; }
+}
 
 function readJoinCodeFromLocation(): string | null {
   if (typeof window === "undefined") return null;
@@ -122,6 +130,7 @@ export function ChatApp() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [cloudAvailable, setCloudAvailable] = useState(false);
+  const [viewerId, setViewerId] = useState<string | null>(readStoredViewerId);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
   const [importing, setImporting] = useState(false);
   const [groupPanelOpen, setGroupPanelOpen] = useState(false);
@@ -266,6 +275,10 @@ export function ChatApp() {
       if (controller.signal.aborted || !result) return;
       setCloudAvailable(result.available);
       if (!result.available) return;
+      if (result.viewerId) {
+        setViewerId(result.viewerId);
+        try { localStorage.setItem(viewerIdStorageKey, result.viewerId); } catch { /* Ignore storage failures. */ }
+      }
       const cloudIds = new Set(result.conversations.map((item) => item.id));
       setConversations((localItems) => {
         const localById = new Map(localItems.map((item) => [item.id, item]));
@@ -563,21 +576,26 @@ export function ChatApp() {
     return () => window.clearTimeout(timer);
   }, [auth]);
 
-  // Load room members when member drawer is opened and sync memberCount immediately. Owners also load the removed list.
+  // Roster for the open study group: names and pictures for the message avatars, and the members panel. Also syncs memberCount.
   useEffect(() => {
-    if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
     void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
       if (controller.signal.aborted || !list) return;
       setRoomMembers(list);
       setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
     });
-    if (viewerIsOwner) {
-      void fetchRoomBlocks(authToken, activeId, controller.signal).then((blocks) => {
-        if (controller.signal.aborted || !blocks) return;
-        setRoomBlockState({ roomId: activeId, blocks });
-      });
-    }
+    return () => { controller.abort(); };
+  }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
+
+  // Owners also load the removed list while the members panel is open.
+  useEffect(() => {
+    if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom || !viewerIsOwner) return;
+    const controller = new AbortController();
+    void fetchRoomBlocks(authToken, activeId, controller.signal).then((blocks) => {
+      if (controller.signal.aborted || !blocks) return;
+      setRoomBlockState({ roomId: activeId, blocks });
+    });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom, viewerIsOwner]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
@@ -692,9 +710,11 @@ export function ChatApp() {
     track("sign_out");
     endSession();
     try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+    try { localStorage.removeItem(viewerIdStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
     cloudLoadedIds.current.clear();
     setCloudAvailable(false);
+    setViewerId(null);
     setPendingImport([]);
     setAuth(null);
     syncChatUrl(null, true);
@@ -835,6 +855,7 @@ export function ChatApp() {
       const userMsg: Message = {
         id: userMessageId,
         role: "user",
+        senderId: viewerId ?? undefined,
         senderName: auth.name || "You",
         text: trimmed,
         includeWeb: useWeb,
@@ -986,6 +1007,10 @@ export function ChatApp() {
   const groupConversations = conversations.filter((item) => item.type === "group");
   const directConversations = conversations.filter((item) => item.type !== "group");
 
+  function renderAnswer(message: Message) {
+    return <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
+  }
+
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
@@ -1098,9 +1123,18 @@ export function ChatApp() {
           <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
           <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
           <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
-        </div>) : <div className="message-list">{messages.map((message) => message.role === "user"
-          ? <div className="user-message" key={message.id}><div className="user-label">{isGroupRoom ? (message.senderName || "MEMBER").toUpperCase() : "YOU"}<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
-          : <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>)}<div ref={bottom}/></div>}
+        </div>) : <div className="message-list">{messages.map((message) => {
+          if (isGroupRoom) {
+            const kind = roomMessageKind(message, viewerId);
+            // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
+            if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
+            const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
+            return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} />;
+          }
+          return message.role === "user"
+            ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
+            : renderAnswer(message);
+        })}<div ref={bottom}/></div>}
       </div>
 
       <div className="composer-area">

@@ -324,6 +324,10 @@ describe("Functions request boundary", () => {
     const listRes = await cloudHandlers.conversations(new HttpRequest({ url: "http://localhost:7071/api/conversations", method: "GET", headers: authHeaders }));
     expect(listRes.status).toBe(200);
     expect(listRes.jsonBody).toMatchObject({ available: true, conversations: [{ id: "conv-12345678" }] });
+    // The viewer ID is the same hashed user ID the store filters by, so the client can match it to a message's senderId.
+    const listBody = listRes.jsonBody as { viewerId?: string };
+    expect(listBody.viewerId).toMatch(/^[a-f0-9]{32}$/);
+    expect(mockStore.listConversations).toHaveBeenCalledWith(listBody.viewerId);
 
     // List messages
     const msgRes = await cloudHandlers.conversationMessages(new HttpRequest({
