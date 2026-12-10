@@ -145,6 +145,7 @@ a { color: inherit; }
 .main-panel { display: flex; flex: 1; flex-direction: column; min-width: 0; background: var(--paper); }
 .topbar { height: 74px; flex-shrink: 0; border-bottom: 1px solid var(--line); padding: 0 34px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .topbar-left { display: flex; align-items: center; gap: 12px; font-size: 11px; font-weight: 500; color: var(--ink); }
+.topbar-title { font: inherit; letter-spacing: inherit; margin: 0; color: inherit; }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
 .workspace-icon { display: flex; color: var(--accent-hi); }
 .topbar-divider { color: var(--divider); padding: 0 3px; }
@@ -242,7 +243,7 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 a.source-card:hover { border-color: var(--accent); background: var(--surface-active); }
 
 .web-images { margin-top: 22px; }
-.web-images h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.web-images h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ink); }
 .web-images-note { font-size: 11px; line-height: 1.7; color: var(--muted); margin: 8px 0 12px; }
 .web-image-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .web-image-card { min-width: 0; margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); }
@@ -398,6 +399,6 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
   .brand > span:last-child { font-size: 30px; }
 }
 @media (max-width: 760px) {
-  .topbar-left > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-left > span, .topbar-left > .topbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar:not(.topbar-room) .topbar-actions { flex-wrap: nowrap; flex-shrink: 0; }
 }

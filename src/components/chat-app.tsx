@@ -860,7 +860,7 @@ export function ChatApp() {
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
-          <span>{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</span>
+          <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
           <span className="topbar-divider">/</span>
           <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
         </div>
