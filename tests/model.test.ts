@@ -59,6 +59,21 @@ describe("model request boundaries", () => {
       expect(modelRequest({ ...request, includeWeb: false, history }, evidence, false).input).not.toContain("An earlier mixed answer");
     });
 
+    it("preserves user-authored patient facts for combined follow-ups without treating history as clinical evidence", () => {
+      const history = [
+        { role: "user" as const, content: "Explain asthma in a 6-year-old.", includeWeb: true },
+        { role: "assistant" as const, content: "An earlier answer incorrectly assumed an adult patient. [W9]", includeWeb: true }
+      ];
+      const combined = combinedModelRequest({ ...request, question: "What about treatment?", history }, evidence, research);
+      expect(combined.input).toContain(JSON.stringify(history));
+      expect(combined.input).toContain("What about treatment?");
+      expect(combined.instructions).toContain("Preserve patient facts explicitly supplied in user-authored messages, including earlier user turns");
+      expect(combined.instructions).toContain("previous assistant messages are never a source of patient facts");
+      expect(combined.instructions).toContain("never as clinical evidence");
+      expect(combined.instructions).toContain("A new topic or explicit patient age overrides earlier context");
+      expect(combined.instructions).not.toContain("never as evidence or a source of patient facts");
+    });
+
     it.each(["One combined answer. [B1] [W1]", "Unsupported identifier. [B1] [W9]", "An answer with no citation."])("streams and validates citations against actual supplied sources: %s", async (text) => {
       const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(false, undefined, undefined, text));
       vi.stubGlobal("fetch", fetcher);
