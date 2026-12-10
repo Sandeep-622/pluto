@@ -17,7 +17,7 @@ export function explicitPopulation(text: string): PatientPopulation {
   return pediatric && adult ? "mixed" : pediatric ? "pediatric" : adult ? "adult" : "unspecified";
 }
 
-export function conversationTurns(request: ChatRequest) {
-  return request.history.slice(-6).filter((message) => message.role === "user" || !message.includeWeb)
+export function conversationTurns(request: ChatRequest, includeCombined = false) {
+  return request.history.slice(-6).filter((message) => message.role === "user" || !message.includeWeb || includeCombined)
     .map((message) => ({ ...message, content: message.content.slice(0, message.role === "user" ? 2000 : 4000) }));
 }

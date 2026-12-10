@@ -1,18 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent } from "@/lib/contract";
 vi.mock("@api/server/config", () => ({ getConfig: () => ({ AZURE_OPENAI_CHAT_DEPLOYMENT: "test-luna", AZURE_OPENAI_ENDPOINT: "https://model.example.test", AZURE_OPENAI_API_KEY: "offline-dummy-key" }) }));
-import { modelRequest, streamModel } from "@api/server/openai";
+import { combinedModelRequest, modelRequest, streamCombinedModel, streamModel, type WebResearch } from "@api/server/openai";
 
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-function webReply(searched: boolean, url?: string, results?: unknown[]) {
-  const text = "A specialist educational source explains the topic.";
+function webReply(searched: boolean, url?: string | string[], results?: unknown[], text = "A specialist educational source explains the topic.") {
   const events = [
     { type: "response.output_text.delta", delta: text },
     { type: "response.completed", response: { id: "resp_offline", object: "response", status: "completed", output: [
       ...(searched ? [{ id: "search_offline", type: "web_search_call", status: "completed", results }] : []),
-      { id: "msg_offline", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: url ? [{ type: "url_citation", title: "Specialist education notes", url, start_index: 0, end_index: text.length }] : [] }] }
+      { id: "msg_offline", type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text, annotations: url ? (Array.isArray(url) ? url : [url]).map((value) => ({ type: "url_citation", title: "Specialist education notes", url: value, start_index: 0, end_index: text.length })) : [] }] }
     ], usage: { input_tokens: 100, output_tokens: 20 } } }
   ];
   return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
@@ -28,6 +27,70 @@ describe("model request boundaries", () => {
     expect(result.instructions).toContain("concise bullet lists");
     expect(result.instructions).toContain("numbered lists only for genuinely ordered steps");
     expect(result.instructions).toContain("Cite every supported factual paragraph or list item");
+  });
+
+  describe("single combined synthesis", () => {
+    const request = { question: "Explain the treatment options", includeWeb: true, history: [] };
+    const evidence = [{ id: "B1", title: "Verified book", text: "Current private book evidence" }];
+    const research: WebResearch = {
+      text: "Current web evidence with a verified website citation.",
+      sources: [{ kind: "web", id: "W1", title: "Website", url: "https://education.example.org/treatment" }],
+      images: [{ url: "https://images.example.org/treatment.png", sourceUrl: "https://education.example.org/treatment", caption: "Image captions must not become clinical evidence" }]
+    };
+
+    it("synthesizes both sources without tools, patient inference, image evidence or a second web search", () => {
+      const history = [{ role: "assistant" as const, content: "An earlier mixed answer [W9]", includeWeb: true }];
+      const combined = combinedModelRequest({ ...request, history }, evidence, research);
+      expect(combined.tools).toBeUndefined();
+      expect(combined.store).toBe(false);
+      expect(combined.input).toContain(evidence[0].text);
+      expect(combined.input).toContain(research.text);
+      expect(combined.input).toContain("An earlier mixed answer");
+      expect(combined.input).toContain("NOT evidence");
+      expect(combined.input).not.toContain(research.images[0].caption);
+      expect(combined.instructions).toContain("ONE coherent answer");
+      expect(combined.instructions).toContain("do not create separate");
+      expect(combined.instructions).toContain("describe the disagreement");
+      expect(combined.instructions).toContain("never infer patient facts");
+      expect(combined.instructions).toContain("[B1] [W1]");
+      const web = modelRequest({ ...request, history }, evidence, true);
+      expect(web.input).not.toContain(evidence[0].text);
+      expect(web.input).not.toContain("An earlier mixed answer");
+      expect(modelRequest({ ...request, includeWeb: false, history }, evidence, false).input).not.toContain("An earlier mixed answer");
+    });
+
+    it.each(["One combined answer. [B1] [W1]", "Unsupported identifier. [B1] [W9]", "An answer with no citation."])("streams and validates citations against actual supplied sources: %s", async (text) => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(false, undefined, undefined, text));
+      vi.stubGlobal("fetch", fetcher);
+      const events: ChatEvent[] = [];
+      const usage = vi.fn();
+      await streamCombinedModel(request, evidence, research, (event) => events.push(event), new AbortController().signal, usage);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).tools).toBeUndefined();
+      expect(events[0]).toEqual({ type: "delta", section: "combined", text });
+      expect(events).toContainEqual({
+        type: "sources", section: "combined",
+        sources: text.includes("[B1]") ? [
+          { kind: "books", id: "B1", title: "Verified book" },
+          ...(text.includes("[W1]") ? research.sources : [])
+        ] : [],
+        images: research.images
+      });
+      if (!text.includes("[W1]")) expect(events).toContainEqual(expect.objectContaining({ type: "notice", section: "combined" }));
+      expect(JSON.stringify(events)).not.toContain('"id":"W9"');
+      expect(usage).toHaveBeenCalledWith({ inputTokens: 100, outputTokens: 20 });
+    });
+
+    it("keeps stable website identifiers when the provider repeats an annotation", async () => {
+      const url = research.sources[0].url;
+      vi.stubGlobal("fetch", vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(true, [url, url, "https://education.example.org/other", url])));
+      const verified = await streamModel(request, [], true, () => {}, new AbortController().signal);
+      expect(verified?.sources).toEqual([
+        { ...research.sources[0], title: "Specialist education notes" },
+        { kind: "web", id: "W2", title: "Specialist education notes", url: "https://education.example.org/other" }
+      ]);
+      expect(verified?.text).toBe("A specialist educational source explains the topic. [W1] [W2]");
+    });
   });
   it("attaches the required real web tool but never includes book text in its input", () => {
     const result = modelRequest({ question: "Headache?", includeWeb: true, history: [] }, [{ id: "B1", title: "Private book", text: "Private excerpt" }], true);
