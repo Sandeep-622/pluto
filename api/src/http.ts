@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { ReadableStream } from "node:stream/web";
 import {
   applyChatEventToSections,
+  answerHistoryTurn,
   chatRequestSchema,
   createRoomRequestSchema,
   feedbackRequestSchema,
@@ -115,9 +116,8 @@ function historyFromStoredMessages(messages: CloudMessage[], isGroup = false): C
       const label = isGroup && message.senderName ? `[${message.senderName}]: ` : "";
       return [{ role: "user", content: `${label}${message.text}`.slice(0, 2000), includeWeb: message.includeWeb }];
     }
-    const books = message.sections.find((section) => section.kind === "books" && section.status === "complete" && !section.notice && section.sources.length > 0);
-    if ((message.status !== "complete" && message.status !== "error") || !books) return [];
-    return [{ role: "assistant", content: books.text.slice(0, 4000), includeWeb: false }];
+    const turn = answerHistoryTurn(message.sections, message.status);
+    return turn ? [turn] : [];
   }).slice(-6);
   while (turns[0]?.role === "assistant" || new TextEncoder().encode(JSON.stringify(turns)).length > 50000) turns.shift();
   return turns;
@@ -442,6 +442,7 @@ export function createHandlers(dependencies: Dependencies = {
       const roomChatInput: ChatRequest = {
         question: `${speakerPrefix}${cleanQuestion}`.slice(0, 2000),
         includeWeb: parsed.data.includeWeb,
+        answerFormat: parsed.data.answerFormat,
         history: groupHistory,
         messageId: botMessageId,
         sessionId: parsed.data.sessionId,
@@ -454,7 +455,7 @@ export function createHandlers(dependencies: Dependencies = {
             streamedSections = applyChatEventToSections(streamedSections, event);
             if (event.type === "error") { hadError = true; errorSections.add(event.section); }
             if (event.type === "delta") { firstTokenAt ??= Date.now(); answerChars += event.text.length; }
-            if (event.type === "sources" && event.section === "web") webHits = event.sources.length;
+            if (event.type === "sources" && event.section !== "books") webHits = event.sources.filter((source) => source.kind === "web").length;
             if (!signal.aborted) output.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
             const now = Date.now();
             if (realtime.isEnabled() && now - lastRealtimeBroadcast >= 350) {
@@ -477,7 +478,7 @@ export function createHandlers(dependencies: Dependencies = {
             hadError = true;
             if (!signal.aborted) {
               console.error("Room bot stream failed", { type: error instanceof Error ? error.name : "unknown" });
-              emit({ type: "error", section: "books", message: "The connection ended before the answer finished. Please retry." });
+              emit({ type: "error", section: roomChatInput.includeWeb && roomChatInput.answerFormat === "combined" ? "combined" : "books", message: "The connection ended before the answer finished. Please retry." });
             }
           } finally {
             release();
@@ -515,7 +516,7 @@ export function createHandlers(dependencies: Dependencies = {
               webHits,
               answerChars,
               timeToFirstTokenMs: firstTokenAt === undefined ? undefined : firstTokenAt - startedAt,
-              noEvidence: metrics.bookHits === 0 && !errorSections.has("books") && !signal.aborted,
+              noEvidence: metrics.bookHits === 0 && webHits === 0 && !errorSections.has("books") && !errorSections.has("combined") && !signal.aborted,
               errorSections: [...errorSections].sort().join(","),
               deployment: process.env.AZURE_OPENAI_CHAT_DEPLOYMENT
             });
@@ -635,7 +636,7 @@ export function createHandlers(dependencies: Dependencies = {
           streamedSections = applyChatEventToSections(streamedSections, event);
           if (event.type === "error") { hadError = true; errorSections.add(event.section); }
           if (event.type === "delta") { firstTokenAt ??= Date.now(); answerChars += event.text.length; }
-          if (event.type === "sources" && event.section === "web") webHits = event.sources.length;
+          if (event.type === "sources" && event.section !== "books") webHits = event.sources.filter((source) => source.kind === "web").length;
           if (!signal.aborted) output.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         };
         try {
@@ -648,7 +649,7 @@ export function createHandlers(dependencies: Dependencies = {
           hadError = true;
           if (!signal.aborted) {
             console.error("Chat stream failed", { type: error instanceof Error ? error.name : "unknown" });
-            emit({ type: "error", section: "books", message: "The connection ended before the answer finished. Please retry." });
+            emit({ type: "error", section: chatInput.includeWeb && chatInput.answerFormat === "combined" ? "combined" : "books", message: "The connection ended before the answer finished. Please retry." });
           }
         } finally {
           release();
@@ -689,7 +690,7 @@ export function createHandlers(dependencies: Dependencies = {
             webHits,
             answerChars,
             timeToFirstTokenMs: firstTokenAt === undefined ? undefined : firstTokenAt - startedAt,
-            noEvidence: metrics.bookHits === 0 && !errorSections.has("books") && !signal.aborted,
+            noEvidence: metrics.bookHits === 0 && webHits === 0 && !errorSections.has("books") && !errorSections.has("combined") && !signal.aborted,
             errorSections: [...errorSections].sort().join(","),
             deployment: process.env.AZURE_OPENAI_CHAT_DEPLOYMENT
           });

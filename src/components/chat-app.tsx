@@ -767,7 +767,7 @@ export function ChatApp() {
             const response = await fetch(apiUrl("rooms", `${encodeURIComponent(id)}/ask`), {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
-              body: JSON.stringify({ question: trimmed, includeWeb: useWeb, messageId, sessionId: sessionId() }),
+              body: JSON.stringify({ question: trimmed, includeWeb: useWeb, answerFormat: "combined", messageId, sessionId: sessionId() }),
               signal: controller.signal
             });
             await readChatStream(response, (event) => updateAnswer(id, messageId, (message) => applyEvent(message, event)));
@@ -779,8 +779,8 @@ export function ChatApp() {
               ...answer,
               status: stopped ? "stopped" : "error",
               sections: answer.sections.length
-                ? answer.sections.map((section) => section.status === "loading" ? { ...section, status: stopped ? "stopped" : "error", notice: msg } : section)
-                : [{ kind: "books", text: "", sources: [], status: stopped ? "stopped" : "error", notice: msg }]
+                ? answer.sections.map((section) => section.status === "loading" ? { ...section, status: stopped ? "stopped" : "error", notice: [section.notice, msg].filter(Boolean).join("\n") } : section)
+                : [{ kind: useWeb ? "combined" : "books", text: "", sources: [], status: stopped ? "stopped" : "error", notice: msg }]
             }));
           }
         }
@@ -809,7 +809,7 @@ export function ChatApp() {
       const response = await fetch(apiUrl("chat"), {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${auth.token}` },
-        body: JSON.stringify({ question: trimmed, includeWeb: useWeb, history, userMessageId, messageId, sessionId: sessionId(), conversationId: id }),
+        body: JSON.stringify({ question: trimmed, includeWeb: useWeb, answerFormat: "combined", history, userMessageId, messageId, sessionId: sessionId(), conversationId: id }),
         signal: controller.signal
       });
       if (response.status === 401) {
@@ -824,8 +824,8 @@ export function ChatApp() {
       if (!stopped) setError(message);
       updateAnswer(id, messageId, (answer) => ({
         ...answer, status: stopped ? "stopped" : "error",
-        sections: answer.sections.length ? answer.sections.map((section) => section.status === "loading" ? { ...section, status: stopped ? "stopped" : "error", notice: message } : section)
-          : [{ kind: "books", text: "", sources: [], status: stopped ? "stopped" : "error", notice: message }]
+        sections: answer.sections.length ? answer.sections.map((section) => section.status === "loading" ? { ...section, status: stopped ? "stopped" : "error", notice: [section.notice, message].filter(Boolean).join("\n") } : section)
+          : [{ kind: useWeb ? "combined" : "books", text: "", sources: [], status: stopped ? "stopped" : "error", notice: message }]
       }));
     } finally { sending.current = false; abort.current = null; setBusy(false); textarea.current?.focus(); }
   }

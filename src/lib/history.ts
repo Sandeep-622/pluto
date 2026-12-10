@@ -1,7 +1,7 @@
 import { config, z } from "zod";
 
 config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
-import { feedbackReasonSchema, feedbackValueSchema, sectionStateSchema, type ChatRequest } from "./contract";
+import { answerHistoryTurn, feedbackReasonSchema, feedbackValueSchema, sectionStateSchema, type ChatRequest } from "./contract";
 
 export const messageSchema = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(100000),
@@ -45,10 +45,8 @@ export function requestHistory(messages: Message[]): ChatRequest["history"] {
   if (start === undefined) return [];
   const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {
     if (message.role === "user") return [{ role: "user", content: message.text.slice(0, 2000), includeWeb: message.includeWeb }];
-    const books = message.sections.find((section) => section.kind === "books" && section.status === "complete" && !section.notice && section.sources.length > 0);
-    if ((message.status !== "complete" && message.status !== "error") || !books) return [];
-    // includeWeb describes this history content: only the book section is forwarded, even for combined answers.
-    return [{ role: "assistant", content: books.text.slice(0, 4000), includeWeb: false }];
+    const turn = answerHistoryTurn(message.sections, message.status);
+    return turn ? [turn] : [];
   }).slice(-6);
   while (turns[0]?.role === "assistant" || new TextEncoder().encode(JSON.stringify(turns)).length > 50000) turns.shift();
   return turns;
