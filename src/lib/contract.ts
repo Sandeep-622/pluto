@@ -232,6 +232,14 @@ export const roomMemberSchema = z.object({
 });
 export type RoomMember = z.infer<typeof roomMemberSchema>;
 
+/** A person the owner removed from a group. They cannot rejoin until the owner unblocks them. */
+export const roomBlockSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  blockedAt: z.number()
+});
+export type RoomBlock = z.infer<typeof roomBlockSchema>;
+
 export const createRoomRequestSchema = z.object({
   title: z.string().trim().min(1).max(100)
 }).strict();

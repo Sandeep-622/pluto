@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
@@ -10,12 +10,16 @@ import {
   deleteCloudConversation,
   fetchCloudConversations,
   fetchConversationMessages,
+  fetchRoomBlocks,
   fetchRoomMembers,
   importLocalConversations,
+  isRoomRevoked,
   joinRoomByCode,
   leaveRoom,
+  removeRoomMember,
   sendRoomMessage,
-  toLocalMessage
+  toLocalMessage,
+  unblockRoomMember
 } from "@/lib/chats-api";
 import { connectRoomRealtime, negotiateRoomRealtime } from "@/lib/realtime";
 import { readChatStream } from "@/lib/stream";
@@ -26,6 +30,7 @@ import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
 import { ThemeToggle } from "./theme-toggle";
 
 const suggestions = [
@@ -124,6 +129,27 @@ export function ChatApp() {
   const [groupBusy, setGroupBusy] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
+  // Removed members are kept per room, so a list from one room never shows up in another.
+  const [roomBlockState, setRoomBlockState] = useState<{ roomId: string; blocks: RoomBlock[] } | null>(null);
+  const [memberAction, setMemberAction] = useState<string | null>(null);
+  const [memberNotice, setMemberNotice] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const membersPanel = useRef<HTMLDivElement>(null);
+  // Ends this viewer's access to a study group after the server confirms they were removed. Callers check first, so a
+  // network blip never closes the room.
+  const endRoomAccess = useCallback((roomId: string) => {
+    cloudLoadedIds.current.delete(roomId);
+    setConversations((items) => items.filter((item) => item.id !== roomId));
+    setActiveId(null);
+    syncChatUrl(null, true);
+    setMembersOpen(false);
+    setRoomMembers([]);
+    setRoomBlockState(null);
+    setMemberAction(null);
+    setMemberNotice("");
+    setMemberError("");
+    setError("You no longer have access to this study group.");
+  }, []);
   const [inviteCopied, setInviteCopied] = useState(false);
   // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
   const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
@@ -226,6 +252,12 @@ export function ChatApp() {
     return () => { cancelled = true; };
   }, [authToken, authEmail]);
 
+  // Mirrors the group rooms in state so the cloud sync can tell a removed group from a direct chat kept on this device.
+  const groupRoomIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    groupRoomIds.current = new Set(conversations.filter((item) => item.type === "group").map((item) => item.id));
+  }, [conversations]);
+
   // Sync conversation list from cloud storage once signed in.
   useEffect(() => {
     if (!ready || !authToken) return;
@@ -237,7 +269,9 @@ export function ChatApp() {
       const cloudIds = new Set(result.conversations.map((item) => item.id));
       setConversations((localItems) => {
         const localById = new Map(localItems.map((item) => [item.id, item]));
-        const localOnly = localItems.filter((item) => !cloudIds.has(item.id) && item.messages.length > 0);
+        // Group rooms only live in the cloud. One missing from the list means this viewer was removed, so drop the local copy
+        // instead of keeping it or offering it for import as a direct chat.
+        const localOnly = localItems.filter((item) => item.type !== "group" && !cloudIds.has(item.id) && item.messages.length > 0);
         queueMicrotask(() => setPendingImport(localOnly));
         const merged: Conversation[] = result.conversations.map((summary) => {
           const cached = localById.get(summary.id);
@@ -257,8 +291,11 @@ export function ChatApp() {
       });
       setActiveId((current) => {
         if (pendingJoinCode) return current;
-        const next = current ?? result.conversations[0]?.id ?? null;
+        // If the open study group is no longer in the list, move on to the newest conversation rather than a room that cannot open.
+        const openRoomGone = current !== null && groupRoomIds.current.has(current) && !cloudIds.has(current);
+        const next = openRoomGone || current === null ? result.conversations[0]?.id ?? null : current;
         if (next) queueMicrotask(() => syncChatUrl(next, true));
+        else if (current) queueMicrotask(() => syncChatUrl(null, true));
         return next;
       });
     });
@@ -301,18 +338,28 @@ export function ChatApp() {
     if (cloudLoadedIds.current.has(activeId)) return;
     const controller = new AbortController();
     void fetchConversationMessages(authToken, activeId, { limit: 100 }, controller.signal).then((page) => {
-      if (controller.signal.aborted || !page) return;
+      if (controller.signal.aborted) return;
+      if (!page) {
+        // A removed member gets no messages back. Check the room list so an old study group closes instead of sitting empty.
+        if (groupRoomIds.current.has(activeId)) {
+          void isRoomRevoked(authToken, activeId, controller.signal).then((revoked) => {
+            if (revoked && !controller.signal.aborted) endRoomAccess(activeId);
+          });
+        }
+        return;
+      }
       cloudLoadedIds.current.add(activeId);
       const loaded = page.messages.map(toLocalMessage);
       setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: loaded } : item));
       setIncludeWeb(loaded.findLast((message) => message.role === "user")?.includeWeb ?? true);
     });
     return () => { controller.abort(); };
-  }, [cloudAvailable, authToken, activeId, busy]);
+  }, [cloudAvailable, authToken, activeId, busy, endRoomAccess]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const conversation = conversations.find((item) => item.id === activeId);
   const isGroupRoom = conversation?.type === "group";
+  const viewerIsOwner = conversation?.role === "owner";
   const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
@@ -371,8 +418,15 @@ export function ChatApp() {
               )
             );
           } else if (event.type === "members.changed") {
-            void fetchRoomMembers(authToken, activeId).then((list) => {
-              if (!list) return;
+            void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
+              if (controller.signal.aborted) return;
+              if (!list) {
+                // The server answers 404 once this viewer is no longer a member. Confirm with the list before closing the room.
+                void isRoomRevoked(authToken, activeId, controller.signal).then((revoked) => {
+                  if (revoked && !controller.signal.aborted) endRoomAccess(activeId);
+                });
+                return;
+              }
               setRoomMembers(list);
               setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
             });
@@ -385,7 +439,7 @@ export function ChatApp() {
       disconnect?.();
       setWsConnected(false);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess]);
 
   // Active-tab incremental sync for group rooms (paused when tab is hidden or live WebSocket is connected).
   useEffect(() => {
@@ -395,7 +449,15 @@ export function ChatApp() {
       if (!active || document.visibilityState !== "visible") return;
       const options = hasLoadingMessage || !lastSeq ? { limit: 50 } : { after: lastSeq, limit: 50 };
       void fetchConversationMessages(authToken, activeId, options).then((page) => {
-        if (!active || !page || page.messages.length === 0) return;
+        if (!active) return;
+        if (!page) {
+          // A failed poll is either a network blip or a removal. Only the room list can tell them apart.
+          void isRoomRevoked(authToken, activeId).then((revoked) => {
+            if (revoked && active) endRoomAccess(activeId);
+          });
+          return;
+        }
+        if (page.messages.length === 0) return;
         const incoming = page.messages.map(toLocalMessage);
         setConversations((items) =>
           items.map((item) =>
@@ -412,7 +474,7 @@ export function ChatApp() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage, endRoomAccess]);
 
   // Mark active study group as read and persist seen timestamps for unread indicators.
   const activeUpdatedAt = conversation?.updatedAt;
@@ -440,6 +502,13 @@ export function ChatApp() {
       if (!active || document.visibilityState !== "visible") return;
       void fetchCloudConversations(authToken).then((result) => {
         if (!active || !result?.available) return;
+        const cloudIds = new Set(result.conversations.map((summary) => summary.id));
+        if (activeId && groupRoomIds.current.has(activeId) && !cloudIds.has(activeId)) {
+          // The open group is missing from this list. Confirm with a fresh list before closing it, since a join can finish after this request starts.
+          void isRoomRevoked(authToken, activeId).then((revoked) => {
+            if (revoked && active) endRoomAccess(activeId);
+          });
+        }
         setConversations((items) => {
           const byId = new Map(items.map((item) => [item.id, item]));
           const merged: Conversation[] = result.conversations.map((summary) => {
@@ -454,9 +523,9 @@ export function ChatApp() {
               messages: cached?.messages ?? []
             };
           });
-          const cloudIds = new Set(result.conversations.map((summary) => summary.id));
+          // Study groups only live in the cloud, so one missing from a successful list was removed. Keep only direct chats.
           for (const local of items) {
-            if (!cloudIds.has(local.id) && local.messages.length > 0) merged.push(local);
+            if (!cloudIds.has(local.id) && local.type !== "group" && local.messages.length > 0) merged.push(local);
           }
           merged.sort((a, b) => b.updatedAt - a.updatedAt);
           return merged.slice(0, 30);
@@ -465,7 +534,7 @@ export function ChatApp() {
     };
     const timer = window.setInterval(refreshList, 15000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [cloudAvailable, authToken, busy]);
+  }, [cloudAvailable, authToken, busy, activeId, endRoomAccess]);
 
   // Schedule silent Google One Tap token refresh 3 minutes before the 60-minute ID token expires.
   useEffect(() => {
@@ -494,7 +563,7 @@ export function ChatApp() {
     return () => window.clearTimeout(timer);
   }, [auth]);
 
-  // Load room members when member drawer is opened and sync memberCount immediately.
+  // Load room members when member drawer is opened and sync memberCount immediately. Owners also load the removed list.
   useEffect(() => {
     if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
@@ -503,8 +572,14 @@ export function ChatApp() {
       setRoomMembers(list);
       setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
     });
+    if (viewerIsOwner) {
+      void fetchRoomBlocks(authToken, activeId, controller.signal).then((blocks) => {
+        if (controller.signal.aborted || !blocks) return;
+        setRoomBlockState({ roomId: activeId, blocks });
+      });
+    }
     return () => { controller.abort(); };
-  }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
+  }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom, viewerIsOwner]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
 
   useEffect(() => {
@@ -693,6 +768,52 @@ export function ChatApp() {
     syncChatUrl(null);
     setMembersOpen(false);
     setRoomMembers([]);
+  }
+
+  async function handleRemoveMember(member: RoomMember) {
+    if (!isAuthSessionValid(auth) || !activeId || memberAction || !canRemoveMember(viewerIsOwner, member)) return;
+    if (!window.confirm(`Remove ${member.displayName} from this study group? They lose access now and can rejoin only after you unblock them.`)) return;
+    const roomId = activeId;
+    setMemberAction(member.userId);
+    setMemberNotice("");
+    setMemberError("");
+    const result = await removeRoomMember(auth.token, roomId, member.userId);
+    setMemberAction(null);
+    if (!result.ok) {
+      setMemberError(result.error);
+      // The list may be stale (for example, the person already left), so reload it.
+      const list = await fetchRoomMembers(auth.token, roomId);
+      if (list) setRoomMembers(list);
+      return;
+    }
+    const remaining = roomMembers.filter((item) => item.userId !== member.userId);
+    setRoomMembers(remaining);
+    setConversations((items) => items.map((item) => item.id === roomId ? { ...item, memberCount: remaining.length } : item));
+    setRoomBlockState((state) => ({
+      roomId,
+      blocks: [
+        { userId: member.userId, displayName: member.displayName, blockedAt: Date.now() },
+        ...(state?.roomId === roomId ? state.blocks.filter((block) => block.userId !== member.userId) : [])
+      ]
+    }));
+    const blocks = await fetchRoomBlocks(auth.token, roomId);
+    if (blocks) setRoomBlockState({ roomId, blocks });
+    setMemberNotice(`Removed ${member.displayName}.`);
+    membersPanel.current?.focus();
+  }
+
+  async function handleUnblockMember(block: RoomBlock) {
+    if (!isAuthSessionValid(auth) || !activeId || !viewerIsOwner || memberAction) return;
+    const roomId = activeId;
+    setMemberAction(block.userId);
+    setMemberNotice("");
+    setMemberError("");
+    const result = await unblockRoomMember(auth.token, roomId, block.userId);
+    setMemberAction(null);
+    if (!result.ok) { setMemberError(result.error); return; }
+    setRoomBlockState((state) => state?.roomId === roomId ? { roomId, blocks: state.blocks.filter((item) => item.userId !== block.userId) } : state);
+    setMemberNotice(`${block.displayName} can join with an invite link again.`);
+    membersPanel.current?.focus();
   }
 
   async function send(text = question) {
@@ -948,14 +1069,18 @@ export function ChatApp() {
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
       </header>
-      {isGroupRoom && membersOpen && <div className="room-members-bar">
-        <div className="room-members-list">
-          {roomMembers.length === 0 ? <span className="muted">Loading members...</span> : roomMembers.map((member) => (
-            <span className="member-chip" key={member.userId}>{member.displayName}{member.role === "owner" ? <small>Owner</small> : null}</span>
-          ))}
-        </div>
-        <button type="button" className="room-leave-btn" onClick={() => void handleLeaveGroup()}>Leave group</button>
-      </div>}
+      {isGroupRoom && membersOpen && <RoomMembersPanel
+        members={roomMembers}
+        removed={roomBlockState && roomBlockState.roomId === activeId ? roomBlockState.blocks : []}
+        viewerIsOwner={viewerIsOwner}
+        busyUserId={memberAction}
+        notice={memberNotice}
+        error={memberError}
+        panelRef={membersPanel}
+        onRemove={(member) => void handleRemoveMember(member)}
+        onUnblock={(block) => void handleUnblockMember(block)}
+        onLeave={() => void handleLeaveGroup()}
+      />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
       <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>

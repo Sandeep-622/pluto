@@ -391,13 +391,25 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .room-menu-item { display: block; width: 100%; text-align: left; font-size: 12px; color: var(--ink); background: none; border: 0; border-radius: 7px; padding: 9px 12px; white-space: nowrap; }
 .room-menu-item:hover, .room-menu-item:focus-visible { background: var(--surface-hover); }
 .room-members-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 32px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .member-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .member-chip small { font-family: var(--font-mono); font-size: 10px; color: var(--accent-hi); text-transform: uppercase; }
 .room-leave-btn { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 10.5px; padding: 5px 10px; border-radius: 6px; }
 .mention-pill { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent-text); background: var(--surface-active); border: 1px solid var(--chip-active-border); border-radius: 999px; padding: 4px 9px; }
 .mention-pill:hover:not(:disabled) { background: var(--accent-solid); color: #fff; border-color: var(--accent-solid); }
 .member-chip small { font-size: 10px; }
+.room-members-bar:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.room-members-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-width: 0; }
+.room-removed { display: flex; flex-direction: column; gap: 6px; }
+.room-removed-label, .room-members-status, .room-members-error { margin: 0; font-size: 11px; }
+.room-removed-label { color: var(--muted); }
+.room-members-status { color: var(--accent-text); }
+.room-members-error { color: var(--danger-text); }
+.member-chip-removed { border-style: dashed; color: var(--muted); }
+.member-action-btn { font-size: 11px; line-height: 1.2; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.member-action-btn:hover:not(:disabled) { border-color: var(--accent-hi); color: var(--accent-text); }
+.member-action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.member-action-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
 /* Phone overrides for rules defined after the blocks above (<=760px) */
 @media (max-width: 760px) {
@@ -409,6 +421,13 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
   .age-field select, .group-form input { font-size: 16px; }
   .group-popover { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
   .age-field select, .onboarding-submit, .clear-history, .history-list button { min-height: 44px; }
+  .room-members-bar { padding: 10px 16px; }
+  .room-members-main { flex-basis: 100%; }
+  /* Phones get one full-width row per person, with the action on the right and a 44px touch target. */
+  .room-members-list { flex-direction: column; align-items: stretch; gap: 6px; }
+  .room-members-list .member-chip { justify-content: space-between; min-height: 48px; padding: 4px 6px 4px 14px; border-radius: 12px; font-size: 13px; }
+  .member-action-btn, .room-leave-btn { min-height: 44px; }
+  .member-action-btn { padding: 8px 14px; font-size: 13px; }
 }
 
 /* Keep the landing header and chat topbar on one row on narrow screens (320 px and 521-600 px wraps). */

@@ -1,0 +1,142 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchRoomBlocks, isRoomRevoked, removeRoomMember, unblockRoomMember } from "../src/lib/chats-api";
+
+const API = "https://api.example.test";
+const roomId = "room-12345678";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function summary(id: string) {
+  return { id, type: "group", title: "Cardiology rounds", role: "member", createdAt: 1, updatedAt: 2, memberCount: 2 };
+}
+
+describe("room member and block actions", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = API;
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    vi.unstubAllGlobals();
+  });
+
+  it("removes a member with a DELETE on the member route", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    expect(await removeRoomMember("token-1", roomId, "user-bob-0001")).toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/api/rooms/${roomId}/members/user-bob-0001`);
+    expect(init.method).toBe("DELETE");
+    expect(init.headers).toEqual({ Authorization: "Bearer token-1" });
+  });
+
+  it("passes the server's refusal message through", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Only the group owner can remove other members." }, 403));
+
+    expect(await removeRoomMember("token-1", roomId, "user-bob-0001")).toEqual({
+      ok: false,
+      error: "Only the group owner can remove other members.",
+      status: 403
+    });
+  });
+
+  it("falls back to a retry message when the failure is not JSON", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<html>bad gateway</html>", { status: 502 }));
+
+    expect(await removeRoomMember("token-1", roomId, "user-bob-0001")).toEqual({
+      ok: false,
+      error: "Could not remove this member. Please retry.",
+      status: 502
+    });
+  });
+
+  it("reports an unreachable server without throwing", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+
+    expect(await removeRoomMember("token-1", roomId, "user-bob-0001")).toEqual({
+      ok: false,
+      error: "Could not reach the server. Please retry.",
+      status: 0
+    });
+  });
+
+  it("unblocks a removed member with a DELETE on the block route", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    expect(await unblockRoomMember("token-1", roomId, "user-bob-0001")).toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${API}/api/rooms/${roomId}/blocks/user-bob-0001`);
+    expect(init.method).toBe("DELETE");
+  });
+
+  it("uses an unblock-specific retry message", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("nope", { status: 500 }));
+
+    expect(await unblockRoomMember("token-1", roomId, "user-bob-0001")).toEqual({
+      ok: false,
+      error: "Could not unblock this person. Please retry.",
+      status: 500
+    });
+  });
+
+  it("returns valid removed members and skips malformed rows", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({
+      blocks: [{ userId: "user-bob-0001", displayName: "Bob", blockedAt: 5 }, { userId: "" }]
+    }));
+
+    expect(await fetchRoomBlocks("token-1", roomId)).toEqual([{ userId: "user-bob-0001", displayName: "Bob", blockedAt: 5 }]);
+  });
+
+  it("returns null when the removed list cannot be loaded", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "Only the group owner can see removed members." }, 403));
+
+    expect(await fetchRoomBlocks("token-1", roomId)).toBeNull();
+  });
+});
+
+describe("isRoomRevoked", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = API;
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    vi.unstubAllGlobals();
+  });
+
+  it("is true only when the room list loads and no longer includes the room", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [summary("room-other-1234")] }));
+
+    expect(await isRoomRevoked("token-1", roomId)).toBe(true);
+  });
+
+  it("is false while the room is still listed", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [summary(roomId)] }));
+
+    expect(await isRoomRevoked("token-1", roomId)).toBe(false);
+  });
+
+  it("is false when the list fails to load, so a network blip never drops a room", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(await isRoomRevoked("token-1", roomId)).toBe(false);
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ error: "down" }, 500));
+    expect(await isRoomRevoked("token-1", roomId)).toBe(false);
+  });
+
+  it("is false when cloud storage is unavailable", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ available: false, conversations: [] }));
+
+    expect(await isRoomRevoked("token-1", roomId)).toBe(false);
+  });
+});

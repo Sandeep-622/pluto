@@ -2,9 +2,11 @@ import { apiUrl } from "./api";
 import {
   cloudMessageSchema,
   conversationSummarySchema,
+  roomBlockSchema,
   roomMemberSchema,
   type CloudMessage,
   type ConversationSummary,
+  type RoomBlock,
   type RoomMember
 } from "./contract";
 import type { Conversation, Message } from "./history";
@@ -252,6 +254,74 @@ export async function leaveRoom(token: string, roomId: string): Promise<boolean>
     return response.ok || response.status === 404;
   } catch {
     return false;
+  }
+}
+
+export type RoomActionResult = { ok: true } | { ok: false; error: string; status: number };
+
+async function failedRoomAction(response: Response, fallback: string): Promise<RoomActionResult> {
+  const data: unknown = await response.json().catch(() => null);
+  const error = typeof data === "object" && data && "error" in data && typeof data.error === "string" ? data.error : fallback;
+  return { ok: false, error, status: response.status };
+}
+
+/** Owner only. The server also blocks the removed person from rejoining until the owner unblocks them. */
+export async function removeRoomMember(token: string, roomId: string, memberId: string): Promise<RoomActionResult> {
+  try {
+    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members/${encodeURIComponent(memberId)}`), {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (response.ok) return { ok: true };
+    return failedRoomAction(response, "Could not remove this member. Please retry.");
+  } catch {
+    return { ok: false, error: "Could not reach the server. Please retry.", status: 0 };
+  }
+}
+
+/** Owner only. Returns null when the list cannot be loaded, so callers can keep what they already show. */
+export async function fetchRoomBlocks(token: string, roomId: string, signal?: AbortSignal): Promise<RoomBlock[] | null> {
+  try {
+    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks`), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      signal
+    });
+    if (!response.ok) return null;
+    const data: unknown = await response.json();
+    if (typeof data !== "object" || !data || !("blocks" in data) || !Array.isArray(data.blocks)) return null;
+    const blocks: RoomBlock[] = [];
+    for (const item of data.blocks) {
+      const parsed = roomBlockSchema.safeParse(item);
+      if (parsed.success) blocks.push(parsed.data);
+    }
+    return blocks;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True only when the cloud list loads and no longer includes the room, which means the viewer was removed (or the room is
+ * gone). An unavailable or failed list returns false, so a network blip never drops a room.
+ */
+export async function isRoomRevoked(token: string, roomId: string, signal?: AbortSignal): Promise<boolean> {
+  const result = await fetchCloudConversations(token, signal);
+  if (!result?.available) return false;
+  return !result.conversations.some((item) => item.id === roomId);
+}
+
+/** Owner only. Lets a removed person use an invite link again. */
+export async function unblockRoomMember(token: string, roomId: string, memberId: string): Promise<RoomActionResult> {
+  try {
+    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks/${encodeURIComponent(memberId)}`), {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (response.ok) return { ok: true };
+    return failedRoomAction(response, "Could not unblock this person. Please retry.");
+  } catch {
+    return { ok: false, error: "Could not reach the server. Please retry.", status: 0 };
   }
 }
 
