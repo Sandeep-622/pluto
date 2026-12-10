@@ -1,5 +1,6 @@
 import { app } from "@azure/functions";
 import { createHandlers } from "./http";
+import { defaultChatStore } from "./server/chat-store";
 
 app.setup({ enableHttpStream: true });
 const handlers = createHandlers();
@@ -16,3 +17,11 @@ app.http("roomInvites", { route: "rooms/{id}/invites", methods: ["POST", "OPTION
 app.http("roomMessages", { route: "rooms/{id}/messages", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMessages });
 app.http("roomAsk", { route: "rooms/{id}/ask", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomAsk });
 app.http("realtimeNegotiate", { route: "realtime/negotiate", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.realtimeNegotiate });
+app.timer("purgeExpiredChats", {
+  schedule: "0 0 3 * * *",
+  handler: async (_timer, context) => {
+    if (!defaultChatStore.isAvailable()) return;
+    const result = await defaultChatStore.purgeExpired();
+    context.log("Purged expired chat storage", result);
+  }
+});

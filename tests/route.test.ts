@@ -301,7 +301,8 @@ describe("Functions request boundary", () => {
       joinRoomByInvite: vi.fn(async () => ({ conversation: { ...sampleSummary, id: "room-12345678", type: "group" as const, role: "member" as const, memberCount: 2 }, alreadyMember: false })),
       removeRoomMember: vi.fn(async () => ({ ok: true as const })),
       tryAcquireBotLock: vi.fn(async () => "lock-1"),
-      releaseBotLock: vi.fn(async () => undefined)
+      releaseBotLock: vi.fn(async () => undefined),
+      purgeExpired: vi.fn(async () => ({ conversationsPurged: 0, messagesPurged: 0, invitesPurged: 0 }))
     };
     const cloudHandlers = createHandlers({
       runChat: model,

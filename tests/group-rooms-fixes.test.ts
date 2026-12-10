@@ -109,7 +109,7 @@ function message(id: string, from: { userId: string; name?: string }, createdAt:
 }
 
 async function roomWithBob(provider: StorageProvider) {
-  const store = createAzureStorageChatStore(provider);
+  const store = createAzureStorageChatStore(provider, { now: () => 10_000 });
   const room = await store.createGroupRoom(alice, "Cardiology rounds", 1000);
   const invite = await store.createRoomInvite(alice.userId, room.id);
   await store.joinRoomByInvite(bob, invite!.code, 2000);
@@ -177,7 +177,7 @@ describe("group rooms: storage bugs", () => {
 
   it("6. simultaneous joins never exceed the 25 member limit", async () => {
     const { provider } = createProvider();
-    const store = createAzureStorageChatStore(provider);
+    const store = createAzureStorageChatStore(provider, { now: () => 10_000 });
     const room = await store.createGroupRoom(alice, "Big group", 1000);
     const invite = await store.createRoomInvite(alice.userId, room.id);
 
