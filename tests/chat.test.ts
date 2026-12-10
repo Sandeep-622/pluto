@@ -97,12 +97,46 @@ describe("book and web orchestration", () => {
       expect(events.filter((event) => event.type === "delta")).toEqual([{ type: "delta", section: "combined", text: "Partial synthesis" }]);
     });
 
-    it("asks the required clarification instead of synthesizing an ambiguous medical answer", async () => {
-      mocks.retrieve.mockResolvedValueOnce({ evidence: [], plan: { needsClarification: true, clarificationQuestion: "Which condition do you mean?" } });
+    it("emits clarification before slow web research finishes, then cancels and drains its reported usage", async () => {
+      mocks.retrieve.mockImplementationOnce(async (_request, _signal, usage) => {
+        usage({ inputTokens: 20, outputTokens: 8 });
+        return { evidence: [], plan: { needsClarification: true, clarificationQuestion: "Which condition do you mean?" } };
+      });
+      const cleanup = Promise.withResolvers<void>();
+      const aborted = vi.fn();
+      mocks.model.mockImplementationOnce(async (_request, _evidence, _web, _emit, signal, usage) => {
+        signal.addEventListener("abort", aborted, { once: true });
+        await cleanup.promise;
+        usage({ inputTokens: 30, outputTokens: 12 });
+        signal.throwIfAborted();
+        return research;
+      });
+      const metrics = vi.fn();
       const events: ChatEvent[] = [];
-      await runChat(combinedRequest, (event) => events.push(event), new AbortController().signal);
+      let finished = false;
+      const running = runChat(combinedRequest, (event) => events.push(event), new AbortController().signal, metrics).then(() => { finished = true; });
+      try {
+        await vi.waitFor(() => {
+          expect(events).toContainEqual({ type: "delta", section: "combined", text: "Which condition do you mean?" });
+        });
+        expect(events.at(-1)).toEqual({ type: "done" });
+        expect(aborted).toHaveBeenCalledOnce();
+        expect(finished).toBe(false);
+        expect(metrics).toHaveBeenCalledWith({ inputTokens: 20, outputTokens: 8 });
+        expect(metrics).not.toHaveBeenCalledWith({ inputTokens: 50, outputTokens: 20 });
+      } finally {
+        cleanup.resolve();
+        await running;
+      }
+      expect(finished).toBe(true);
+      expect(metrics).toHaveBeenLastCalledWith({ inputTokens: 50, outputTokens: 20 });
       expect(mocks.combined).not.toHaveBeenCalled();
-      expect(events).toContainEqual({ type: "delta", section: "combined", text: "Which condition do you mean?" });
+      expect(events).toEqual([
+        { type: "start", section: "combined" },
+        { type: "delta", section: "combined", text: "Which condition do you mean?" },
+        { type: "section-done", section: "combined" },
+        { type: "done" }
+      ]);
     });
 
     it("keeps book-only requests unchanged even when the new client requests combined formatting", async () => {

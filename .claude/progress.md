@@ -1,5 +1,10 @@
 # Progress
 
+## PR #50 review follow-up
+- Clarifications now stream as soon as planning finishes, without waiting for discarded web research. A request-owned controller cancels unused research, and cleanup drains available usage before request metrics are finalized.
+- Combined follow-ups retain patient facts explicitly supplied by the user, including prior ages/units; assistant-authored history cannot establish patient facts, and all history remains excluded as clinical evidence.
+- Both findings were reproduced by offline regressions before fixing. Verified 185 unit tests (one existing TODO), lint, frontend/backend/test types and both production builds. PR #50 was merged before these fixes were pushed; they require a separate follow-up PR, not a deployment of the original branch.
+
 ## Unified cited answers and compact image previews
 - Web-enabled direct/group requests now opt into one topic-organized LLM answer with book/website identifiers and one verified source list. Independent web research never receives book passages or generated answers; provider citation positions retain stable website IDs for synthesis. The final generator replaces the book-draft slot rather than adding a merge call. One-source failures show explicit warnings; total evidence failure does not generate an answer. Book-only and legacy-client behavior remain compatible.
 - Optional images use a compact responsive grid and a native in-page dialog. Outside-click, Escape and Close dismiss it with focus restored; source-page links remain external. Original/thumbnail/unavailable handling, lazy loading, safe URLs and history survive. Saved/cloud mixed answers remain context only and are excluded from book-only generation and web-search input.
