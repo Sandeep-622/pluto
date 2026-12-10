@@ -35,19 +35,34 @@ export function searchRequest(request: ChatRequest, plan: QueryPlan) {
   };
 }
 
+async function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) throw signal.reason ?? new Error("Aborted");
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, ms);
+    const onAbort = () => { clearTimeout(timer); reject(signal.reason ?? new Error("Aborted")); };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 export async function retrieveBooks(request: ChatRequest, signal: AbortSignal, onUsage?: (usage: TokenUsage) => void) {
   const plan = await planQuery(request, signal, onUsage);
   if (plan.needsClarification) return { plan, evidence: [] };
   const config = getConfig();
   const url = `${config.AZURE_SEARCH_ENDPOINT.replace(/\/$/, "")}/indexes/${encodeURIComponent(config.AZURE_SEARCH_INDEX)}/docs/search?api-version=${encodeURIComponent(config.AZURE_SEARCH_API_VERSION)}`;
-  const response = await fetch(url, {
-    method: "POST", headers: { "api-key": config.AZURE_SEARCH_API_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify(searchRequest(request, plan)),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), cache: "no-store"
-  });
-  if (!response.ok) {
-    console.error("Search request failed", { status: response.status });
-    throw new Error(response.status === 429 ? "Book search is busy. Please try again shortly." : "Book search is unavailable. Please try again or contact the demo administrator.");
+  const payload = JSON.stringify(searchRequest(request, plan));
+  let response: Response | undefined;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    response = await fetch(url, {
+      method: "POST", headers: { "api-key": config.AZURE_SEARCH_API_KEY, "Content-Type": "application/json" },
+      body: payload,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(45000)]), cache: "no-store"
+    });
+    if (response.ok || response.status !== 429 || attempt === 2) break;
+    await sleepWithSignal(400 * (attempt + 1), signal);
+  }
+  if (!response?.ok) {
+    console.error("Search request failed", { status: response?.status });
+    throw new Error(response?.status === 429 ? "Book search is busy. Please try again shortly." : "Book search is unavailable. Please try again or contact the demo administrator.");
   }
   return { plan, evidence: selectEvidence(resultSchema.parse(await response.json()).value) };
 }

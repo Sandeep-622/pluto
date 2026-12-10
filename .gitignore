@@ -16,3 +16,5 @@ api/.test-host/
 api/.local-storage/
 api/local.settings.json
 api/.local-analytics/
+analytics/data/
+analytics/.evidence/
