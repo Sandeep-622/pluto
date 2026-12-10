@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const sectionSchema = z.enum(["web", "books"]);
+export const sectionSchema = z.enum(["web", "books", "combined"]);
 export type SectionKind = z.infer<typeof sectionSchema>;
 export const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("books"), id: z.string(), title: z.string() }),
@@ -43,6 +43,7 @@ export const trackingIdSchema = z.string().min(8).max(100).regex(/^[A-Za-z0-9_-]
 export const chatRequestSchema = z.object({
   question: z.string().trim().min(1).max(2000),
   includeWeb: z.boolean().default(false),
+  answerFormat: z.literal("combined").optional(),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(8000),
@@ -54,6 +55,14 @@ export const chatRequestSchema = z.object({
   conversationId: trackingIdSchema.optional()
 }).strict();
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
+
+export function answerHistoryTurn(sections: AnswerSection[], status: AnswerSection["status"]): ChatRequest["history"][number] | undefined {
+  if (status !== "complete" && status !== "error") return undefined;
+  const section = sections.find((item) => (item.kind === "books" || item.kind === "combined")
+    && item.status === "complete" && !item.notice && item.sources.length > 0);
+  if (!section) return undefined;
+  return { role: "assistant", content: section.text.slice(0, 4000), includeWeb: section.kind === "combined" };
+}
 
 export const feedbackValueSchema = z.enum(["helpful", "not_helpful"]);
 export type FeedbackValue = z.infer<typeof feedbackValueSchema>;
@@ -139,7 +148,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema),
     images: z.array(webImageSchema).max(3).optional(), imageNotice: z.string().max(300).optional()
-  }).refine((event) => event.section === "web" || (event.images === undefined && event.imageNotice === undefined), "Images belong only to web findings."),
+  }).refine((event) => event.section !== "books" || (event.images === undefined && event.imageNotice === undefined), "Images require web findings."),
   z.object({ type: z.literal("notice"), section: sectionSchema, message: z.string() }),
   z.object({ type: z.literal("section-done"), section: sectionSchema }),
   z.object({ type: z.literal("error"), section: sectionSchema, message: z.string() }),
@@ -250,6 +259,7 @@ export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
 export const roomAskRequestSchema = z.object({
   question: z.string().trim().min(1).max(2000),
   includeWeb: z.boolean().default(true),
+  answerFormat: z.literal("combined").optional(),
   messageId: trackingIdSchema.optional(),
   sessionId: trackingIdSchema.optional()
 }).strict();
@@ -302,14 +312,16 @@ export function applyChatEventToSections(sections: AnswerSection[], event: ChatE
     next.push({ kind: event.section, text: "", sources: [], status: "loading" });
     index = next.length - 1;
   }
-  let section: AnswerSection = { ...next[index] };
+  const section: AnswerSection = { ...next[index] };
   if (event.type === "delta") section.text += event.text;
   if (event.type === "sources") {
     section.sources = event.sources;
     if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
   }
-  if (event.type === "notice") section.notice = event.message;
-  if (event.type === "error") section = { ...section, status: "error", notice: event.message };
+  if (event.type === "notice" || event.type === "error") {
+    section.notice = [section.notice, event.message].filter(Boolean).join("\n");
+    if (event.type === "error") section.status = "error";
+  }
   if (event.type === "section-done") section.status = "complete";
   next[index] = section;
   next.sort((a, b) => a.kind === b.kind ? 0 : a.kind === "web" ? -1 : 1);

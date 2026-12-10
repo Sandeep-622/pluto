@@ -39,6 +39,16 @@ describe("structured medical query planning", () => {
     expect(result.instructions).toContain("A fresh topic starts with unspecified population");
     expect(result.instructions).toContain("Preserve all explicit facts, units, negations");
   });
+  it("uses mixed assistant context only for combined-mode follow-ups, never as patient facts or book-only context", () => {
+    const history: ChatRequest["history"] = [
+      { role: "user", content: "Explain treatment options", includeWeb: true },
+      { role: "assistant", content: "First option. Second option. [B1] [W1]", includeWeb: true }
+    ];
+    const combined = plannerRequest({ ...request, question: "Explain the second option", includeWeb: true, answerFormat: "combined", history });
+    expect(combined.input).toContain("First option. Second option.");
+    expect(combined.instructions).toContain("Only user-authored statements establish age");
+    expect(plannerRequest({ ...request, question: "Explain the second option", history }).input).not.toContain("First option. Second option.");
+  });
 
   it("supplies bounded disease-overview expansion instructions without rewriting the user's question or requesting tools", () => {
     const question = "What is asthma?";

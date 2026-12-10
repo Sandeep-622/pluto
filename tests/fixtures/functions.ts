@@ -24,18 +24,23 @@ const handlers = createHandlers({
     record("started");
     signal.addEventListener("abort", () => record("aborted"), { once: true });
     if (request.question === "fail") throw new Error("Simulated provider failure");
-    if (request.includeWeb) {
+    const combined = request.includeWeb && request.answerFormat === "combined";
+    if (request.includeWeb && !combined) {
       emit({ type: "start", section: "web" });
       emit({ type: "delta", section: "web", text: "A deterministic website finding from the test fixture." });
       emit({ type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Mock website", url: "https://example.test/medical" }] });
       emit({ type: "section-done", section: "web" });
     }
-    emit({ type: "start", section: "books" });
-    emit({ type: "delta", section: "books", text: "Local Functions streaming is working. [B1]" });
+    const section = combined ? "combined" : "books";
+    emit({ type: "start", section });
+    emit({ type: "delta", section, text: `Local Functions streaming is working. [B1]${combined ? " [W1]" : ""}` });
     await delay(request.question === "slow" ? 3000 : 350, undefined, { signal });
     onMetrics?.({ bookHits: 1, inputTokens: 120, outputTokens: 45 });
-    emit({ type: "sources", section: "books", sources: [{ kind: "books", id: "B1", title: "Local mock book" }] });
-    emit({ type: "section-done", section: "books" });
+    emit({ type: "sources", section, sources: [
+      { kind: "books", id: "B1", title: "Local mock book" },
+      ...(combined ? [{ kind: "web" as const, id: "W1", title: "Mock website", url: "https://example.test/medical" }] : [])
+    ] });
+    emit({ type: "section-done", section });
     emit({ type: "done" });
     record("finished");
   }

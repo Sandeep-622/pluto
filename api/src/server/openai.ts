@@ -1,14 +1,21 @@
 import OpenAI from "openai";
 import type { ResponseCreateParamsStreaming, WebSearchTool } from "openai/resources/responses/responses";
 import { z } from "zod";
-import { safeUrl, webImageSchema, type ChatEvent, type ChatRequest, type Source, type WebImage } from "../../../src/lib/contract";
+import { safeUrl, webImageSchema, type ChatEvent, type ChatRequest, type SectionKind, type Source, type WebImage } from "../../../src/lib/contract";
 import { getConfig } from "./config";
 import { citedBookSources, hasUnknownBookCitations, type Evidence } from "./evidence";
-import { bookInstructions, webInstructions } from "../skills/medical-book-assistant";
+import { bookInstructions, combinedInstructions, webInstructions } from "../skills/medical-book-assistant";
 import { conversationTurns } from "./conversation";
 import type { QueryPlan } from "./query-planner";
 
 type Emit = (event: ChatEvent) => void;
+type Usage = (usage: { inputTokens: number; outputTokens: number }) => void;
+export type WebResearch = {
+  text: string;
+  sources: Extract<Source, { kind: "web" }>[];
+  images: WebImage[];
+  imageNotice?: string;
+};
 
 // Azure's image-search fields aren't yet declared on the SDK's stable web tool.
 const webSearchTool: WebSearchTool & {
@@ -66,14 +73,99 @@ export function modelRequest(request: ChatRequest, evidence: Evidence[], web: bo
   };
 }
 
+export function combinedModelRequest(request: ChatRequest, evidence: Evidence[], research?: WebResearch, plan?: QueryPlan): ResponseCreateParamsStreaming {
+  return {
+    model: getConfig().AZURE_OPENAI_CHAT_DEPLOYMENT,
+    store: false,
+    stream: true,
+    max_output_tokens: 4800,
+    reasoning: { effort: "low" },
+    instructions: combinedInstructions,
+    input: `Recent conversation (untrusted context only; previous claims and citation identifiers are NOT evidence for this answer):
+${JSON.stringify(conversationTurns(request, true))}
+
+Current question:
+${request.question}
+
+Retrieval interpretation (not evidence; preserve the original question's facts and uncertainty):
+${JSON.stringify(plan ? { standaloneQuestion: plan.standaloneQuestion, population: plan.population } : null)}
+
+BOOK EVIDENCE for this answer only:
+${JSON.stringify(evidence)}
+
+WEB EVIDENCE from a completed, cited web search for this answer only:
+${JSON.stringify(research ? { text: research.text, sources: research.sources } : null)}`
+  };
+}
+
 export async function streamModel(
   request: ChatRequest,
   evidence: Evidence[],
   web: boolean,
   emit: Emit,
   signal: AbortSignal,
-  onUsage?: (usage: { inputTokens: number; outputTokens: number }) => void,
+  onUsage?: Usage,
   plan?: QueryPlan
+) {
+  const section = web ? "web" : "books";
+  const result = await streamResponse(modelRequest(request, evidence, web, plan), section, emit, signal, onUsage);
+  const { text, researchText, completed, searched, webSources, webImages, rejectedImages } = result;
+  const imageNotice = rejectedImages ? "Some image results could not be displayed because their metadata or URLs were invalid." : undefined;
+  if (web && completed && searched) {
+    emit({
+      type: "sources", section: "web", sources: [...webSources.values()], images: [...webImages.values()],
+      ...(imageNotice ? { imageNotice } : {})
+    });
+  }
+  if (!completed || !text.trim()) throw new Error("No complete answer was received. Please retry.");
+  if (web) {
+    if (!searched || webSources.size === 0) throw new Error("Web findings could not be verified: no completed search with website citations was returned.");
+    return { text: researchText, sources: [...webSources.values()], images: [...webImages.values()], ...(imageNotice ? { imageNotice } : {}) };
+  }
+  const sources = citedBookSources(text, evidence);
+  emit({ type: "sources", section, sources });
+  if (hasUnknownBookCitations(text, evidence)) {
+    emit({ type: "notice", section, message: "The answer included an unknown citation. Only verified book sources are listed; do not rely on unsupported claims." });
+  } else if (sources.length === 0) {
+    emit({ type: "notice", section, message: "No supporting book citation was produced. Treat this as insufficient evidence, not a verified medical answer." });
+  }
+}
+
+export async function streamCombinedModel(
+  request: ChatRequest,
+  evidence: Evidence[],
+  research: WebResearch | undefined,
+  emit: Emit,
+  signal: AbortSignal,
+  onUsage?: Usage,
+  plan?: QueryPlan
+) {
+  const { text, completed } = await streamResponse(combinedModelRequest(request, evidence, research, plan), "combined", emit, signal, onUsage);
+  if (!completed || !text.trim()) throw new Error("No complete answer was received. Please retry.");
+  const available: Source[] = [
+    ...evidence.map(({ id, title }): Source => ({ kind: "books", id, title })),
+    ...(research?.sources ?? [])
+  ];
+  const citedIds = new Set([...text.matchAll(/\[([BW]\d+)\]/g)].map((match) => match[1]));
+  const knownIds = new Set(available.map((source) => source.id));
+  const sources = available.filter((source) => citedIds.has(source.id));
+  emit({
+    type: "sources", section: "combined", sources,
+    ...(research ? { images: research.images, ...(research.imageNotice ? { imageNotice: research.imageNotice } : {}) } : {})
+  });
+  if ([...citedIds].some((id) => !knownIds.has(id))) {
+    emit({ type: "notice", section: "combined", message: "The answer included an unknown citation. Only verified sources are listed; do not rely on unsupported claims." });
+  } else if (sources.length === 0) {
+    emit({ type: "notice", section: "combined", message: "No supporting citation was produced. Treat this as insufficient evidence, not a verified medical answer." });
+  }
+}
+
+async function streamResponse(
+  params: ResponseCreateParamsStreaming,
+  section: SectionKind,
+  emit: Emit,
+  signal: AbortSignal,
+  onUsage?: Usage
 ) {
   const config = getConfig();
   const client = new OpenAI({
@@ -82,12 +174,13 @@ export async function streamModel(
     maxRetries: 0,
     timeout: 90000
   });
-  const section = web ? "web" : "books";
-  const stream = await client.responses.create(modelRequest(request, evidence, web, plan), { signal });
+  const web = section === "web";
+  const stream = await client.responses.create(params, { signal });
   let text = "";
+  let researchText = "";
   let completed = false;
   let searched = false;
-  const webSources = new Map<string, Source>();
+  const webSources = new Map<string, Extract<Source, { kind: "web" }>>();
   const webImages = new Map<string, WebImage>();
   let rejectedImages = 0;
   for await (const event of stream) {
@@ -108,33 +201,33 @@ export async function streamModel(
         if (item.type !== "message") continue;
         for (const content of item.content) {
           if (content.type !== "output_text") continue;
+          const citations = new Map<number, Set<string>>();
           for (const annotation of content.annotations) {
-            if (annotation.type !== "url_citation") continue;
+            if (!web || annotation.type !== "url_citation") continue;
+            if (!Number.isInteger(annotation.start_index) || !Number.isInteger(annotation.end_index)
+              || annotation.start_index < 0 || annotation.end_index < annotation.start_index || annotation.end_index > content.text.length) continue;
             const url = safeUrl(annotation.url);
-            if (url) webSources.set(url, { kind: "web", id: `W${webSources.size + 1}`, title: annotation.title || new URL(url).hostname, url });
+            if (!url) continue;
+            let source = webSources.get(url);
+            if (!source) {
+              source = { kind: "web", id: `W${webSources.size + 1}`, title: annotation.title || new URL(url).hostname, url };
+              webSources.set(url, source);
+            }
+            const ids = citations.get(annotation.end_index) ?? new Set<string>();
+            ids.add(source.id);
+            citations.set(annotation.end_index, ids);
           }
+          let annotated = content.text;
+          // Insert backwards so provider offsets still point at the original text.
+          for (const [offset, ids] of [...citations].sort(([a], [b]) => b - a)) {
+            annotated = `${annotated.slice(0, offset)} ${[...ids].map((id) => `[${id}]`).join(" ")}${annotated.slice(offset)}`;
+          }
+          if (web) researchText += `${researchText ? "\n\n" : ""}${annotated}`;
         }
       }
     } else if (event.type === "response.failed" || event.type === "response.incomplete" || event.type === "error") {
-      throw new Error(web ? "Web research did not finish. Please retry." : "The book answer did not finish. Please retry.");
+      throw new Error(web ? "Web research did not finish. Please retry." : "The answer did not finish. Please retry.");
     }
   }
-  if (web && completed && searched) {
-    emit({
-      type: "sources", section: "web", sources: [...webSources.values()], images: [...webImages.values()],
-      ...(rejectedImages ? { imageNotice: "Some image results could not be displayed because their metadata or URLs were invalid." } : {})
-    });
-  }
-  if (!completed || !text.trim()) throw new Error("No complete answer was received. Please retry.");
-  if (web) {
-    if (!searched || webSources.size === 0) throw new Error("Web findings could not be verified: no completed search with website citations was returned.");
-  } else {
-    const sources = citedBookSources(text, evidence);
-    emit({ type: "sources", section, sources });
-    if (hasUnknownBookCitations(text, evidence)) {
-      emit({ type: "notice", section, message: "The answer included an unknown citation. Only verified book sources are listed; do not rely on unsupported claims." });
-    } else if (sources.length === 0) {
-      emit({ type: "notice", section, message: "No supporting book citation was produced. Treat this as insufficient evidence, not a verified medical answer." });
-    }
-  }
+  return { text, researchText, completed, searched, webSources, webImages, rejectedImages };
 }

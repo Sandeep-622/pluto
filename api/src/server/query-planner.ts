@@ -73,7 +73,7 @@ For a broad disease or condition overview, add up to three closely related evide
 bookIds may contain ONLY IDs from the supplied catalogue. Use bookRestriction=only ONLY when the user explicitly restricts the answer to named books with 'only', 'exclusively' or 'restricted to'; copy the ENTIRE supporting user message EXACTLY into bookRestrictionQuote. Merely mentioning a book normally means prefer, not only. 'Not only' is not a restriction. With no named-book preference use none and empty bookIds. Do not infer sources from age alone.
 If the user's actual question cannot be resolved without essential missing context, set needsClarification and provide a concise clarificationQuestion; otherwise false and null. Never add unsupported population restrictions to make a plan look complete.`,
     input: JSON.stringify({
-      currentQuestion: request.question, recentConversation: conversationTurns(request),
+      currentQuestion: request.question, recentConversation: conversationTurns(request, request.includeWeb && request.answerFormat === "combined"),
       specialties: specialtyVocabulary,
       catalogue: bookCatalog.map(({ bookId, filename, specialties, populationScope, sourceType }) => ({ bookId, title: filename, specialties, populationScope, sourceType }))
     })

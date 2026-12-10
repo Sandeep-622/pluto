@@ -16,7 +16,7 @@ export default defineConfig({
       timeout: 120000
     },
     {
-      command: "node node_modules/serve/build/main.js out --listen tcp://127.0.0.1:3100 --no-clipboard",
+      command: "node node_modules/serve/build/main.js out --single --listen tcp://127.0.0.1:3100 --no-clipboard",
       url: "http://127.0.0.1:3100",
       reuseExistingServer: false,
       timeout: 30000
