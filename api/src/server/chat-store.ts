@@ -206,6 +206,7 @@ function hashInviteCode(code: string): string {
 
 export interface TableLike {
   getEntity<T extends object>(partitionKey: string, rowKey: string): Promise<T>;
+  createEntity?(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>): Promise<unknown>;
   upsertEntity(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace"): Promise<unknown>;
   updateEntity?(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace", options?: { etag?: string }): Promise<unknown>;
   deleteEntity(partitionKey: string, rowKey: string): Promise<unknown>;
@@ -237,7 +238,7 @@ function connectionString(): string | undefined {
 }
 
 function isInsecure(conn: string): boolean {
-  return conn.includes("http://") || conn.includes("DefaultEndpointsProtocol=http");
+  return conn.includes("http://") || /(?:^|;)DefaultEndpointsProtocol=http(?:;|$)/i.test(conn);
 }
 
 function statusOf(error: unknown): number | undefined {
@@ -991,9 +992,13 @@ export function createAzureStorageChatStore(
         return { conversation: toSummary(existing), alreadyMember: true };
       }
 
+      const creatorStillMember = await findEntity<RoomMemberRow>(membersTable, pk, safeKey(invite.createdBy));
+      if (!creatorStillMember) return { error: "This invite link is no longer active.", status: 410 };
+
       // Claim a seat first. The claim is an ETag-conditional bump of the room's member counter, so simultaneous joins
       // cannot all pass the limit check and overshoot it.
       let claimed = false;
+      let claimedCount = 0;
       if (convTable.updateEntity) {
         for (let attempt = 0; attempt < 8 && !claimed; attempt += 1) {
           const current = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
@@ -1003,6 +1008,7 @@ export function createAzureStorageChatStore(
           try {
             await convTable.updateEntity({ partitionKey: pk, rowKey: META_ROW_KEY, memberCount: count + 1, updatedAt: now }, "Merge", { etag: current.etag });
             claimed = true;
+            claimedCount = count + 1;
           } catch (error) {
             if (statusOf(error) !== 412) throw error;
           }
@@ -1010,35 +1016,92 @@ export function createAzureStorageChatStore(
         if (!claimed) return { error: "This group is busy right now. Please try the invite again.", status: 409 };
       }
 
+      const releaseClaimedSeat = async () => {
+        if (!claimed || !convTable.updateEntity) return;
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          const current = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+          if (!current) return;
+          const next = Math.max(1, (Number(current.memberCount) || 1) - 1);
+          try {
+            await convTable.updateEntity({ partitionKey: pk, rowKey: META_ROW_KEY, memberCount: next }, "Merge", { etag: current.etag });
+            return;
+          } catch (error) {
+            if (statusOf(error) !== 412) return;
+          }
+        }
+      };
+
       try {
         const existingMembers: RoomMemberRow[] = [];
         const filter = `PartitionKey eq '${escapeOData(pk)}'`;
         for await (const row of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
           existingMembers.push(row);
         }
+        if (existingMembers.some((member) => safeKey(member.userId) === uid || member.rowKey === uid)) {
+          await releaseClaimedSeat();
+          const currentSummary = await findEntity<UserConversationRow>(userConvTable, uid, pk);
+          if (currentSummary) return { conversation: toSummary(currentSummary), alreadyMember: true };
+          return {
+            conversation: {
+              id: invite.conversationId,
+              type: "group",
+              title: meta.title,
+              role: "member",
+              createdAt: Number(meta.createdAt) || now,
+              updatedAt: now,
+              memberCount: existingMembers.length
+            },
+            alreadyMember: true
+          };
+        }
         if (!claimed && existingMembers.length >= MAX_ROOM_MEMBERS) {
           return { error: `This group has reached the ${MAX_ROOM_MEMBERS}-member limit.`, status: 409 };
         }
 
-        const nextCount = existingMembers.length + 1;
-        await membersTable.upsertEntity(
-          clean({
-            partitionKey: pk,
-            rowKey: uid,
-            userId: user.userId,
-            displayName: user.name?.trim() || "Member",
-            picture: user.picture,
-            role: "member",
-            joinedAt: now
-          }),
-          "Replace"
-        );
+        const memberRow = clean({
+          partitionKey: pk,
+          rowKey: uid,
+          userId: user.userId,
+          displayName: user.name?.trim() || "Member",
+          picture: user.picture,
+          role: "member",
+          joinedAt: now
+        });
+        if (membersTable.createEntity) {
+          try {
+            await membersTable.createEntity(memberRow);
+          } catch (error) {
+            if (statusOf(error) === 409) {
+              await releaseClaimedSeat();
+              const currentSummary = await findEntity<UserConversationRow>(userConvTable, uid, pk);
+              if (currentSummary) return { conversation: toSummary(currentSummary), alreadyMember: true };
+              return {
+                conversation: {
+                  id: invite.conversationId,
+                  type: "group",
+                  title: meta.title,
+                  role: "member",
+                  createdAt: Number(meta.createdAt) || now,
+                  updatedAt: now,
+                  memberCount: Math.max(1, existingMembers.length)
+                },
+                alreadyMember: true
+              };
+            }
+            throw error;
+          }
+        } else {
+          await membersTable.upsertEntity(memberRow, "Replace");
+        }
 
-        // Reconcile the counter with the real member list (self-heals any drift from failed joins).
-        await convTable.upsertEntity(
-          { partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount, updatedAt: now },
-          "Merge"
-        );
+        const nextCount = claimed ? Math.max(claimedCount, existingMembers.length + 1) : existingMembers.length + 1;
+
+        if (!claimed) {
+          await convTable.upsertEntity(
+            { partitionKey: pk, rowKey: META_ROW_KEY, memberCount: nextCount, updatedAt: now },
+            "Merge"
+          );
+        }
 
         const newSummary: UserConversationRow = {
           partitionKey: uid,

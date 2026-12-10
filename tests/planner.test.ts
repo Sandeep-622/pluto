@@ -167,6 +167,31 @@ describe("structured medical query planning", () => {
     expect(() => validatePlan({ ...plan, population: "pediatric", populationQuote: "Headache in a 6 month old" }, changed)).toThrow("contradicted the current question");
   });
 
+  it("truncates over-limit soft preference arrays instead of failing query planning", () => {
+    const oversized = {
+      ...plan,
+      specialties: ["neurology", "internal medicine", "emergency medicine", "clinical medicine", "pediatrics", "cardiology"],
+      keywords: Array.from({ length: 14 }, (_, i) => `symptom ${i + 1}`)
+    };
+    const validated = validatePlan(oversized, request);
+    expect(validated.specialties).toHaveLength(4);
+    expect(validated.keywords).toHaveLength(10);
+  });
+
+  it("retries transient 429 responses from Azure AI Search before succeeding", async () => {
+    fetcher
+      .mockResolvedValueOnce(reply())
+      .mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ value: [{
+        chunk_id: "retry-chunk", title: "Clinical Medicine.pdf",
+        chunk: "A synthetic book excerpt supplies enough readable source material after a transient rate-limit retry.",
+        ...indexedMetadata(bookCatalog.find((book) => book.bookId === "100-cases-clinical-medicine")!)
+      }] }));
+    const result = await retrieveBooks(request, new AbortController().signal);
+    expect(result.evidence).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
   it("fails visibly without retry/fallback for incomplete, malformed or refused responses", async () => {
     fetcher.mockResolvedValueOnce(reply(plan, "incomplete"));
     await expect(planQuery(request, new AbortController().signal)).rejects.toThrow("Query planning");

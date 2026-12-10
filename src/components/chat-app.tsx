@@ -142,6 +142,16 @@ export function ChatApp() {
     } catch { /* Ignore sessionStorage failures. */ }
     if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
     setSeenRooms(readSeenRooms());
+    let restoredAuth: AuthSession | null = null;
+    try {
+      const savedAuth = localStorage.getItem(authStorageKey);
+      if (savedAuth) {
+        restoredAuth = restoreAuthSession(savedAuth);
+        if (restoredAuth) setAuth(restoredAuth);
+        else localStorage.removeItem(authStorageKey);
+      }
+    } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
+    if (!restoredAuth && urlChatId && !effectiveJoinCode) syncChatUrl(null, true);
     try {
       const saved = localStorage.getItem(historyKey);
       if (saved) {
@@ -151,7 +161,7 @@ export function ChatApp() {
         setActiveId(initialId);
         const initialConv = restored.find((item) => item.id === initialId);
         setIncludeWeb(initialConv?.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
-        if (initialId && !urlChatId && !effectiveJoinCode) syncChatUrl(initialId, true);
+        if (restoredAuth && initialId && !urlChatId && !effectiveJoinCode) syncChatUrl(initialId, true);
       } else if (urlChatId) {
         setActiveId(urlChatId);
       }
@@ -160,14 +170,6 @@ export function ChatApp() {
       setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats.");
       if (urlChatId) setActiveId(urlChatId);
     }
-    try {
-      const savedAuth = localStorage.getItem(authStorageKey);
-      if (savedAuth) {
-        const restoredAuth = restoreAuthSession(savedAuth);
-        if (restoredAuth) setAuth(restoredAuth);
-        else localStorage.removeItem(authStorageKey);
-      }
-    } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
     setReady(true);
     const onPopState = () => {
       const nextId = readChatIdFromPath(window.location.pathname);
@@ -222,7 +224,7 @@ export function ChatApp() {
       setConversations((localItems) => {
         const localById = new Map(localItems.map((item) => [item.id, item]));
         const localOnly = localItems.filter((item) => !cloudIds.has(item.id) && item.messages.length > 0);
-        setPendingImport(localOnly);
+        queueMicrotask(() => setPendingImport(localOnly));
         const merged: Conversation[] = result.conversations.map((summary) => {
           const cached = localById.get(summary.id);
           return {
@@ -242,7 +244,7 @@ export function ChatApp() {
       setActiveId((current) => {
         if (pendingJoinCode) return current;
         const next = current ?? result.conversations[0]?.id ?? null;
-        if (next) syncChatUrl(next, true);
+        if (next) queueMicrotask(() => syncChatUrl(next, true));
         return next;
       });
     });
@@ -355,7 +357,9 @@ export function ChatApp() {
             );
           } else if (event.type === "members.changed") {
             void fetchRoomMembers(authToken, activeId).then((list) => {
-              if (list) setRoomMembers(list);
+              if (!list) return;
+              setRoomMembers(list);
+              setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
             });
           }
         }
@@ -475,12 +479,14 @@ export function ChatApp() {
     return () => window.clearTimeout(timer);
   }, [auth]);
 
-  // Load room members when member drawer is opened.
+  // Load room members when member drawer is opened and sync memberCount immediately.
   useEffect(() => {
     if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
     void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
-      if (!controller.signal.aborted && list) setRoomMembers(list);
+      if (controller.signal.aborted || !list) return;
+      setRoomMembers(list);
+      setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
     });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);

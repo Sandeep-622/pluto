@@ -31,10 +31,20 @@ const planSchema = wirePlanSchema.extend({
 export type QueryPlan = z.infer<typeof planSchema>;
 export type TokenUsage = { inputTokens: number; outputTokens: number };
 
+function trimSoftPlanArrays(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = { ...(value as Record<string, unknown>) };
+  if (Array.isArray(record.specialties)) record.specialties = [...new Set(record.specialties)].slice(0, 4);
+  if (Array.isArray(record.keywords)) record.keywords = [...new Set(record.keywords)].slice(0, 10);
+  if (Array.isArray(record.sourceTypes)) record.sourceTypes = [...new Set(record.sourceTypes)].slice(0, 3);
+  return record;
+}
+
 export function validatePlan(value: unknown, request: ChatRequest): QueryPlan {
-  const plan = planSchema.parse(value);
-  const userQuestions = [request.question, ...conversationTurns(request).filter((turn) => turn.role === "user").map((turn) => turn.content)];
-  const quotedByUser = (quote: string | null) => quote !== null && userQuestions.some((question) => question.trim() === quote);
+  const plan = planSchema.parse(trimSoftPlanArrays(value));
+  const normalize = (text: string) => text.replace(/\s+/g, " ").trim();
+  const userQuestions = [request.question, ...conversationTurns(request).filter((turn) => turn.role === "user").map((turn) => turn.content)].map(normalize);
+  const quotedByUser = (quote: string | null) => quote !== null && userQuestions.includes(normalize(quote));
   if (plan.population !== "unspecified" && !quotedByUser(plan.populationQuote)) throw new Error("Query planning returned an ungrounded patient population. Please state the patient's age or population explicitly.");
   if ((plan.population === "adult" || plan.population === "pediatric") && explicitPopulation(plan.populationQuote!) !== plan.population) throw new Error("Query planning could not verify a hard population exclusion. Please state the patient population or numeric age explicitly.");
   const currentPopulation = explicitPopulation(request.question);
@@ -72,7 +82,7 @@ If the user's actual question cannot be resolved without essential missing conte
 
 export async function planQuery(request: ChatRequest, signal: AbortSignal, onUsage?: (usage: TokenUsage) => void): Promise<QueryPlan> {
   const config = getConfig();
-  const client = new OpenAI({ baseURL: `${config.AZURE_OPENAI_ENDPOINT.replace(/\/$/, "")}/openai/v1/`, apiKey: config.AZURE_OPENAI_API_KEY, maxRetries: 0, timeout: 20000 });
+  const client = new OpenAI({ baseURL: `${config.AZURE_OPENAI_ENDPOINT.replace(/\/$/, "")}/openai/v1/`, apiKey: config.AZURE_OPENAI_API_KEY, maxRetries: 2, timeout: 20000 });
   let requestId: string | null | undefined;
   try {
     const { data: response, response: httpResponse, request_id } = await client.responses.create(plannerRequest(request), { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) }).withResponse();
