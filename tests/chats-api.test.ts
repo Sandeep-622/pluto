@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, unblockRoomMember } from "../src/lib/chats-api";
+import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, sendRoomMessage, toLocalMessage, unblockRoomMember } from "../src/lib/chats-api";
+import type { CloudMessage } from "../src/lib/contract";
 
 const API = "https://api.example.test";
 const roomId = "room-12345678";
@@ -179,5 +180,59 @@ describe("fetchCloudConversations viewer ID", () => {
 
     fetchMock.mockResolvedValueOnce(jsonResponse({ available: true, conversations: [], viewerId: "x".repeat(101) }));
     expect((await fetchCloudConversations("token-1"))?.viewerId).toBeUndefined();
+  });
+});
+
+describe("group messages with mentions", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  const stored: CloudMessage = {
+    id: "msg-0001",
+    seq: "0000000001000_0001",
+    role: "user",
+    senderType: "user",
+    senderId: "user-owner-0001",
+    senderName: "Biswa",
+    text: "Thanks @Priya Shah",
+    includeWeb: false,
+    sections: [],
+    status: "complete",
+    createdAt: 1000,
+    mentions: ["user-priya-0001"]
+  };
+
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = API;
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the mentioned member IDs with the message and returns them on the stored message", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: stored, shouldInvokeBot: false }));
+
+    const result = await sendRoomMessage("token-1", roomId, { text: "Thanks @Priya Shah", includeWeb: false, clientMessageId: "msg-0001", mentions: ["user-priya-0001"] });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ text: "Thanks @Priya Shah", includeWeb: false, clientMessageId: "msg-0001", mentions: ["user-priya-0001"] });
+    expect("error" in result).toBe(false);
+    if (!("error" in result)) expect(result.message.mentions).toEqual(["user-priya-0001"]);
+  });
+
+  it("leaves mentions out of the body when the message names nobody", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: { ...stored, mentions: undefined }, shouldInvokeBot: false }));
+
+    await sendRoomMessage("token-1", roomId, { text: "hello", includeWeb: false, clientMessageId: "msg-0002" });
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).not.toHaveProperty("mentions");
+  });
+
+  it("copies the mentions onto the local message, so a reload keeps the highlight", () => {
+    expect(toLocalMessage(stored).mentions).toEqual(["user-priya-0001"]);
+    expect(toLocalMessage({ ...stored, mentions: undefined }).mentions).toBeUndefined();
   });
 });

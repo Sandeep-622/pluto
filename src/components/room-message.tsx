@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { splitMentions } from "@/lib/mentions";
 
 export type RoomMessageKind = "mine" | "member" | "medeula";
 
@@ -22,24 +23,28 @@ export function initialsFor(name: string): string {
   return `${first}${last}`.toUpperCase();
 }
 
-export function RoomMessage({ kind, name, picture, includeWeb, text }: {
+export function RoomMessage({ kind, name, picture, includeWeb, text, mentionLabels = [] }: {
   kind: "mine" | "member";
   name: string;
   picture?: string;
   includeWeb: boolean;
   text: string;
+  /** Display names of the members this message mentions. Each @name is highlighted in the text. */
+  mentionLabels?: string[];
 }) {
   const own = kind === "mine";
   return <div className={`room-message room-message-${kind}`}>
     {!own && <RoomAvatar name={name} picture={picture} />}
     <div className="room-message-bubble">
       <div className="user-label">{own ? "YOU" : name.toUpperCase()}<span>{includeWeb ? "Books + web" : "Book only"}</span></div>
-      <p>{text}</p>
+      <p>{splitMentions(text, mentionLabels).map((segment, index) => segment.mention
+        ? <span className="mention-highlight" key={index}>{segment.text}</span>
+        : <span key={index}>{segment.text}</span>)}</p>
     </div>
   </div>;
 }
 
-function RoomAvatar({ name, picture }: { name: string; picture?: string }) {
+export function RoomAvatar({ name, picture }: { name: string; picture?: string }) {
   // The name is printed beside the avatar, so the picture is decorative. It falls back to initials if the image fails.
   const [failedPicture, setFailedPicture] = useState<string | null>(null);
   const showPicture = Boolean(picture) && picture !== failedPicture;

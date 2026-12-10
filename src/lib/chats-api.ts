@@ -30,7 +30,8 @@ export function toLocalMessage(message: CloudMessage): Message {
     sections: message.sections,
     status: message.status,
     feedback: message.feedback,
-    feedbackReason: message.feedbackReason
+    feedbackReason: message.feedbackReason,
+    mentions: message.mentions
   };
 }
 
@@ -333,7 +334,7 @@ export async function unblockRoomMember(token: string, roomId: string, memberId:
 export async function sendRoomMessage(
   token: string,
   roomId: string,
-  payload: { text: string; includeWeb: boolean; clientMessageId: string }
+  payload: { text: string; includeWeb: boolean; clientMessageId: string; mentions?: string[] }
 ): Promise<{ message: CloudMessage; shouldInvokeBot: boolean } | { error: string; status: number }> {
   try {
     const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages`), {

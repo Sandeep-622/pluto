@@ -525,3 +525,103 @@ describe("group rooms: removing members over HTTP", () => {
     expect(unblockRoomMember).toHaveBeenCalledWith(expect.any(String), roomId, "user-bob-0001");
   });
 });
+
+describe("group rooms: @mentions in storage", () => {
+  it("26. a message keeps the members it mentions, and older messages have none", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.appendMessage(alice, room.id, message("m1", alice, 3000));
+    const sent = await store.appendMessage(alice, room.id, { ...message("m2", alice, 3001), mentions: [bob.userId] });
+    expect(sent.mentions).toEqual([bob.userId]);
+
+    const page = await store.listMessages(alice.userId, room.id);
+    expect(page?.messages.find((item) => item.id === "m1")?.mentions).toBeUndefined();
+    expect(page?.messages.find((item) => item.id === "m2")?.mentions).toEqual([bob.userId]);
+  });
+});
+
+describe("group rooms: @mentions over HTTP", () => {
+  beforeEach(() => { vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const roomSummary = { id: "room-12345678", type: "group" as const, title: "Cardiology rounds", role: "member" as const, createdAt: 1, updatedAt: 1, memberCount: 2 };
+  const roster = [
+    { userId: "user-owner-0001", displayName: "Biswa", role: "owner" as const, joinedAt: 1 },
+    { userId: "user-priya-0001", displayName: "Priya", role: "member" as const, joinedAt: 2 }
+  ];
+
+  // The send limiter is module-level state shared by the whole file. Its own test covers it, so these tests allow every send.
+  function build(store: Partial<ChatStore>) {
+    return createHandlers({
+      runChat: vi.fn(async () => undefined),
+      reserveRequest: vi.fn(() => vi.fn()),
+      getConfig: () => ({ CHAT_ENABLED: "true", ENABLE_WEB_SEARCH: "true", GOOGLE_CLIENT_ID: "test-google-client-id" }),
+      verifyAuth: async () => ({ sub: "google-user-123", email: "reader@example.com", name: "Reader" }),
+      recordAnalytics: vi.fn(async () => undefined),
+      recordFeedback: vi.fn(async () => undefined),
+      allowRoomMessage: () => true,
+      chatStore: { isAvailable: () => true, ...store } as unknown as ChatStore
+    });
+  }
+
+  const postMessage = (body: unknown) => new HttpRequest({
+    url: "http://localhost:7071/api/rooms/room-12345678/messages",
+    method: "POST",
+    headers: authHeaders,
+    params: { id: "room-12345678" },
+    body: { string: JSON.stringify(body) }
+  });
+
+  /** Stores the message as given, the way the real store does, so the handler's reply can be checked. */
+  const storeAsGiven = () => vi.fn(async (_user: unknown, _roomId: string, input: AppendMessageInput) => ({ ...input, seq: "1", createdAt: input.createdAt ?? 1 }));
+
+  it("27. a member can be mentioned, and the ID is stored with the message", async () => {
+    const appendMessage = storeAsGiven();
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers: vi.fn(async () => roster), appendMessage });
+
+    const response = await handlers.roomMessages(postMessage({ text: "@Priya see page 12", includeWeb: false, mentions: ["user-priya-0001"] }));
+
+    expect(response.status).toBe(200);
+    expect(appendMessage.mock.calls[0]?.[2].mentions).toEqual(["user-priya-0001"]);
+    expect((response.jsonBody as { message: { mentions?: string[] } }).message.mentions).toEqual(["user-priya-0001"]);
+  });
+
+  it("28. a removed member's ID is refused, and nothing is stored", async () => {
+    const appendMessage = storeAsGiven();
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers: vi.fn(async () => roster), appendMessage });
+
+    const response = await handlers.roomMessages(postMessage({ text: "@Bob are you there", includeWeb: false, mentions: ["user-bob-0001"] }));
+
+    expect(response.status).toBe(400);
+    expect(response.jsonBody).toEqual({ error: "Only current members of this group can be mentioned." });
+    expect(appendMessage).not.toHaveBeenCalled();
+  });
+
+  it("29. a repeated ID is stored once, and a message without mentions skips the roster check", async () => {
+    const appendMessage = storeAsGiven();
+    const listRoomMembers = vi.fn(async () => roster);
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers, appendMessage });
+
+    await handlers.roomMessages(postMessage({ text: "@Priya @Priya", includeWeb: false, mentions: ["user-priya-0001", "user-priya-0001"] }));
+    expect(appendMessage.mock.calls[0]?.[2].mentions).toEqual(["user-priya-0001"]);
+
+    await handlers.roomMessages(postMessage({ text: "no names here", includeWeb: false }));
+    expect(appendMessage.mock.calls[1]?.[2].mentions).toBeUndefined();
+    expect(listRoomMembers).toHaveBeenCalledTimes(1);
+  });
+
+  it("30. more than 25 mentions are refused before the roster is read", async () => {
+    const appendMessage = storeAsGiven();
+    const listRoomMembers = vi.fn(async () => roster);
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers, appendMessage });
+    const mentions = Array.from({ length: 26 }, (_, index) => `user-member-${String(index).padStart(4, "0")}`);
+
+    const response = await handlers.roomMessages(postMessage({ text: "@everyone", includeWeb: false, mentions }));
+
+    expect(response.status).toBe(400);
+    expect(listRoomMembers).not.toHaveBeenCalled();
+    expect(appendMessage).not.toHaveBeenCalled();
+  });
+});

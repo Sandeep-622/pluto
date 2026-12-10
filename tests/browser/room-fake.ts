@@ -15,10 +15,15 @@ export const USER_IDS: Record<string, string> = {
   "google-ravi-1": "user-ravi-0001"
 };
 
+/** A message body the composer posted, as the server received it. */
+export type SentMessage = { text: string; includeWeb: boolean; clientMessageId?: string; mentions?: string[] };
+
 export type RoomState = {
   members: { userId: string; displayName: string; role: "owner" | "member"; joinedAt: number; picture?: string }[];
   blocks: { userId: string; displayName: string; blockedAt: number }[];
   messages: CloudMessage[];
+  /** Every message body POSTed to the room, in order, so a test can check what the composer sent. */
+  sent: SentMessage[];
 };
 
 export function newRoomState(): RoomState {
@@ -28,7 +33,8 @@ export function newRoomState(): RoomState {
       { userId: "user-priya-0001", displayName: "Priya", role: "member", joinedAt: 2000 }
     ],
     blocks: [],
-    messages: []
+    messages: [],
+    sent: []
   };
 }
 
@@ -105,6 +111,30 @@ export async function serveRoomApi(page: Page, state: RoomState) {
   await page.route("**/api/rooms/*/members", (route) => {
     if (!caller(route, state)) return route.fulfill({ status: 404, json: { error: "Group room not found." } });
     return route.fulfill({ json: { members: state.members } });
+  });
+  // Sending a group message. The reply is the stored message, with the member IDs it mentions.
+  await page.route("**/api/rooms/*/messages", (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    const me = caller(route, state);
+    if (!me) return route.fulfill({ status: 404, json: { error: "Group room not found." } });
+    const body = route.request().postDataJSON() as SentMessage;
+    state.sent.push(body);
+    const message: CloudMessage = {
+      id: body.clientMessageId ?? `msg-${state.sent.length}`,
+      seq: String(state.messages.length + 1).padStart(16, "0"),
+      role: "user",
+      senderType: "user",
+      senderId: me.userId,
+      senderName: me.displayName,
+      text: body.text,
+      includeWeb: body.includeWeb,
+      sections: [],
+      status: "complete",
+      mentions: body.mentions,
+      createdAt: Date.now()
+    };
+    state.messages.push(message);
+    return route.fulfill({ json: { message, shouldInvokeBot: /(?:^|\s)@medeula(?:\b|$)/i.test(body.text) } });
   });
   await page.route("**/api/rooms/*/members/*", (route) => {
     if (route.request().method() !== "DELETE") return route.fallback();

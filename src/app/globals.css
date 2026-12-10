@@ -179,7 +179,7 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .grounding-note { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; margin: 17px 0 0; }
 
 .composer-area { max-width: 816px; width: 100%; padding: 8px 28px 15px; margin: 0 auto; flex-shrink: 0; }
-.composer { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 12px; padding: 17px 17px 10px; box-shadow: var(--shadow-composer); }
+.composer { position: relative; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 12px; padding: 17px 17px 10px; box-shadow: var(--shadow-composer); }
 .composer:focus-within { border-color: var(--accent); box-shadow: var(--shadow-focus); }
 .composer textarea { display: block; width: 100%; resize: vertical; min-height: 50px; max-height: 150px; border: 0; background: none; outline: none; line-height: 1.6; color: var(--ink); font-size: 12px; }
 .composer textarea:focus-visible { outline: none; }
@@ -224,6 +224,14 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .room-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .room-message-medeula { margin-bottom: 30px; padding: 16px 18px 6px; border-left: 3px solid var(--accent-solid); border-radius: 0 12px 12px 0; background: var(--surface-active); }
 .room-message-medeula .assistant-answer { margin-bottom: 0; }
+/* @mentions: the picker opens above the composer while an @ is being typed. A mention in a message is highlighted. */
+.mention-list { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; margin: 0; padding: 6px; list-style: none; max-height: 260px; overflow-y: auto; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.mention-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 8px; cursor: pointer; color: var(--ink); font-size: 13px; }
+.mention-option:hover, .mention-option.active { background: var(--surface-hover); }
+.mention-option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-option small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.mention-highlight { color: var(--accent-text); background: var(--surface-active); font-weight: 600; border-radius: 4px; padding: 0 2px; }
+.room-message-mine .mention-highlight { color: #fff; background: var(--accent-deep); }
 @media (max-width: 760px) {
   .room-message-bubble { max-width: calc(100% - 38px); }
   .room-message-mine .room-message-bubble { max-width: 90%; }

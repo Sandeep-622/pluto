@@ -1,18 +1,19 @@
 import { TableClient, TableServiceClient } from "@azure/data-tables";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type {
-  AnswerSection,
-  CloudMessage,
-  ConversationRole,
-  ConversationSummary,
-  ConversationType,
-  FeedbackReason,
-  FeedbackValue,
-  ImportConversationInput,
-  RoomBlock,
-  RoomMember,
-  SenderType
+import {
+  maxMentionsPerMessage,
+  type AnswerSection,
+  type CloudMessage,
+  type ConversationRole,
+  type ConversationSummary,
+  type ConversationType,
+  type FeedbackReason,
+  type FeedbackValue,
+  type ImportConversationInput,
+  type RoomBlock,
+  type RoomMember,
+  type SenderType
 } from "../../../src/lib/contract";
 
 export type StoreUser = {
@@ -39,6 +40,8 @@ export type AppendMessageInput = {
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
+  /** Study group messages: the member IDs this message mentions. The caller checks they are current members. */
+  mentions?: string[];
   createdAt?: number;
 };
 
@@ -198,6 +201,7 @@ type MessageRow = {
   includeWeb: boolean;
   sectionsJson?: string;
   blobRef?: string;
+  mentionsJson?: string;
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
@@ -499,8 +503,22 @@ export function createAzureStorageChatStore(
       status: row.status,
       feedback: row.feedback,
       feedbackReason: row.feedbackReason,
+      mentions: parseMentions(row.mentionsJson),
       createdAt: Number(row.createdAt) || 0
     };
+  }
+
+  /** Older messages have no mentions. A stored list that does not parse is treated as no mentions rather than an error. */
+  function parseMentions(json: string | undefined): string[] | undefined {
+    if (!json) return undefined;
+    try {
+      const parsed: unknown = JSON.parse(json);
+      if (!Array.isArray(parsed)) return undefined;
+      const ids = parsed.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100);
+      return ids.length > 0 ? ids.slice(0, maxMentionsPerMessage) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   const ignoreMissing = (error: unknown) => {
@@ -796,6 +814,7 @@ export function createAzureStorageChatStore(
           includeWeb: message.includeWeb,
           sectionsJson: encoded.sectionsJson,
           blobRef: encoded.blobRef,
+          mentionsJson: message.mentions?.length ? JSON.stringify(message.mentions) : undefined,
           status: message.status,
           feedback: message.feedback,
           feedbackReason: message.feedbackReason,
@@ -856,6 +875,7 @@ export function createAzureStorageChatStore(
         status: message.status,
         feedback: message.feedback,
         feedbackReason: message.feedbackReason,
+        mentions: message.mentions?.length ? message.mentions : undefined,
         createdAt
       };
     },

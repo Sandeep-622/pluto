@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
+import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
@@ -31,7 +32,7 @@ import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
 import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
-import { RoomMessage, roomMessageKind } from "./room-message";
+import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
 
 const suggestions = [
@@ -118,6 +119,14 @@ export function ChatApp() {
     if (ready) document.documentElement.removeAttribute("data-session");
   }, [ready]);
   const [question, setQuestion] = useState("");
+  // The @mention list in group rooms: the caret, the highlighted option, and the @ the user closed with Escape or a pick.
+  const [caret, setCaret] = useState(0);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionDismissedAt, setMentionDismissedAt] = useState<number | null>(null);
+  // Members picked from the list. Only those whose @name is still in the message are sent as mentions.
+  const pickedMentions = useRef<{ userId: string; label: string }[]>([]);
+  // Where the caret goes once a pick has put its text into the composer.
+  const pendingCaret = useRef<number | null>(null);
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -175,6 +184,13 @@ export function ChatApp() {
   const bottom = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const useWeb = includeWeb && webAvailable;
+
+  // After a pick, moves the caret to just after the inserted name once the textarea holds the new text.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null || !textarea.current) return;
+    textarea.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    pendingCaret.current = null;
+  }, [question]);
 
   /* eslint-disable react-hooks/set-state-in-effect -- Restore browser-only state after hydration and report storage failures. */
   useEffect(() => {
@@ -852,6 +868,7 @@ export function ChatApp() {
     const messageId = crypto.randomUUID();
 
     if (isGroupRoom && activeId) {
+      const mentions = mentionedUserIds(trimmed, pickedMentions.current).slice(0, maxMentionsPerMessage);
       const userMsg: Message = {
         id: userMessageId,
         role: "user",
@@ -860,7 +877,8 @@ export function ChatApp() {
         text: trimmed,
         includeWeb: useWeb,
         sections: [],
-        status: "complete"
+        status: "complete",
+        mentions: mentions.length > 0 ? mentions : undefined
       };
       cloudLoadedIds.current.add(id);
       setConversations((items) =>
@@ -872,7 +890,7 @@ export function ChatApp() {
       setBusy(true);
       setError("");
       try {
-        const sent = await sendRoomMessage(auth.token, id, { text: trimmed, includeWeb: useWeb, clientMessageId: userMessageId });
+        const sent = await sendRoomMessage(auth.token, id, { text: trimmed, includeWeb: useWeb, clientMessageId: userMessageId, mentions: mentions.length > 0 ? mentions : undefined });
         if ("error" in sent) {
           if (sent.status === 401) {
             try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
@@ -881,6 +899,7 @@ export function ChatApp() {
           setError(sent.error);
           return;
         }
+        pickedMentions.current = [];
         setConversations((items) =>
           items.map((item) =>
             item.id === id
@@ -1011,6 +1030,69 @@ export function ChatApp() {
     return <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
   }
 
+  // In a group room the @ list opens while the caret is in an @word that matches a member or Medeula.
+  const mentionQuery = isGroupRoom ? activeMentionQuery(question, caret) : null;
+  const mentionCandidates = mentionQuery ? mentionOptions(roomMembers.filter((member) => member.userId !== viewerId), mentionQuery.query) : [];
+  const mentionOpen = mentionQuery !== null && mentionQuery.start !== mentionDismissedAt && mentionCandidates.length > 0;
+  const activeMention = Math.min(mentionIndex, Math.max(0, mentionCandidates.length - 1));
+
+  function pickMention(option: MentionOption) {
+    if (!mentionQuery) return;
+    const next = insertMention(question, mentionQuery, caret, option.label);
+    if (option.kind === "member") pickedMentions.current.push({ userId: option.userId, label: option.label });
+    pendingCaret.current = next.caret;
+    setQuestion(next.text);
+    setCaret(next.caret);
+    setMentionIndex(0);
+    // Closes the list for this @ only. The next @ opens it again.
+    setMentionDismissedAt(mentionQuery.start);
+    textarea.current?.focus();
+  }
+
+  // The @medeula pill adds the mention at the start unless the message already has it. The list stays closed for that
+  // @, so the pill does not open it on an empty composer.
+  function addMedeulaMention() {
+    if (!question.toLowerCase().includes("@medeula")) {
+      const next = `@medeula ${question}`;
+      pendingCaret.current = next.length;
+      setQuestion(next);
+      setCaret(next.length);
+      setMentionDismissedAt(0);
+    }
+    textarea.current?.focus();
+  }
+
+  function handleComposerChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const value = event.target.value;
+    setQuestion(value);
+    setCaret(event.target.selectionStart);
+    setMentionIndex(0);
+    // Once the @ the user closed is gone, the next @ opens the list again.
+    if (mentionDismissedAt !== null && value.charAt(mentionDismissedAt) !== "@") setMentionDismissedAt(null);
+  }
+
+  function handleComposerKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionOpen && mentionQuery) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setMentionIndex((activeMention + step + mentionCandidates.length) % mentionCandidates.length);
+        return;
+      }
+      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        pickMention(mentionCandidates[activeMention]);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMentionDismissedAt(mentionQuery.start);
+        return;
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
+  }
+
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
@@ -1129,7 +1211,9 @@ export function ChatApp() {
             // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
             if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
             const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
-            return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} />;
+            // Names come from the roster by ID, so a renamed member shows the current name. A member who has left is not highlighted.
+            const mentionLabels = (message.mentions ?? []).flatMap((id) => roomMembers.find((member) => member.userId === id)?.displayName ?? []);
+            return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} mentionLabels={mentionLabels} />;
           }
           return message.role === "user"
             ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
@@ -1140,9 +1224,18 @@ export function ChatApp() {
       <div className="composer-area">
         {error && <div className="request-error" role="alert">{error}<button aria-label="Dismiss message" onClick={() => setError("")}><Icon name="close" size={14}/></button></div>}
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          {mentionOpen && <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mention a member">
+            {mentionCandidates.map((option, index) => <li key={option.kind === "medeula" ? "medeula" : option.userId} id={`mention-option-${index}`} role="option" aria-selected={index === activeMention} className={`mention-option ${index === activeMention ? "active" : ""}`} onMouseDown={(event) => event.preventDefault()} onClick={() => pickMention(option)}>
+              {option.kind === "medeula"
+                ? <span className="room-avatar" aria-hidden="true"><MedeulaMark small /></span>
+                : <RoomAvatar name={option.label} picture={option.picture} />}
+              <span className="mention-option-name">{option.kind === "medeula" ? "Medeula" : option.label}</span>
+              {option.kind === "medeula" && <small>Ask the AI</small>}
+            </li>)}
+          </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
-          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={2000} rows={2} disabled={busy} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
-          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={() => { setQuestion((prev) => prev.toLowerCase().includes("@medeula") ? prev : `@medeula ${prev}`); textarea.current?.focus(); }}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={2} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>

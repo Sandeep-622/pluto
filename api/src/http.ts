@@ -365,6 +365,13 @@ export function createHandlers(dependencies: Dependencies = {
         }
         const parsed = roomMessageRequestSchema.safeParse(raw);
         if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a message of 1-2,000 characters." } };
+        const mentions = [...new Set(parsed.data.mentions ?? [])];
+        if (mentions.length > 0) {
+          // Only people who are in the group now can be mentioned. A removed member's ID is refused.
+          const roster = await chatStore.listRoomMembers(uid, roomId);
+          const currentIds = new Set((roster ?? []).map((item) => item.userId));
+          if (mentions.some((id) => !currentIds.has(id))) return { status: 400, headers, jsonBody: { error: "Only current members of this group can be mentioned." } };
+        }
         if (!canPostRoomMessage(authResult.user.sub)) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "You are sending messages too quickly. Please wait a minute." } };
         const message = await chatStore.appendMessage(storeUser, roomId, {
           id: parsed.data.clientMessageId ?? randomUUID(),
@@ -376,6 +383,7 @@ export function createHandlers(dependencies: Dependencies = {
           includeWeb: parsed.data.includeWeb,
           sections: [],
           status: "complete",
+          mentions: mentions.length > 0 ? mentions : undefined,
           createdAt: Date.now()
         });
         void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message });

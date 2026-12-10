@@ -80,4 +80,24 @@ describe("RoomMessage", () => {
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).not.toContain("<img src=x");
   });
+
+  it("highlights the @name of each member the message mentions", () => {
+    const html = render({ kind: "member", name: "Ravi Kumar", text: "Hi @Priya Shah, see this", mentionLabels: ["Priya Shah"] });
+
+    expect(html).toContain('<span class="mention-highlight">@Priya Shah</span>');
+    expect(html).toContain("<span>Hi </span>");
+  });
+
+  it("highlights a mention in the viewer's own message too", () => {
+    const html = render({ kind: "mine", text: "Thanks @Ravi Kumar", mentionLabels: ["Ravi Kumar"] });
+
+    expect(html).toContain('<span class="mention-highlight">@Ravi Kumar</span>');
+  });
+
+  it("leaves an @name plain when the message does not mention that member", () => {
+    const html = render({ text: "Hi @Priya Shah" });
+
+    expect(html).not.toContain("mention-highlight");
+    expect(html).toContain("Hi @Priya Shah");
+  });
 });
