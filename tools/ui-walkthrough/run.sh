@@ -54,7 +54,7 @@ require_deps() {
 
 check_emulator() {
   local code
-  code="$(curl -sk -o /dev/null -w '%{http_code}' --resolve "$HOST:$PORT:127.0.0.1" "https://$HOST:$PORT/" || true)"
+  code="$(curl -sk --max-time 10 -o /dev/null -w '%{http_code}' --resolve "$HOST:$PORT:127.0.0.1" "https://$HOST:$PORT/" || true)"
   [ "$code" = "200" ] || die "the build is not served on port $PORT (got '$code'). Start it in another terminal: $0 serve"
 }
 
