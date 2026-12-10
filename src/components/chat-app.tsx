@@ -125,6 +125,10 @@ export function ChatApp() {
   const [membersOpen, setMembersOpen] = useState(false);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
   const [inviteCopied, setInviteCopied] = useState(false);
+  // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
+  const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
+  const roomMenu = useRef<HTMLDivElement>(null);
+  const roomMenuButton = useRef<HTMLButtonElement>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [seenRooms, setSeenRooms] = useState<Record<string, number>>({});
@@ -309,6 +313,7 @@ export function ChatApp() {
 
   const conversation = conversations.find((item) => item.id === activeId);
   const isGroupRoom = conversation?.type === "group";
+  const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
   const hasLoadingMessage = messages.some((message) => message.status === "loading");
@@ -525,10 +530,30 @@ export function ChatApp() {
     });
   }
 
+  // While the room ⋯ menu is open, a tap outside it or Escape closes it.
+  useEffect(() => {
+    if (!roomMenuOpen) return;
+    const close = () => setRoomMenuOpenFor(null);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!roomMenu.current?.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      roomMenuButton.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [roomMenuOpen]);
+
   function newChat() {
     if (sending.current) return;
     track("new_chat");
-    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false);
+    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
     syncChatUrl(null);
     textarea.current?.focus();
   }
@@ -895,10 +920,17 @@ export function ChatApp() {
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
-            <button type="button" className="room-action-btn room-action-icon room-action-link" aria-label={inviteCopied ? "Link copied!" : "Copy invite link"} onClick={() => void handleCopyInvite()}><Icon name={inviteCopied ? "check" : "link"} size={13}/><span className="btn-label">{inviteCopied ? "Link copied!" : "Copy invite link"}</span></button>
-            <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
+            <div className="room-menu-wrap" ref={roomMenu}>
+              <button ref={roomMenuButton} type="button" className="room-action-btn room-menu-btn" aria-label="Group actions" aria-expanded={roomMenuOpen} aria-controls="room-actions-panel" onClick={() => setRoomMenuOpenFor((current) => (current === activeId ? null : activeId))}>⋯</button>
+              <div className="room-menu-panel" id="room-actions-panel" hidden={!roomMenuOpen}>
+                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); void handleCopyInvite(); }}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
+                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); setMembersOpen((open) => !open); }}>Members ({conversation?.memberCount ?? 1})</button>
+              </div>
+            </div>
+            <button type="button" className="room-action-btn room-action-desktop" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
+            <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
-          {cloudAvailable && <div className="group-popover-wrap">
+          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
             <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">

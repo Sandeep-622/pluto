@@ -322,6 +322,16 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 
 @media (min-width: 1500px) { .welcome { padding-top: 10vh; } }
 @media (max-width: 1050px) { .sidebar { width: 235px; padding: 28px 16px 16px; } .brand-caption { font-size: 10px; letter-spacing: 0.4px; } .topbar { padding: 0 24px; } .welcome { padding-top: 42px; } .suggestions { gap: 8px; } .suggestions button { padding: 14px 11px; } }
+/* Tablet widths next to the 235 px sidebar: the caption drops its letter-spacing so it stays inside the sidebar padding. */
+@media (min-width: 761px) and (max-width: 1050px) {
+  .brand-caption { letter-spacing: 0; }
+}
+/* Tablet widths next to the 235 px sidebar: the topbar wraps to two rows so the room name is not squeezed and the model pill stays on screen. */
+@media (min-width: 761px) and (max-width: 980px) {
+  .topbar { height: auto; min-height: 74px; flex-wrap: wrap; row-gap: 8px; padding: 10px 24px; }
+  .topbar-left { flex: 0 0 100%; min-width: 0; }
+  .topbar-actions { width: 100%; justify-content: flex-end; }
+}
 @media (max-width: 760px) { .landing-shell { padding: 20px 18px 18px; } .landing-main { grid-template-columns: 1fr; gap: 28px; padding: 24px 0; } .landing-card { padding: 24px 20px 20px; } .app-shell { min-height: 450px; } .sidebar, .sidebar.collapsed { position: fixed; top: 0; bottom: 0; left: 0; z-index: 20; width: 270px; transform: translateX(-100%); transition: transform .2s; padding: 28px 22px 18px; border-right-color: var(--line); pointer-events: auto; } .sidebar.open { transform: translateX(0); } .sidebar-overlay { display: block; position: fixed; inset: 0; background: var(--scrim); z-index: 19; } .mobile-menu { display: flex; width: 44px; height: 44px; padding: 0; align-items: center; justify-content: center; } .sidebar-toggle { display: none; } .topbar { height: 60px; padding: 0 16px; gap: 5px; } .topbar.topbar-room { height: auto; min-height: 60px; flex-wrap: wrap; row-gap: 8px; padding: 8px 16px; } .topbar-room .topbar-left { flex: 0 0 100%; } .topbar-actions { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; } .topbar-room .topbar-actions { width: 100%; } .topbar-actions .theme-toggle, .topbar-actions .room-action-btn, .topbar-actions .group-trigger-btn { min-height: 44px; } .topbar-actions .btn-label { display: none; } .topbar-left { gap: 8px; font-size: 10px; min-width: 0; } .topbar-left .muted, .topbar-divider, .workspace-icon { display: none; } .model-pill, .theme-toggle { font-size: 10px; padding: 5px 7px; } .welcome { padding-top: 36px; } h1 { font-size: 43px; } .welcome-description { font-size: 12px; } .chat-scroll { padding: 0 20px; } .composer-area { padding: 8px 20px 12px; } .suggestions { grid-template-columns: 1fr; gap: 9px; } .suggestions button { min-height: auto; padding: 14px 34px 14px 45px; } .suggestion-icon { position: absolute; left: 14px; top: 15px; } .suggestions button > span:not(.suggestion-icon) { margin-top: 4px; font-size: 10px; } .welcome-rule { margin: 23px 0 20px; } .composer { padding: 13px 13px 9px; } .composer textarea { min-height: 42px; font-size: 16px; } .message-list { padding-top: 23px; } .prose { font-size: 12px; } .send-button { width: 44px; height: 44px; } .web-toggle { padding: 15px 0; margin: -15px 0; } .composer-tools { flex-wrap: wrap; row-gap: 6px; min-width: 0; } .book-tool, .web-toggle > span:last-child { white-space: nowrap; } .send-controls { flex-shrink: 0; } .sign-out { min-height: 44px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; scroll-behavior: auto !important; transition: none !important; } }
 
@@ -373,6 +383,13 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .group-count { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--muted); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
 .room-action-btn { background: var(--surface-subtle); border: 1px solid var(--line); color: var(--copy); font-size: 10.5px; padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
 .room-action-btn:hover { border-color: var(--accent-hi); color: var(--ink); background: var(--surface-hover); }
+/* Phone-only ⋯ menu for invite and members; hidden on desktop (see the <=760px block below). */
+.room-menu-wrap { position: relative; display: none; }
+.room-menu-btn { font-size: 14px; line-height: 1; }
+.room-menu-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; min-width: 210px; padding: 6px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); display: flex; flex-direction: column; gap: 2px; }
+.room-menu-panel[hidden] { display: none; }
+.room-menu-item { display: block; width: 100%; text-align: left; font-size: 12px; color: var(--ink); background: none; border: 0; border-radius: 7px; padding: 9px 12px; white-space: nowrap; }
+.room-menu-item:hover, .room-menu-item:focus-visible { background: var(--surface-hover); }
 .room-members-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 32px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .member-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
@@ -383,9 +400,11 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .member-chip small { font-size: 10px; }
 
 /* Phone overrides for rules defined after the blocks above (<=760px) */
-.room-action-link > svg { display: none; }
 @media (max-width: 760px) {
-  .room-action-link > svg { display: inline-block; }
+  .room-action-desktop { display: none; }
+  .room-menu-wrap { display: inline-flex; }
+  .room-menu-btn { width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+  .room-menu-item { min-height: 44px; font-size: 14px; }
   .room-action-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
   .age-field select, .group-form input { font-size: 16px; }
   .group-popover { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
