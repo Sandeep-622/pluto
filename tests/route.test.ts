@@ -183,6 +183,22 @@ describe("Functions request boundary", () => {
     await new HttpResponse(await handlers.chat(request({ question: "obscure" }))).text();
     expect(recordAnalytics).toHaveBeenCalledWith(expect.objectContaining({ noEvidence: true, bookHits: 0 }));
   });
+  it("accepts combined formatting and counts actual website sources in mixed-source analytics", async () => {
+    model.mockImplementation(async (_request, emit) => {
+      emit({ type: "delta", section: "combined", text: "A web-supported answer. [W1]" });
+      emit({ type: "sources", section: "combined", sources: [
+        { kind: "web", id: "W1", title: "Website", url: "https://education.example.org/topic" }
+      ] });
+      emit({ type: "section-done", section: "combined" });
+      emit({ type: "done" });
+    });
+    const response = await handlers.chat(request({ question: "Explain this topic", includeWeb: true, answerFormat: "combined" }));
+    expect(new HttpResponse(response).status).toBe(200);
+    const text = await new HttpResponse(response).text();
+    expect(model.mock.calls[0][0]).toMatchObject({ answerFormat: "combined" });
+    expect(text).toContain('"section":"combined"');
+    expect(recordAnalytics).toHaveBeenCalledWith(expect.objectContaining({ webHits: 1, noEvidence: false, status: "complete" }));
+  });
 
   it("rejects malformed tracking ids on chat", async () => {
     expect((await handlers.chat(request({ question: "hello", sessionId: "bad id!" }))).status).toBe(400);
@@ -360,19 +376,29 @@ describe("Functions request boundary", () => {
 
     // Chat request persists user + assistant messages
     model.mockImplementation(async (_req, emit) => {
-      emit({ type: "start", section: "books" });
-      emit({ type: "delta", section: "books", text: "Grounded answer." });
-      emit({ type: "section-done", section: "books" });
+      emit({ type: "start", section: "combined" });
+      emit({ type: "delta", section: "combined", text: "Grounded answer. [B1] [W1]" });
+      emit({ type: "sources", section: "combined", sources: [
+        { kind: "books", id: "B1", title: "Book" },
+        { kind: "web", id: "W1", title: "Website", url: "https://education.example.org/topic" }
+      ] });
+      emit({ type: "section-done", section: "combined" });
       emit({ type: "done" });
     });
     const chatRes = await cloudHandlers.chat(request({
       question: "What causes headache?",
+      includeWeb: true,
+      answerFormat: "combined",
       conversationId: "conv-12345678",
       userMessageId: "user-msg-0001",
       messageId: "asst-msg-0001"
     }));
     await new HttpResponse(chatRes).text();
     expect(mockStore.appendMessage).toHaveBeenCalledTimes(2);
+    const savedAnswer = vi.mocked(mockStore.appendMessage).mock.calls[1][2];
+    expect(savedAnswer).toMatchObject({ status: "complete", sections: [{ kind: "combined", status: "complete", sources: [{ kind: "books" }, { kind: "web" }] }] });
+    const savedMessages = vi.mocked(mockStore.appendMessage).mock.calls.map((call, index) => ({ ...call[2], seq: `0000000001000_000${index}_m`, createdAt: 1000 }));
+    vi.mocked(mockStore.listMessages).mockResolvedValue({ messages: savedMessages, nextCursor: undefined });
 
     // Forbidden conversation ID returns 403
     vi.mocked(mockStore.ensureDirectConversation).mockRejectedValueOnce(new ForbiddenConversationError());
@@ -416,9 +442,11 @@ describe("Functions request boundary", () => {
       method: "POST",
       headers: { ...authHeaders, "content-type": "application/json" },
       params: { id: "room-12345678" },
-      body: { string: JSON.stringify({ question: "@medeula summarize CPAP indications", includeWeb: true }) }
+      body: { string: JSON.stringify({ question: "@medeula summarize CPAP indications", includeWeb: true, answerFormat: "combined" }) }
     }));
     await new HttpResponse(askRes).text();
+    expect(model.mock.calls.at(-1)?.[0]).toMatchObject({ answerFormat: "combined", includeWeb: true });
+    expect(model.mock.calls.at(-1)?.[0].history).toContainEqual({ role: "assistant", content: "Grounded answer. [B1] [W1]", includeWeb: true });
     expect(mockStore.updateMessage).toHaveBeenCalledTimes(1);
     expect(mockStore.releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");
 

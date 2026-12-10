@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readChatStream } from "@/lib/stream";
 import { CHAT_TTL_MS, requestHistory, restoreHistory, type Message } from "@/lib/history";
-import { streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
+import { applyChatEventToSections, streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
 
 describe("chat transport and history", () => {
   it("decodes events across network and Unicode byte boundaries", async () => {
@@ -75,6 +75,37 @@ describe("chat transport and history", () => {
       { id: "2", role: "assistant", text: "Secret old web claim", includeWeb: true, status: "complete", sections: [] }
     ];
     expect(requestHistory(messages)).toEqual([{ role: "user", content: "What is headache?", includeWeb: true }]);
+  });
+  it("transports, persists and labels combined context without turning it into book-only history", async () => {
+    const image = { url: "https://images.example.org/diagram.png", sourceUrl: "https://education.example.org/topic" };
+    const events: ChatEvent[] = [
+      { type: "start", section: "combined" },
+      { type: "delta", section: "combined", text: "Combined explanation. [B1] [W1]" },
+      { type: "sources", section: "combined", sources: [
+        { kind: "books", id: "B1", title: "Book" },
+        { kind: "web", id: "W1", title: "Website", url: image.sourceUrl }
+      ], images: [image] },
+      { type: "section-done", section: "combined" },
+      { type: "done" }
+    ];
+    let sections: Message["sections"] = [];
+    await readChatStream(new Response(events.map((event) => JSON.stringify(event)).join("\n")), (event) => { sections = applyChatEventToSections(sections, event); });
+    expect(sections).toHaveLength(1);
+    const messages: Message[] = [
+      { id: "user", role: "user", text: "Explain the topic", includeWeb: true, status: "complete", sections: [] },
+      { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections }
+    ];
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Topic", updatedAt: Date.now(), messages }] });
+    const restored = restoreHistory(saved)[0].messages;
+    expect(restored[1].sections).toEqual(sections);
+    expect(requestHistory(restored)).toEqual([
+      { role: "user", content: "Explain the topic", includeWeb: true },
+      { role: "assistant", content: sections[0].text, includeWeb: true }
+    ]);
+    const warned = applyChatEventToSections(sections, { type: "notice", section: "combined", message: "Web unavailable." });
+    const failed = applyChatEventToSections(warned, { type: "error", section: "combined", message: "Synthesis incomplete." });
+    expect(failed[0].notice).toBe("Web unavailable.\nSynthesis incomplete.");
+    expect(requestHistory([messages[0], { ...messages[1], sections: failed, status: "error" }])).toHaveLength(1);
   });
   it("retains recent completed book turns as context, excluding web, partial and unverified sections", () => {
     const user: Message = { id: "user", role: "user", text: "Explain headache", includeWeb: true, status: "complete", sections: [] };

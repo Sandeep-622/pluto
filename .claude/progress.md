@@ -1,5 +1,15 @@
 # Progress
 
+## PR #50 review follow-up
+- Clarifications now stream as soon as planning finishes, without waiting for discarded web research. A request-owned controller cancels unused research, and cleanup drains available usage before request metrics are finalized.
+- Combined follow-ups retain patient facts explicitly supplied by the user, including prior ages/units; assistant-authored history cannot establish patient facts, and all history remains excluded as clinical evidence.
+- Both findings were reproduced by offline regressions before fixing. Verified 185 unit tests (one existing TODO), lint, frontend/backend/test types and both production builds. PR #50 was merged before these fixes were pushed; they require a separate follow-up PR, not a deployment of the original branch.
+
+## Unified cited answers and compact image previews
+- Web-enabled direct/group requests now opt into one topic-organized LLM answer with book/website identifiers and one verified source list. Independent web research never receives book passages or generated answers; provider citation positions retain stable website IDs for synthesis. The final generator replaces the book-draft slot rather than adding a merge call. One-source failures show explicit warnings; total evidence failure does not generate an answer. Book-only and legacy-client behavior remain compatible.
+- Optional images use a compact responsive grid and a native in-page dialog. Outside-click, Escape and Close dismiss it with focus restored; source-page links remain external. Original/thumbnail/unavailable handling, lazy loading, safe URLs and history survive. Saved/cloud mixed answers remain context only and are excluded from book-only generation and web-search input.
+- Verified 184 unit tests (one existing TODO), 20 Chromium scenarios, lint, frontend/backend/test types, both builds, real Functions host streaming and artifact checks. All 168 source/build files passed a four-known-secret scan. The browser test server now models production deep-link fallback for reloads. No live model/Search calls or production changes; original ingestion work and the paused benchmark checkpoint are preserved.
+
 ## Optional treatment visuals and quiet empty results (2026-12-08)
 - Reproduced the reported treatment-image gap: the original request returned 18 text results and no images. An explicit visual-search request returned three structured images and two website citations; Chromium loaded all three original public assets. Exactly two approved Responses requests were used, reporting five underlying searches total. No book calls, generated diagrams or production changes.
 - Web input/instructions now explicitly seek relevant published visuals when useful, accepting treatment/repair/rehabilitation illustrations alongside preferred flowcharts. Images are optional: zero, one or two can be appropriate; three remains only a maximum. No image-only retry or extra model/tool-call budget.
