@@ -1,4 +1,6 @@
-import { z } from "zod";
+import { config, z } from "zod";
+
+config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
 import { feedbackReasonSchema, feedbackValueSchema, sectionStateSchema, type ChatRequest } from "./contract";
 
 export const messageSchema = z.object({
