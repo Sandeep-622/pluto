@@ -342,7 +342,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
       await page.mouse.click(2, 2);
       await expect(modal).toHaveCount(0);
       await expect(preview).toBeFocused();
-      expect(await page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+      await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
       await preview.press("Enter");
       await expect(modal).toBeVisible();
       await page.keyboard.press("Escape");
