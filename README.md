@@ -26,11 +26,11 @@ The frontend calls the Function URL **directly**, not through Static Web Apps' i
 
 ## Local setup
 
-Use **Node.js 24** and npm. Node 26 Functions support is Linux-only preview; do not use the system Node 26 for the Windows Functions host. `.nvmrc` records the required major version. Functions Core Tools v4 and the Azurite storage emulator are pinned, project-local backend development dependencies; global installations are unnecessary.
+Use **Node.js 24** (runtime) and **Bun** (package manager and script runner). Node 26 Functions support is Linux-only preview; do not use the system Node 26 for the Windows Functions host. `.nvmrc` records the required major version. Functions Core Tools v4 and the Azurite storage emulator are pinned, project-local backend development dependencies; global installations are unnecessary.
 
 ```powershell
-npm ci
-npm --prefix api ci
+bun install --frozen-lockfile
+bun install --cwd api --frozen-lockfile
 Copy-Item .env.example .env.local
 Copy-Item api\.env.example api\.env
 ```
@@ -63,39 +63,39 @@ The local launcher starts **Azurite on loopback ports 10010-10012** for Function
 ## Build and run
 
 ```powershell
-npm run build
-npm run build:api
-npm start
+bun run build
+bun run build:api
+bun run start
 ```
 
-Open **http://localhost:3201**. The Functions API is **http://localhost:7071**, with `GET /api/health` and `POST /api/chat`. `npm start` serves the exported frontend and starts the actual Core Tools host plus its local storage emulator. It checks port conflicts. Ctrl+C stops the preview. For separate terminals use `npm run start:frontend` and `npm run start:api`.
+Open **http://localhost:3201**. The Functions API is **http://localhost:7071**, with `GET /api/health` and `POST /api/chat`. `bun run start` serves the exported frontend and starts the actual Core Tools host plus its local storage emulator. It checks port conflicts. Ctrl+C stops the preview. For separate terminals use `bun run start:frontend` and `bun run start:api`.
 
-`npm run dev` starts the Next development frontend plus the same Functions host; build the API first. Backend changes require rebuilding/restarting the API. Browser history is tied to the frontend origin, so use the same localhost address to retain access to existing chats.
+`bun run dev` starts the Next development frontend plus the same Functions host; build the API first. Backend changes require rebuilding/restarting the API. Browser history is tied to the frontend origin, so use the same localhost address to retain access to existing chats.
 
 **Live questions are billable**, including when the UI/API run locally. Startup and the health check do not invoke Search or the model.
 
 ## Verification without Azure charges
 
 ```powershell
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run build:api
-npm run test:artifacts
-npm run test:host
-npm run test:e2e
+bun run lint
+bun run typecheck
+bun run test
+bun run build
+bun run build:api
+bun run test:artifacts
+bun run test:host
+bun run test:e2e
 ```
 
-Install Chromium with `npx playwright install chromium` only if the browser runner reports it missing. Stop any manual API on port 7071 before host/browser tests.
+Always run `bun run test` (not `bun test`), because unit and route tests use Vitest. Install Chromium with `bunx playwright install chromium` only if the browser runner reports it missing. Stop any manual API on port 7071 before host/browser tests.
 
 The focused tests mock provider calls. Host integration tests use **real Core Tools v4** with a separate test-only entrypoint, synthetic answers, and blocked external provider fetches. Browser tests serve `out` on port 3100 and call the test Functions host on port 7071. They need no Azure credentials. Test fixtures never enter the production API build or deployment package; there is no production mock-mode switch.
 
-The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not apply `npm audit fix --force` blindly: its suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
+The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not blindly force-upgrade these packages to address advisories: suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
 
 Coverage includes input/body limits, exact-origin CORS/preflight, failure/paused states, real incremental HTTP streaming, stream cancellation/deadlines, book/web provenance, citations, history, and browser stop behavior. Local verification does not establish future Azure-hosted behavior.
 
-The existing **billable** smoke commands remain available only for deliberate manual use: `npm run test:azure` and `npm run test:azure -- --web`. They are not part of automated verification.
+The existing **billable** smoke commands remain available only for deliberate manual use: `bun run test:azure` and `bun run test:azure -- --web`. They are not part of automated verification.
 
 ## Streaming and cancellation limitation
 
@@ -120,7 +120,7 @@ Web research uses a separate bounded Responses call only when requested. It requ
 
 `.github\workflows\deploy-production.yml` is a **deployment-only** workflow. It runs when `main` changes, or through **Actions > Deploy production > Run workflow** with `main` selected. It does not run lint, unit, browser, host, or billable model/Search tests, and does not make CI a merge requirement. Perform correctness checks yourself before approving publication.
 
-The workflow builds with Node 24 on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and retains the release artifact for 14 days. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
+The workflow builds with Node 24 and Bun on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and retains the release artifact for 14 days. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
 
 The **Publish production** job waits for approval through the GitHub `production` environment. Publication is restricted to `main`; an older release fails explicitly if `main` changed while it was waiting. Deployments are serialized: `cancel-in-progress: false` protects a running publication, but the concurrency group allows only one pending publication. A newly queued publication cancels and replaces any existing pending publication; it does not interrupt the running one. Azure authentication uses short-lived OIDC tokens, not a stored Azure password or client secret.
 
