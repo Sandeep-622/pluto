@@ -77,14 +77,14 @@ export function ProfilePanel({ screen, token, name, email, profile, onNavigate, 
       {notice && <div className="profile-notice" role="status"><Icon name="check" size={15}/><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><Icon name="close" size={13}/></button></div>}
 
       {profile && <>
-        <div className="section-label">ABOUT YOU</div>
+        <div className="profile-section-label">ABOUT YOU</div>
         <div className="field-group">
           <div className="field-row static"><span className="field-label">ROLE</span><span className="field-value">{roleLabel}</span></div>
           <div className="field-row static"><span className="field-label">AGE RANGE</span><span className="field-value">{ageLabel}</span></div>
         </div>
       </>}
 
-      <div className="section-label">VERIFICATION</div>
+      <div className="profile-section-label">VERIFICATION</div>
       <section className="verify-card" aria-labelledby="verify-title" aria-busy={!verification && !loadError}>
         <div className="verify-card-head">
           <h3 id="verify-title">Doctor verification</h3>
@@ -198,7 +198,7 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
       <div><h2>Doctor verification</h2><p>Verified doctors can contribute case studies</p></div>
     </div>
     <form className="profile-inner verify-form" noValidate aria-label="Doctor verification" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-      <div className="section-label">YOUR DETAILS</div>
+      <div className="profile-section-label">YOUR DETAILS</div>
       <div className="field-group">
         {field("fullName", "FULL NAME, AS REGISTERED", <input {...inputProps("fullName")} autoComplete="name" maxLength={120} required/>)}
         {field("phone", "PHONE", <input {...inputProps("phone")} type="tel" autoComplete="tel" inputMode="tel" maxLength={20} placeholder="+91 98765 43210" required/>)}
@@ -215,7 +215,7 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
         {field("registrationYear", "YEAR OF REGISTRATION", <input {...inputProps("registrationYear")} inputMode="numeric" maxLength={4} placeholder={String(currentYear)} onChange={(event) => update("registrationYear", event.target.value.replace(/\D/g, "").slice(0, 4))} required/>)}
       </div>
 
-      <div className="section-label">DOCUMENTS</div>
+      <div className="profile-section-label">DOCUMENTS</div>
       <div className="document-grid">
         {(["certificate", "idProof"] as const).map((kind) => {
           const file = files[kind];

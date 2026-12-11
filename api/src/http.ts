@@ -28,7 +28,7 @@ import {
   type CloudMessage
 } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
-import { allowRoomMessage, reserveRequest, reserveRoomBotQuota } from "./server/limits";
+import { allowRoomMessage, allowVerificationSubmission, reserveRequest, reserveRoomBotQuota } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getVerification, saveVerification, sniffDocumentType, type VerificationDocument } from "./server/verification";
@@ -277,6 +277,9 @@ export function createHandlers(dependencies: Dependencies = {
         const verification = await readVerification(user);
         if (!verification) return { status: 503, headers, jsonBody: { error: "Your verification status could not be loaded." } };
         return { status: 200, headers, jsonBody: verification };
+      }
+      if (!allowVerificationSubmission(user.sub)) {
+        return { status: 429, headers: { ...headers, "Retry-After": "3600" }, jsonBody: { error: "You have sent several verification submissions this hour. Please try again later." } };
       }
       const upload = await readVerificationUpload(request);
       if ("error" in upload) return { status: upload.status, headers, jsonBody: { error: upload.error } };

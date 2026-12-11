@@ -3,8 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Entity = Record<string, unknown> & { partitionKey: string; rowKey: string };
 const store = vi.hoisted(() => new Map<string, Map<string, Record<string, unknown>>>());
 const blobs = vi.hoisted(() => new Map<string, { bytes: Uint8Array; options: unknown }>());
+// Lets a test change the table between a lookup and the write that follows, the way a concurrent review or resubmission would.
+const afterLookup = vi.hoisted(() => ({ run: undefined as undefined | ((rows: Map<string, Record<string, unknown>>, key: string) => void) }));
+const etagCounter = vi.hoisted(() => ({ value: 0 }));
 
 vi.mock("@azure/data-tables", () => {
+  const nextEtag = () => `W/"${++etagCounter.value}"`;
+  const httpError = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
   class FakeClient {
     constructor(private readonly name: string) {}
     private get rows() {
@@ -12,14 +17,23 @@ vi.mock("@azure/data-tables", () => {
       return store.get(this.name)!;
     }
     static fromConnectionString(_connection: string, name: string) { return new FakeClient(name); }
-    async createEntity(entity: Entity) { this.rows.set(`${entity.partitionKey}|${entity.rowKey}`, { ...entity }); }
-    async upsertEntity(entity: Entity, mode: "Merge" | "Replace") {
+    async createEntity(entity: Entity) {
       const key = `${entity.partitionKey}|${entity.rowKey}`;
-      this.rows.set(key, mode === "Merge" ? { ...this.rows.get(key), ...entity } : { ...entity });
+      if (this.rows.has(key)) throw httpError("entity already exists", 409);
+      this.rows.set(key, { ...entity, etag: nextEtag() });
+    }
+    async updateEntity(entity: Entity, mode: "Merge" | "Replace", options: { etag?: string } = {}) {
+      const key = `${entity.partitionKey}|${entity.rowKey}`;
+      const current = this.rows.get(key);
+      if (!current) throw httpError("entity not found", 404);
+      if (options.etag !== undefined && options.etag !== current.etag) throw httpError("update condition not met", 412);
+      this.rows.set(key, mode === "Merge" ? { ...current, ...entity, etag: nextEtag() } : { ...entity, etag: nextEtag() });
     }
     async getEntity(partitionKey: string, rowKey: string) {
-      const row = this.rows.get(`${partitionKey}|${rowKey}`);
-      if (!row) throw Object.assign(new Error("missing"), { statusCode: 404 });
+      const key = `${partitionKey}|${rowKey}`;
+      const row = this.rows.get(key);
+      afterLookup.run?.(this.rows, key);
+      if (!row) throw httpError("entity not found", 404);
       return { ...row };
     }
   }
@@ -59,7 +73,7 @@ const documents: VerificationDocument[] = [
 const rows = () => [...(store.get("plutoverifications")?.values() ?? [])];
 
 beforeEach(() => { store.clear(); blobs.clear(); vi.stubEnv("ANALYTICS_STORAGE_CONNECTION_STRING", "UseDevelopmentStorage=true"); });
-afterEach(() => { vi.unstubAllEnvs(); });
+afterEach(() => { vi.unstubAllEnvs(); afterLookup.run = undefined; });
 
 describe("doctor verification storage", () => {
   it("refuses to accept submissions when no storage is configured", async () => {
@@ -95,6 +109,24 @@ describe("doctor verification storage", () => {
     expect(rows()[0]).not.toHaveProperty("reviewNote");
     store.get("plutoverifications")!.forEach((row) => { row.status = "verified"; });
     await expect(saveVerification(user, details, documents)).resolves.toEqual({ ok: false, reason: "already_verified" });
+  });
+
+  it("does not overwrite a record that changed after it was read", async () => {
+    await saveVerification(user, details, documents);
+    // A reviewer marks the row verified after our read but before our write.
+    afterLookup.run = (rows, key) => { rows.set(key, { ...rows.get(key), status: "verified", etag: "reviewed" }); };
+    await expect(saveVerification(user, { ...details, hospital: "New Clinic" }, documents)).resolves.toEqual({ ok: false, reason: "failed" });
+    expect(rows()[0]).toMatchObject({ status: "verified", hospital: "City Hospital" });
+  });
+
+  it("does not create a record over one that appeared after the lookup", async () => {
+    // Another submission creates the row after we looked it up and found none.
+    afterLookup.run = (rows, key) => {
+      if (!rows.has(key)) rows.set(key, { partitionKey: "verification", rowKey: key.split("|")[1], userId: "other", status: "pending", etag: "other" });
+    };
+    await expect(saveVerification(user, details, documents)).resolves.toEqual({ ok: false, reason: "failed" });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ userId: "other" });
   });
 
   it("identifies documents by content, not by name", () => {

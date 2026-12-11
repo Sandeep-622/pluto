@@ -3,6 +3,7 @@ import { HttpRequest, HttpResponse } from "@azure/functions";
 import { createHandlers } from "@api/http";
 import type { ProfileResponse, VerificationResponse } from "../src/lib/contract";
 import type { SaveVerificationResult } from "@api/server/verification";
+import { resetVerificationSubmissions } from "@api/server/limits";
 import { ForbiddenConversationError, type ChatStore } from "@api/server/chat-store";
 
 const config = (): { CHAT_ENABLED: "true" | "false"; ENABLE_WEB_SEARCH: "true" | "false"; GOOGLE_CLIENT_ID: string } => ({
@@ -293,6 +294,7 @@ describe("Functions request boundary", () => {
   });
 
   describe("doctor verification", () => {
+    beforeEach(() => { resetVerificationSubmissions(); });
     const url = "http://localhost:7071/api/verification";
     const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37, 0x0a]);
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
@@ -358,6 +360,14 @@ describe("Functions request boundary", () => {
       expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(503);
       saveVerification.mockResolvedValueOnce({ ok: false, reason: "failed" });
       expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(503);
+    });
+
+    it("limits how many submissions one account can make in an hour", async () => {
+      for (let attempt = 0; attempt < 10; attempt += 1) expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(200);
+      const limited = await upload({ details, certificate: pdf, idProof: png });
+      expect(limited.status).toBe(429);
+      expect(limited.headers).toMatchObject({ "Retry-After": "3600" });
+      expect(saveVerification).toHaveBeenCalledTimes(10);
     });
   });
 

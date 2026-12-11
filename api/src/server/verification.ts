@@ -98,7 +98,7 @@ export async function saveVerification(user: AnalyticsUser, details: Verificatio
     const client = await openTable(verificationTable);
     if (!client) return { ok: false, reason: "unavailable" };
     const userId = userIdFor(user.sub);
-    const existing = await findEntity<VerificationRow>(client, partition, userId);
+    const existing = await findEntity<VerificationRow & { etag: string }>(client, partition, userId);
     if (existing?.status === "verified") return { ok: false, reason: "already_verified" };
 
     const now = new Date().toISOString();
@@ -128,7 +128,9 @@ export async function saveVerification(user: AnalyticsUser, details: Verificatio
       certificateBlob: stored.certificate.blob, certificateName: stored.certificate.name, certificateType: stored.certificate.type, certificateSize: stored.certificate.size,
       idProofBlob: stored.idProof.blob, idProofName: stored.idProof.name, idProofType: stored.idProof.type, idProofSize: stored.idProof.size
     };
-    await client.upsertEntity(row, "Replace");
+    // Write only the version this request checked. If a concurrent submission or review changed the row, the write fails instead of overwriting it.
+    if (existing) await client.updateEntity(row, "Replace", { etag: existing.etag });
+    else await client.createEntity(row);
     try {
       const events = await openTable("plutoevents");
       await events?.createEntity(eventRow(new Date(now), userId, undefined, "verification_submitted", details.specialty.slice(0, 60)));
