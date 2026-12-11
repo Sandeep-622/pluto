@@ -15,6 +15,8 @@ export interface RealtimeService {
   isEnabled(): boolean;
   negotiateRoomClient(userId: string, roomId: string, nowMs?: number): NegotiateResult;
   publishRoomEvent(roomId: string, event: RoomRealtimeEvent): Promise<boolean>;
+  /** Stops a user's open sockets from receiving the room's events after they leave or are removed. */
+  removeUserFromRoom(roomId: string, userId: string): Promise<boolean>;
 }
 
 export function roomGroupName(roomId: string): string {
@@ -126,6 +128,30 @@ export function createRealtimeService(
         return response.ok;
       } catch (error) {
         console.warn("Web PubSub publish skipped", { type: error instanceof Error ? error.name : "unknown" });
+        return false;
+      }
+    },
+
+    async removeUserFromRoom(roomId: string, userId: string): Promise<boolean> {
+      const config = getConfig();
+      if (!config) return false;
+      const group = roomGroupName(roomId);
+      const basePath = `${config.endpoint}/api/hubs/${encodeURIComponent(config.hub)}/users/${encodeURIComponent(userId)}/groups/${encodeURIComponent(group)}`;
+      const iat = Math.floor(Date.now() / 1000);
+      const token = signWebPubSubJwt(config.accessKey, {
+        aud: basePath,
+        iat,
+        exp: iat + 60
+      });
+      try {
+        const response = await fetchImpl(`${basePath}?api-version=2021-10-01`, {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(4000)
+        });
+        return response.ok;
+      } catch (error) {
+        console.warn("Web PubSub group removal skipped", { type: error instanceof Error ? error.name : "unknown" });
         return false;
       }
     }

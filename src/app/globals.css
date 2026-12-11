@@ -179,7 +179,7 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .grounding-note { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 10px; margin: 17px 0 0; }
 
 .composer-area { max-width: 816px; width: 100%; padding: 8px 28px 15px; margin: 0 auto; flex-shrink: 0; }
-.composer { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 12px; padding: 17px 17px 10px; box-shadow: var(--shadow-composer); }
+.composer { position: relative; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 12px; padding: 17px 17px 10px; box-shadow: var(--shadow-composer); }
 .composer:focus-within { border-color: var(--accent); box-shadow: var(--shadow-focus); }
 .composer textarea { display: block; width: 100%; resize: vertical; min-height: 50px; max-height: 150px; border: 0; background: none; outline: none; line-height: 1.6; color: var(--ink); font-size: 12px; }
 .composer textarea:focus-visible { outline: none; }
@@ -211,6 +211,32 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .user-label { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--muted); font-weight: 500; display: flex; gap: 12px; align-items: center; }
 .user-label span { font-weight: 400; letter-spacing: 0; }
 .user-message p { font-size: 14px; line-height: 1.8; margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+/* Study group messages: yours on the right in the accent colour, other members on the left with an avatar, and Medeula's
+   answers in a tinted panel. Direct chats keep .user-message and .assistant-answer. */
+.room-message { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 22px; }
+.room-message-bubble { min-width: 0; max-width: calc(100% - 42px); padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.room-message-bubble p { font-size: 14px; line-height: 1.8; margin: 9px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.room-message-mine { justify-content: flex-end; }
+.room-message-mine .room-message-bubble { max-width: 86%; background: var(--accent-solid); border-color: var(--accent-solid); border-bottom-right-radius: 4px; }
+.room-message-mine .room-message-bubble .user-label, .room-message-mine .room-message-bubble p { color: #fff; }
+.room-message-member .room-message-bubble { border-top-left-radius: 4px; }
+.room-avatar { flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-active); color: var(--accent-text); border: 1px solid var(--line); font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-weight: 600; }
+.room-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-message-medeula { margin-bottom: 30px; padding: 16px 18px 6px; border-left: 3px solid var(--accent-solid); border-radius: 0 12px 12px 0; background: var(--surface-active); }
+.room-message-medeula .assistant-answer { margin-bottom: 0; }
+/* @mentions: the picker opens above the composer while an @ is being typed. A mention in a message is highlighted. */
+.mention-list { position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 30; margin: 0; padding: 6px; list-style: none; max-height: 260px; overflow-y: auto; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.mention-option { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 8px; cursor: pointer; color: var(--ink); font-size: 13px; }
+.mention-option:hover, .mention-option.active { background: var(--surface-hover); }
+.mention-option-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-option small { margin-left: auto; color: var(--muted); font-size: 11px; }
+.mention-highlight { color: var(--accent-text); background: var(--surface-active); font-weight: 600; border-radius: 4px; padding: 0 2px; }
+.room-message-mine .mention-highlight { color: #fff; background: var(--accent-deep); }
+@media (max-width: 760px) {
+  .room-message-bubble { max-width: calc(100% - 38px); }
+  .room-message-mine .room-message-bubble { max-width: 90%; }
+  .room-avatar { width: 28px; height: 28px; font-size: 10px; }
+}
 .assistant-answer { margin-bottom: 35px; }
 .answer-byline { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; color: var(--ink); }
 .answer-byline strong { font-weight: 600; font-size: 12px; }
@@ -406,13 +432,25 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .room-menu-item { display: block; width: 100%; text-align: left; font-size: 12px; color: var(--ink); background: none; border: 0; border-radius: 7px; padding: 9px 12px; white-space: nowrap; }
 .room-menu-item:hover, .room-menu-item:focus-visible { background: var(--surface-hover); }
 .room-members-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 32px; background: var(--surface-subtle); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.room-members-list { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
 .member-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
 .member-chip small { font-family: var(--font-mono); font-size: 10px; color: var(--accent-hi); text-transform: uppercase; }
 .room-leave-btn { background: var(--danger-bg); border: 1px solid var(--danger-border); color: var(--danger-text); font-size: 10.5px; padding: 5px 10px; border-radius: 6px; }
 .mention-pill { font-family: var(--font-mono); font-size: 10.5px; color: var(--accent-text); background: var(--surface-active); border: 1px solid var(--chip-active-border); border-radius: 999px; padding: 4px 9px; }
 .mention-pill:hover:not(:disabled) { background: var(--accent-solid); color: #fff; border-color: var(--accent-solid); }
 .member-chip small { font-size: 10px; }
+.room-members-bar:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.room-members-main { display: flex; flex: 1 1 auto; flex-direction: column; gap: 8px; min-width: 0; }
+.room-removed { display: flex; flex-direction: column; gap: 6px; }
+.room-removed-label, .room-members-status, .room-members-error { margin: 0; font-size: 11px; }
+.room-removed-label { color: var(--muted); }
+.room-members-status { color: var(--accent-text); }
+.room-members-error { color: var(--danger-text); }
+.member-chip-removed { border-style: dashed; color: var(--muted); }
+.member-action-btn { font-size: 11px; line-height: 1.2; padding: 3px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink); }
+.member-action-btn:hover:not(:disabled) { border-color: var(--accent-hi); color: var(--accent-text); }
+.member-action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.member-action-btn:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
 
 /* Phone overrides for rules defined after the blocks above (<=760px) */
 @media (max-width: 760px) {
@@ -424,6 +462,13 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
   .age-field select, .group-form input { font-size: 16px; }
   .group-popover { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
   .age-field select, .onboarding-submit, .clear-history, .history-list button { min-height: 44px; }
+  .room-members-bar { padding: 10px 16px; }
+  .room-members-main { flex-basis: 100%; }
+  /* Phones get one full-width row per person, with the action on the right and a 44px touch target. */
+  .room-members-list { flex-direction: column; align-items: stretch; gap: 6px; }
+  .room-members-list .member-chip { justify-content: space-between; min-height: 48px; padding: 4px 6px 4px 14px; border-radius: 12px; font-size: 13px; }
+  .member-action-btn, .room-leave-btn { min-height: 44px; }
+  .member-action-btn { padding: 8px 14px; font-size: 13px; }
 }
 
 /* Keep the landing header and chat topbar on one row on narrow screens (320 px and 521-600 px wraps). */

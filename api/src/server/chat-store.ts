@@ -1,17 +1,19 @@
 import { TableClient, TableServiceClient } from "@azure/data-tables";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type {
-  AnswerSection,
-  CloudMessage,
-  ConversationRole,
-  ConversationSummary,
-  ConversationType,
-  FeedbackReason,
-  FeedbackValue,
-  ImportConversationInput,
-  RoomMember,
-  SenderType
+import {
+  maxMentionsPerMessage,
+  type AnswerSection,
+  type CloudMessage,
+  type ConversationRole,
+  type ConversationSummary,
+  type ConversationType,
+  type FeedbackReason,
+  type FeedbackValue,
+  type ImportConversationInput,
+  type RoomBlock,
+  type RoomMember,
+  type SenderType
 } from "../../../src/lib/contract";
 
 export type StoreUser = {
@@ -38,6 +40,8 @@ export type AppendMessageInput = {
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
+  /** Study group messages: the member IDs this message mentions. The caller checks they are current members. */
+  mentions?: string[];
   createdAt?: number;
 };
 
@@ -107,6 +111,15 @@ export interface ChatStore {
     conversationId: string,
     targetUserId: string
   ): Promise<{ ok: true } | { ok: false; error: string; status: number }>;
+  listRoomBlocks(
+    actorUserId: string,
+    conversationId: string
+  ): Promise<{ ok: true; blocks: RoomBlock[] } | { ok: false; error: string; status: number }>;
+  unblockRoomMember(
+    actorUserId: string,
+    conversationId: string,
+    targetUserId: string
+  ): Promise<{ ok: true } | { ok: false; error: string; status: number }>;
   tryAcquireBotLock(conversationId: string, lockMs?: number, now?: number): Promise<string | undefined>;
   releaseBotLock(conversationId: string, lockId: string): Promise<void>;
   purgeExpired(now?: number): Promise<{ conversationsPurged: number; messagesPurged: number; invitesPurged: number }>;
@@ -141,6 +154,16 @@ type RoomMemberRow = {
   picture?: string;
   role: ConversationRole;
   joinedAt: number;
+};
+
+/** One row per person the owner removed. The partition is the room, so purging the room removes its blocks too. */
+type RoomBlockRow = {
+  partitionKey: string;
+  rowKey: string;
+  userId: string;
+  displayName: string;
+  blockedBy: string;
+  blockedAt: number;
 };
 
 type RoomInviteRow = {
@@ -178,6 +201,7 @@ type MessageRow = {
   includeWeb: boolean;
   sectionsJson?: string;
   blobRef?: string;
+  mentionsJson?: string;
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
@@ -194,6 +218,7 @@ const TABLES = {
   userConversations: "plutouserconversations",
   messages: "plutomessages",
   roomMembers: "plutoroommembers",
+  roomBlocks: "plutoroomblocks",
   invites: "plutoinvites"
 } as const;
 
@@ -478,15 +503,29 @@ export function createAzureStorageChatStore(
       status: row.status,
       feedback: row.feedback,
       feedbackReason: row.feedbackReason,
+      mentions: parseMentions(row.mentionsJson),
       createdAt: Number(row.createdAt) || 0
     };
+  }
+
+  /** Older messages have no mentions. A stored list that does not parse is treated as no mentions rather than an error. */
+  function parseMentions(json: string | undefined): string[] | undefined {
+    if (!json) return undefined;
+    try {
+      const parsed: unknown = JSON.parse(json);
+      if (!Array.isArray(parsed)) return undefined;
+      const ids = parsed.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100);
+      return ids.length > 0 ? ids.slice(0, maxMentionsPerMessage) : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   const ignoreMissing = (error: unknown) => {
     if (statusOf(error) !== 404) throw error;
   };
 
-  /** Removes every message, blob and the meta row of a conversation. */
+  /** Removes every message, blob, removed-member block and the meta row of a conversation. */
   async function purgeConversation(conversationId: string): Promise<void> {
     const pk = safeKey(conversationId);
     const msgTable = await provider.openTable(TABLES.messages);
@@ -498,6 +537,13 @@ export function createAzureStorageChatStore(
           await blobs.deleteBlob(row.blobRef).catch(() => undefined);
         }
         await msgTable.deleteEntity(pk, row.rowKey).catch(ignoreMissing);
+      }
+    }
+    const blockTable = await provider.openTable(TABLES.roomBlocks);
+    if (blockTable) {
+      const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+      for await (const row of blockTable.listEntities<RoomBlockRow>({ queryOptions: { filter } })) {
+        await blockTable.deleteEntity(pk, row.rowKey).catch(ignoreMissing);
       }
     }
     const convTable = await provider.openTable(TABLES.conversations);
@@ -768,6 +814,7 @@ export function createAzureStorageChatStore(
           includeWeb: message.includeWeb,
           sectionsJson: encoded.sectionsJson,
           blobRef: encoded.blobRef,
+          mentionsJson: message.mentions?.length ? JSON.stringify(message.mentions) : undefined,
           status: message.status,
           feedback: message.feedback,
           feedbackReason: message.feedbackReason,
@@ -828,6 +875,7 @@ export function createAzureStorageChatStore(
         status: message.status,
         feedback: message.feedback,
         feedbackReason: message.feedbackReason,
+        mentions: message.mentions?.length ? message.mentions : undefined,
         createdAt
       };
     },
@@ -1083,7 +1131,8 @@ export function createAzureStorageChatStore(
       const convTable = await provider.openTable(TABLES.conversations);
       const membersTable = await provider.openTable(TABLES.roomMembers);
       const userConvTable = await provider.openTable(TABLES.userConversations);
-      if (!invitesTable || !convTable || !membersTable || !userConvTable) {
+      const blockTable = await provider.openTable(TABLES.roomBlocks);
+      if (!invitesTable || !convTable || !membersTable || !userConvTable || !blockTable) {
         return { error: "Cloud chat storage is not configured.", status: 503 };
       }
 
@@ -1098,6 +1147,11 @@ export function createAzureStorageChatStore(
       if (isExpired(meta.updatedAt || meta.createdAt, now, ttlMs)) {
         await purgeConversationCompletely(invite.conversationId, meta.createdBy).catch(() => undefined);
         return { error: "Group room no longer exists.", status: 404 };
+      }
+
+      // A removed member keeps their invite link, so the block is what stops them coming straight back in.
+      if (await findEntity<RoomBlockRow>(blockTable, pk, uid)) {
+        return { error: "The owner removed you from this study group. Ask the owner to unblock you.", status: 403 };
       }
 
       const existing = await findEntity<UserConversationRow>(userConvTable, uid, pk);
@@ -1256,8 +1310,61 @@ export function createAzureStorageChatStore(
       if (actorUserId !== targetUserId && actor.role !== "owner") {
         return { ok: false, error: "Only the group owner can remove other members.", status: 403 };
       }
+      // Leaving is always allowed and does not block anyone from rejoining.
+      if (actorUserId === targetUserId) {
+        await detachMember(conversationId, targetUserId);
+        return { ok: true };
+      }
 
+      const membersTable = await provider.openTable(TABLES.roomMembers);
+      const blockTable = await provider.openTable(TABLES.roomBlocks);
+      if (!membersTable || !blockTable) return { ok: false, error: "Cloud chat storage is not configured.", status: 503 };
+      const target = await findEntity<RoomMemberRow>(membersTable, safeKey(conversationId), safeKey(targetUserId));
+      if (!target) return { ok: false, error: "That person is not in this group.", status: 404 };
+      if (target.role === "owner") return { ok: false, error: "The group owner cannot be removed.", status: 403 };
+
+      // Block before detaching. If the block write fails, nothing has changed yet and the owner can simply retry.
+      const block: RoomBlockRow = {
+        partitionKey: safeKey(conversationId),
+        rowKey: safeKey(targetUserId),
+        userId: targetUserId,
+        displayName: target.displayName,
+        blockedBy: actorUserId,
+        blockedAt: getNow()
+      };
+      await blockTable.upsertEntity(block, "Replace");
       await detachMember(conversationId, targetUserId);
+      return { ok: true };
+    },
+
+    async listRoomBlocks(
+      actorUserId: string,
+      conversationId: string
+    ): Promise<{ ok: true; blocks: RoomBlock[] } | { ok: false; error: string; status: number }> {
+      const actor = await this.assertMember(actorUserId, conversationId);
+      if (!actor || actor.type !== "group") return { ok: false, error: "Group room not found.", status: 404 };
+      if (actor.role !== "owner") return { ok: false, error: "Only the group owner can see removed members.", status: 403 };
+      const blockTable = await provider.openTable(TABLES.roomBlocks);
+      if (!blockTable) return { ok: true, blocks: [] };
+      const filter = `PartitionKey eq '${escapeOData(safeKey(conversationId))}'`;
+      const blocks: RoomBlock[] = [];
+      for await (const row of blockTable.listEntities<RoomBlockRow>({ queryOptions: { filter } })) {
+        blocks.push({ userId: row.userId, displayName: row.displayName, blockedAt: Number(row.blockedAt) || 0 });
+      }
+      blocks.sort((a, b) => b.blockedAt - a.blockedAt);
+      return { ok: true, blocks };
+    },
+
+    async unblockRoomMember(
+      actorUserId: string,
+      conversationId: string,
+      targetUserId: string
+    ): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
+      const actor = await this.assertMember(actorUserId, conversationId);
+      if (!actor || actor.type !== "group") return { ok: false, error: "Group room not found.", status: 404 };
+      if (actor.role !== "owner") return { ok: false, error: "Only the group owner can unblock members.", status: 403 };
+      const blockTable = await provider.openTable(TABLES.roomBlocks);
+      if (blockTable) await blockTable.deleteEntity(safeKey(conversationId), safeKey(targetUserId)).catch(ignoreMissing);
       return { ok: true };
     },
 

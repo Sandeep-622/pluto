@@ -316,6 +316,8 @@ describe("Functions request boundary", () => {
       createRoomInvite: vi.fn(async () => ({ code: "invite-code-123456", expiresAt: 9999999 })),
       joinRoomByInvite: vi.fn(async () => ({ conversation: { ...sampleSummary, id: "room-12345678", type: "group" as const, role: "member" as const, memberCount: 2 }, alreadyMember: false })),
       removeRoomMember: vi.fn(async () => ({ ok: true as const })),
+      listRoomBlocks: vi.fn(async () => ({ ok: true as const, blocks: [] })),
+      unblockRoomMember: vi.fn(async () => ({ ok: true as const })),
       tryAcquireBotLock: vi.fn(async () => "lock-1"),
       releaseBotLock: vi.fn(async () => undefined),
       purgeExpired: vi.fn(async () => ({ conversationsPurged: 0, messagesPurged: 0, invitesPurged: 0 }))
@@ -338,6 +340,10 @@ describe("Functions request boundary", () => {
     const listRes = await cloudHandlers.conversations(new HttpRequest({ url: "http://localhost:7071/api/conversations", method: "GET", headers: authHeaders }));
     expect(listRes.status).toBe(200);
     expect(listRes.jsonBody).toMatchObject({ available: true, conversations: [{ id: "conv-12345678" }] });
+    // The viewer ID is the same hashed user ID the store filters by, so the client can match it to a message's senderId.
+    const listBody = listRes.jsonBody as { viewerId?: string };
+    expect(listBody.viewerId).toMatch(/^[a-f0-9]{32}$/);
+    expect(mockStore.listConversations).toHaveBeenCalledWith(listBody.viewerId);
 
     // List messages
     const msgRes = await cloudHandlers.conversationMessages(new HttpRequest({

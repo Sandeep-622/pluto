@@ -75,6 +75,38 @@ describe("Phase 4 realtime, quotas, and silent refresh", () => {
     expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
   });
 
+  it("drops a removed or departed member's sockets from the room group over REST", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const service = createRealtimeService(
+      () => "Endpoint=https://medeula-wps.webpubsub.azure.com;AccessKey=test-secret;Version=1.0;",
+      () => "medeula",
+      mockFetch as unknown as typeof fetch
+    );
+
+    expect(await service.removeUserFromRoom("room-abc", "user-1")).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://medeula-wps.webpubsub.azure.com/api/hubs/medeula/users/user-1/groups/room%3Aroom-abc?api-version=2021-10-01");
+    expect(init.method).toBe("DELETE");
+    expect((init.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
+  });
+
+  it("reports a failed group removal and skips it when realtime is not configured", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const mockFetch = vi.fn().mockRejectedValue(new Error("network down"));
+    const configured = createRealtimeService(
+      () => "Endpoint=https://medeula-wps.webpubsub.azure.com;AccessKey=test-secret;Version=1.0;",
+      () => "medeula",
+      mockFetch as unknown as typeof fetch
+    );
+    expect(await configured.removeUserFromRoom("room-abc", "user-1")).toBe(false);
+
+    const disabled = createRealtimeService(() => undefined, () => "medeula", mockFetch as unknown as typeof fetch);
+    expect(await disabled.removeUserFromRoom("room-abc", "user-1")).toBe(false);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it("enforces per-room and per-user hourly @medeula quotas", () => {
     const now = 1_700_000_000_000;
     expect(reserveRoomBotQuota("room-1", "u1", now, { roomHourly: 2, userHourly: 5 })).toEqual({ allowed: true });

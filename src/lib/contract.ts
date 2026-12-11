@@ -176,6 +176,10 @@ export type ConversationRole = z.infer<typeof conversationRoleSchema>;
 export const senderTypeSchema = z.enum(["user", "assistant", "system"]);
 export type SenderType = z.infer<typeof senderTypeSchema>;
 
+/** A member's user ID, as stored on a message's mentions. The server checks each one against the group's current members. */
+export const mentionIdSchema = z.string().min(1).max(100);
+export const maxMentionsPerMessage = 25;
+
 export const cloudMessageSchema = z.object({
   id: z.string().min(1).max(100),
   seq: z.string().min(1).max(120),
@@ -189,6 +193,7 @@ export const cloudMessageSchema = z.object({
   status: z.enum(["loading", "complete", "error", "stopped"]),
   feedback: feedbackValueSchema.optional(),
   feedbackReason: feedbackReasonSchema.optional(),
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
   createdAt: z.number()
 });
 export type CloudMessage = z.infer<typeof cloudMessageSchema>;
@@ -241,6 +246,14 @@ export const roomMemberSchema = z.object({
 });
 export type RoomMember = z.infer<typeof roomMemberSchema>;
 
+/** A person the owner removed from a group. They cannot rejoin until the owner unblocks them. */
+export const roomBlockSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  blockedAt: z.number()
+});
+export type RoomBlock = z.infer<typeof roomBlockSchema>;
+
 export const createRoomRequestSchema = z.object({
   title: z.string().trim().min(1).max(100)
 }).strict();
@@ -254,7 +267,8 @@ export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
 export const roomMessageRequestSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   includeWeb: z.boolean().default(true),
-  clientMessageId: trackingIdSchema.optional()
+  clientMessageId: trackingIdSchema.optional(),
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional()
 }).strict();
 export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
 

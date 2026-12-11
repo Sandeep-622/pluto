@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpRequest } from "@azure/functions";
 import { createHandlers } from "@api/http";
+import type { RealtimeService } from "@api/server/realtime";
 import {
   createAzureStorageChatStore,
   type AppendMessageInput,
@@ -336,5 +337,291 @@ describe("group rooms: handler bugs", () => {
 
     expect(statuses[0]).toBe(200);
     expect(statuses).toContain(429);
+  });
+});
+
+describe("group rooms: removing and blocking members", () => {
+  const carol = { userId: "user-carol", name: "Carol" };
+  const blockedText = "The owner removed you from this study group. Ask the owner to unblock you.";
+
+  it("15. a removed member cannot rejoin with the same invite link until the owner unblocks them", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const invite = await store.createRoomInvite(alice.userId, room.id);
+
+    expect(await store.removeRoomMember(alice.userId, room.id, bob.userId)).toEqual({ ok: true });
+    expect(await store.assertMember(bob.userId, room.id)).toBeUndefined();
+    expect(await store.joinRoomByInvite(bob, invite!.code, 5000)).toEqual({ error: blockedText, status: 403 });
+
+    expect(await store.unblockRoomMember(alice.userId, room.id, bob.userId)).toEqual({ ok: true });
+    const rejoined = await store.joinRoomByInvite(bob, invite!.code, 6000);
+    expect("error" in rejoined).toBe(false);
+    expect(await store.assertMember(bob.userId, room.id)).toBeDefined();
+  });
+
+  it("16. only the owner sees the removed list or unblocks anyone, and a refused attempt changes nothing", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const invite = await store.createRoomInvite(alice.userId, room.id);
+    await store.joinRoomByInvite(carol, invite!.code, 3000);
+    await store.removeRoomMember(alice.userId, room.id, bob.userId);
+
+    expect(await store.listRoomBlocks(alice.userId, room.id)).toEqual({
+      ok: true,
+      blocks: [{ userId: bob.userId, displayName: "Bob", blockedAt: expect.any(Number) }]
+    });
+    expect(await store.listRoomBlocks(carol.userId, room.id)).toEqual({ ok: false, error: "Only the group owner can see removed members.", status: 403 });
+    expect(await store.unblockRoomMember(carol.userId, room.id, bob.userId)).toEqual({ ok: false, error: "Only the group owner can unblock members.", status: 403 });
+    expect(await store.joinRoomByInvite(bob, invite!.code, 4000)).toMatchObject({ status: 403 });
+  });
+
+  it("17. removing someone who is not in the room is refused and writes no block", async () => {
+    const { provider, tables } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    expect(await store.removeRoomMember(alice.userId, room.id, "user-nobody")).toEqual({ ok: false, error: "That person is not in this group.", status: 404 });
+    expect(tables.get("plutoroomblocks")?.size ?? 0).toBe(0);
+  });
+
+  it("18. removal fails closed when the block table is unavailable, so the member keeps access", async () => {
+    const { provider } = createProvider();
+    const { room } = await roomWithBob(provider);
+    const withoutBlocks: StorageProvider = {
+      ...provider,
+      openTable: async (name) => (name === "plutoroomblocks" ? undefined : provider.openTable(name))
+    };
+    const store = createAzureStorageChatStore(withoutBlocks, { now: () => 10_000 });
+
+    expect(await store.removeRoomMember(alice.userId, room.id, bob.userId)).toEqual({ ok: false, error: "Cloud chat storage is not configured.", status: 503 });
+    expect(await store.assertMember(bob.userId, room.id)).toBeDefined();
+  });
+
+  it("19. a member who leaves on their own is not blocked from rejoining", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const invite = await store.createRoomInvite(alice.userId, room.id);
+
+    expect(await store.removeRoomMember(bob.userId, room.id, bob.userId)).toEqual({ ok: true });
+    const rejoined = await store.joinRoomByInvite(bob, invite!.code, 6000);
+    expect("error" in rejoined).toBe(false);
+  });
+
+  it("20. the removed list is cleared when the room is deleted", async () => {
+    const { provider, tables } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    await store.removeRoomMember(alice.userId, room.id, bob.userId);
+    expect(tables.get("plutoroomblocks")?.size).toBe(1);
+
+    await store.removeRoomMember(alice.userId, room.id, alice.userId);
+    expect(tables.get("plutoroomblocks")?.size ?? 0).toBe(0);
+  });
+});
+
+describe("group rooms: removing members over HTTP", () => {
+  beforeEach(() => { vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token" };
+  const roomId = "room-12345678";
+
+  /** Records the order of realtime calls so tests can check that members hear about a removal before their sockets are cut. */
+  function realtimeSpy(calls: string[]) {
+    return {
+      isEnabled: () => true,
+      negotiateRoomClient: vi.fn(),
+      publishRoomEvent: vi.fn(async (_roomId: string, event: { type: string }) => { calls.push(`publish:${event.type}`); return true; }),
+      removeUserFromRoom: vi.fn(async () => { calls.push("unsubscribe"); return true; })
+    } as unknown as RealtimeService;
+  }
+
+  function buildHandlers(store: Partial<ChatStore>, realtime: RealtimeService) {
+    return createHandlers({
+      runChat: vi.fn(async () => undefined),
+      reserveRequest: vi.fn(() => vi.fn()),
+      getConfig: () => ({ CHAT_ENABLED: "true", ENABLE_WEB_SEARCH: "true", GOOGLE_CLIENT_ID: "test-google-client-id" }),
+      verifyAuth: async () => ({ sub: "google-user-123", email: "owner@example.com", name: "Owner" }),
+      recordAnalytics: vi.fn(async () => undefined),
+      recordFeedback: vi.fn(async () => undefined),
+      chatStore: { isAvailable: () => true, ...store } as unknown as ChatStore,
+      realtime
+    });
+  }
+
+  const removeRequest = (memberId: string) => new HttpRequest({
+    url: `http://localhost:7071/api/rooms/${roomId}/members/${memberId}`,
+    method: "DELETE",
+    headers: authHeaders,
+    params: { id: roomId, memberId }
+  });
+
+  const blocksRequest = (method: "GET" | "DELETE", blockedId?: string) => new HttpRequest({
+    url: `http://localhost:7071/api/rooms/${roomId}/blocks${blockedId ? `/${blockedId}` : ""}`,
+    method,
+    headers: authHeaders,
+    params: blockedId ? { id: roomId, blockedId } : { id: roomId }
+  });
+
+  it("21. a removal is announced before the member's sockets are cut, so their open tab hears about it", async () => {
+    const calls: string[] = [];
+    const removeRoomMember = vi.fn(async () => ({ ok: true as const }));
+    const handlers = buildHandlers({ removeRoomMember }, realtimeSpy(calls));
+
+    const response = await handlers.roomMembers(removeRequest("user-bob-0001"));
+
+    expect(response.status).toBe(200);
+    expect(response.jsonBody).toEqual({ ok: true });
+    expect(removeRoomMember).toHaveBeenCalledWith(expect.any(String), roomId, "user-bob-0001");
+    expect(calls).toEqual(["publish:members.changed", "unsubscribe"]);
+  });
+
+  it("22. a refused removal announces nothing and leaves the member's sockets alone", async () => {
+    const calls: string[] = [];
+    const handlers = buildHandlers({
+      removeRoomMember: vi.fn(async () => ({ ok: false as const, error: "That person is not in this group.", status: 404 }))
+    }, realtimeSpy(calls));
+
+    const response = await handlers.roomMembers(removeRequest("user-bob-0001"));
+
+    expect(response.status).toBe(404);
+    expect(response.jsonBody).toEqual({ error: "That person is not in this group." });
+    expect(calls).toEqual([]);
+  });
+
+  it("23. a malformed member ID is rejected before the store is touched", async () => {
+    const removeRoomMember = vi.fn(async () => ({ ok: true as const }));
+    const handlers = buildHandlers({ removeRoomMember }, realtimeSpy([]));
+
+    const response = await handlers.roomMembers(removeRequest("bad.id!"));
+
+    expect(response.status).toBe(400);
+    expect(removeRoomMember).not.toHaveBeenCalled();
+  });
+
+  it("24. the removed list is shown to the owner and refused to everyone else", async () => {
+    const owner = buildHandlers({
+      listRoomBlocks: vi.fn(async () => ({ ok: true as const, blocks: [{ userId: "user-bob-0001", displayName: "Bob", blockedAt: 5 }] }))
+    }, realtimeSpy([]));
+    const ownerResponse = await owner.roomBlocks(blocksRequest("GET"));
+    expect(ownerResponse.status).toBe(200);
+    expect(ownerResponse.jsonBody).toEqual({ blocks: [{ userId: "user-bob-0001", displayName: "Bob", blockedAt: 5 }] });
+
+    const member = buildHandlers({
+      listRoomBlocks: vi.fn(async () => ({ ok: false as const, error: "Only the group owner can see removed members.", status: 403 }))
+    }, realtimeSpy([]));
+    const memberResponse = await member.roomBlocks(blocksRequest("GET"));
+    expect(memberResponse.status).toBe(403);
+  });
+
+  it("25. unblocking checks the ID before the store is called", async () => {
+    const unblockRoomMember = vi.fn(async () => ({ ok: true as const }));
+    const handlers = buildHandlers({ unblockRoomMember }, realtimeSpy([]));
+
+    expect((await handlers.roomBlocks(blocksRequest("DELETE"))).status).toBe(400);
+    expect((await handlers.roomBlocks(blocksRequest("DELETE", "bad.id!"))).status).toBe(400);
+    expect(unblockRoomMember).not.toHaveBeenCalled();
+
+    const response = await handlers.roomBlocks(blocksRequest("DELETE", "user-bob-0001"));
+    expect(response.status).toBe(200);
+    expect(unblockRoomMember).toHaveBeenCalledWith(expect.any(String), roomId, "user-bob-0001");
+  });
+});
+
+describe("group rooms: @mentions in storage", () => {
+  it("26. a message keeps the members it mentions, and older messages have none", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+
+    await store.appendMessage(alice, room.id, message("m1", alice, 3000));
+    const sent = await store.appendMessage(alice, room.id, { ...message("m2", alice, 3001), mentions: [bob.userId] });
+    expect(sent.mentions).toEqual([bob.userId]);
+
+    const page = await store.listMessages(alice.userId, room.id);
+    expect(page?.messages.find((item) => item.id === "m1")?.mentions).toBeUndefined();
+    expect(page?.messages.find((item) => item.id === "m2")?.mentions).toEqual([bob.userId]);
+  });
+});
+
+describe("group rooms: @mentions over HTTP", () => {
+  beforeEach(() => { vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token", "content-type": "application/json" };
+  const roomSummary = { id: "room-12345678", type: "group" as const, title: "Cardiology rounds", role: "member" as const, createdAt: 1, updatedAt: 1, memberCount: 2 };
+  const roster = [
+    { userId: "user-owner-0001", displayName: "Biswa", role: "owner" as const, joinedAt: 1 },
+    { userId: "user-priya-0001", displayName: "Priya", role: "member" as const, joinedAt: 2 }
+  ];
+
+  // The send limiter is module-level state shared by the whole file. Its own test covers it, so these tests allow every send.
+  function build(store: Partial<ChatStore>) {
+    return createHandlers({
+      runChat: vi.fn(async () => undefined),
+      reserveRequest: vi.fn(() => vi.fn()),
+      getConfig: () => ({ CHAT_ENABLED: "true", ENABLE_WEB_SEARCH: "true", GOOGLE_CLIENT_ID: "test-google-client-id" }),
+      verifyAuth: async () => ({ sub: "google-user-123", email: "reader@example.com", name: "Reader" }),
+      recordAnalytics: vi.fn(async () => undefined),
+      recordFeedback: vi.fn(async () => undefined),
+      allowRoomMessage: () => true,
+      chatStore: { isAvailable: () => true, ...store } as unknown as ChatStore
+    });
+  }
+
+  const postMessage = (body: unknown) => new HttpRequest({
+    url: "http://localhost:7071/api/rooms/room-12345678/messages",
+    method: "POST",
+    headers: authHeaders,
+    params: { id: "room-12345678" },
+    body: { string: JSON.stringify(body) }
+  });
+
+  /** Stores the message as given, the way the real store does, so the handler's reply can be checked. */
+  const storeAsGiven = () => vi.fn(async (_user: unknown, _roomId: string, input: AppendMessageInput) => ({ ...input, seq: "1", createdAt: input.createdAt ?? 1 }));
+
+  it("27. a member can be mentioned, and the ID is stored with the message", async () => {
+    const appendMessage = storeAsGiven();
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers: vi.fn(async () => roster), appendMessage });
+
+    const response = await handlers.roomMessages(postMessage({ text: "@Priya see page 12", includeWeb: false, mentions: ["user-priya-0001"] }));
+
+    expect(response.status).toBe(200);
+    expect(appendMessage.mock.calls[0]?.[2].mentions).toEqual(["user-priya-0001"]);
+    expect((response.jsonBody as { message: { mentions?: string[] } }).message.mentions).toEqual(["user-priya-0001"]);
+  });
+
+  it("28. a removed member's ID is refused, and nothing is stored", async () => {
+    const appendMessage = storeAsGiven();
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers: vi.fn(async () => roster), appendMessage });
+
+    const response = await handlers.roomMessages(postMessage({ text: "@Bob are you there", includeWeb: false, mentions: ["user-bob-0001"] }));
+
+    expect(response.status).toBe(400);
+    expect(response.jsonBody).toEqual({ error: "Only current members of this group can be mentioned." });
+    expect(appendMessage).not.toHaveBeenCalled();
+  });
+
+  it("29. a repeated ID is stored once, and a message without mentions skips the roster check", async () => {
+    const appendMessage = storeAsGiven();
+    const listRoomMembers = vi.fn(async () => roster);
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers, appendMessage });
+
+    await handlers.roomMessages(postMessage({ text: "@Priya @Priya", includeWeb: false, mentions: ["user-priya-0001", "user-priya-0001"] }));
+    expect(appendMessage.mock.calls[0]?.[2].mentions).toEqual(["user-priya-0001"]);
+
+    await handlers.roomMessages(postMessage({ text: "no names here", includeWeb: false }));
+    expect(appendMessage.mock.calls[1]?.[2].mentions).toBeUndefined();
+    expect(listRoomMembers).toHaveBeenCalledTimes(1);
+  });
+
+  it("30. more than 25 mentions are refused before the roster is read", async () => {
+    const appendMessage = storeAsGiven();
+    const listRoomMembers = vi.fn(async () => roster);
+    const handlers = build({ assertMember: vi.fn(async () => roomSummary), listRoomMembers, appendMessage });
+    const mentions = Array.from({ length: 26 }, (_, index) => `user-member-${String(index).padStart(4, "0")}`);
+
+    const response = await handlers.roomMessages(postMessage({ text: "@everyone", includeWeb: false, mentions }));
+
+    expect(response.status).toBe(400);
+    expect(listRoomMembers).not.toHaveBeenCalled();
+    expect(appendMessage).not.toHaveBeenCalled();
   });
 });

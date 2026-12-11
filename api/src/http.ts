@@ -41,6 +41,7 @@ type Kind =
   | "conversationMessages"
   | "rooms"
   | "roomMembers"
+  | "roomBlocks"
   | "roomInvites"
   | "roomMessages"
   | "roomAsk"
@@ -174,7 +175,7 @@ export function createHandlers(dependencies: Dependencies = {
         ? ["GET", "POST"]
         : kind === "conversations"
           ? ["GET", "POST", "PATCH", "DELETE"]
-          : kind === "roomMembers"
+          : kind === "roomMembers" || kind === "roomBlocks"
             ? ["GET", "DELETE"]
             : ["POST"];
     const needsAuthHeaders = kind !== "health";
@@ -230,7 +231,8 @@ export function createHandlers(dependencies: Dependencies = {
       if (request.method === "GET") {
         if (!chatStore.isAvailable()) return { status: 200, headers, jsonBody: { conversations: [], available: false } };
         const conversations = await chatStore.listConversations(uid);
-        return { status: 200, headers, jsonBody: { conversations, available: true } };
+        // The viewer's own room user ID, so the client can tell its messages from other members' messages.
+        return { status: 200, headers, jsonBody: { conversations, available: true, viewerId: uid } };
       }
 
       if (request.method === "POST") {
@@ -281,7 +283,7 @@ export function createHandlers(dependencies: Dependencies = {
       return { status: 200, headers, jsonBody: negotiated };
     }
 
-    if (kind === "rooms" || kind === "roomMembers" || kind === "roomInvites" || kind === "roomMessages" || kind === "roomAsk") {
+    if (kind === "rooms" || kind === "roomMembers" || kind === "roomBlocks" || kind === "roomInvites" || kind === "roomMessages" || kind === "roomAsk") {
       const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
       if ("response" in authResult) return authResult.response;
       if (!chatStore.isAvailable()) return { status: 503, headers, jsonBody: { error: "Cloud chat storage is not configured." } };
@@ -325,9 +327,25 @@ export function createHandlers(dependencies: Dependencies = {
         const rawTarget = request.params?.memberId?.trim();
         if (!rawTarget) return { status: 400, headers, jsonBody: { error: "Member ID is required." } };
         const targetId = rawTarget === "me" ? uid : rawTarget;
+        if (!trackingIdSchema.safeParse(targetId).success) return { status: 400, headers, jsonBody: { error: "Invalid member ID." } };
         const removed = await chatStore.removeRoomMember(uid, roomId, targetId);
         if (!removed.ok) return { status: removed.status, headers, jsonBody: { error: removed.error } };
-        void realtime.publishRoomEvent(roomId, { type: "members.changed", roomId });
+        // Publish while the member is still in the group so their open tab hears about it, then drop their sockets from the group.
+        await realtime.publishRoomEvent(roomId, { type: "members.changed", roomId });
+        await realtime.removeUserFromRoom(roomId, targetId);
+        return { status: 200, headers, jsonBody: { ok: true } };
+      }
+
+      if (kind === "roomBlocks") {
+        if (request.method === "GET") {
+          const listed = await chatStore.listRoomBlocks(uid, roomId);
+          if (!listed.ok) return { status: listed.status, headers, jsonBody: { error: listed.error } };
+          return { status: 200, headers, jsonBody: { blocks: listed.blocks } };
+        }
+        const parsedTarget = trackingIdSchema.safeParse(request.params?.blockedId?.trim());
+        if (!parsedTarget.success) return { status: 400, headers, jsonBody: { error: "Invalid member ID." } };
+        const unblocked = await chatStore.unblockRoomMember(uid, roomId, parsedTarget.data);
+        if (!unblocked.ok) return { status: unblocked.status, headers, jsonBody: { error: unblocked.error } };
         return { status: 200, headers, jsonBody: { ok: true } };
       }
 
@@ -347,6 +365,13 @@ export function createHandlers(dependencies: Dependencies = {
         }
         const parsed = roomMessageRequestSchema.safeParse(raw);
         if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a message of 1-2,000 characters." } };
+        const mentions = [...new Set(parsed.data.mentions ?? [])];
+        if (mentions.length > 0) {
+          // Only people who are in the group now can be mentioned. A removed member's ID is refused.
+          const roster = await chatStore.listRoomMembers(uid, roomId);
+          const currentIds = new Set((roster ?? []).map((item) => item.userId));
+          if (mentions.some((id) => !currentIds.has(id))) return { status: 400, headers, jsonBody: { error: "Only current members of this group can be mentioned." } };
+        }
         if (!canPostRoomMessage(authResult.user.sub)) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "You are sending messages too quickly. Please wait a minute." } };
         const message = await chatStore.appendMessage(storeUser, roomId, {
           id: parsed.data.clientMessageId ?? randomUUID(),
@@ -358,6 +383,7 @@ export function createHandlers(dependencies: Dependencies = {
           includeWeb: parsed.data.includeWeb,
           sections: [],
           status: "complete",
+          mentions: mentions.length > 0 ? mentions : undefined,
           createdAt: Date.now()
         });
         void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message });
@@ -711,6 +737,7 @@ export function createHandlers(dependencies: Dependencies = {
     conversationMessages: (request: HttpRequest) => handle(request, "conversationMessages"),
     rooms: (request: HttpRequest) => handle(request, "rooms"),
     roomMembers: (request: HttpRequest) => handle(request, "roomMembers"),
+    roomBlocks: (request: HttpRequest) => handle(request, "roomBlocks"),
     roomInvites: (request: HttpRequest) => handle(request, "roomInvites"),
     roomMessages: (request: HttpRequest) => handle(request, "roomMessages"),
     roomAsk: (request: HttpRequest) => handle(request, "roomAsk"),

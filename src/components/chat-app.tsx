@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
+import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
@@ -10,12 +11,16 @@ import {
   deleteCloudConversation,
   fetchCloudConversations,
   fetchConversationMessages,
+  fetchRoomBlocks,
   fetchRoomMembers,
   importLocalConversations,
+  isRoomRevoked,
   joinRoomByCode,
   leaveRoom,
+  removeRoomMember,
   sendRoomMessage,
-  toLocalMessage
+  toLocalMessage,
+  unblockRoomMember
 } from "@/lib/chats-api";
 import { connectRoomRealtime, negotiateRoomRealtime } from "@/lib/realtime";
 import { readChatStream } from "@/lib/stream";
@@ -26,6 +31,8 @@ import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
+import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
 
 const suggestions = [
@@ -59,6 +66,13 @@ function syncChatUrl(id: string | null, replace = false) {
 const pendingJoinStorageKey = "pluto-pending-join-code";
 const roomSeenStorageKey = "pluto-room-seen-v1";
 const sidebarCollapsedStorageKey = "pluto-sidebar-collapsed-v1";
+const viewerIdStorageKey = "pluto-viewer-id-v1";
+
+// The viewer's own room user ID. Remembered so a reload can tell this viewer's group messages apart before the list loads.
+function readStoredViewerId(): string | null {
+  if (typeof window === "undefined") return null;
+  try { return localStorage.getItem(viewerIdStorageKey); } catch { return null; }
+}
 
 function readJoinCodeFromLocation(): string | null {
   if (typeof window === "undefined") return null;
@@ -105,6 +119,14 @@ export function ChatApp() {
     if (ready) document.documentElement.removeAttribute("data-session");
   }, [ready]);
   const [question, setQuestion] = useState("");
+  // The @mention list in group rooms: the caret, the highlighted option, and the @ the user closed with Escape or a pick.
+  const [caret, setCaret] = useState(0);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const [mentionDismissedAt, setMentionDismissedAt] = useState<number | null>(null);
+  // Members picked from the list. Only those whose @name is still in the message are sent as mentions.
+  const pickedMentions = useRef<{ userId: string; label: string }[]>([]);
+  // Where the caret goes once a pick has put its text into the composer.
+  const pendingCaret = useRef<number | null>(null);
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -117,6 +139,7 @@ export function ChatApp() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [cloudAvailable, setCloudAvailable] = useState(false);
+  const [viewerId, setViewerId] = useState<string | null>(readStoredViewerId);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
   const [importing, setImporting] = useState(false);
   const [groupPanelOpen, setGroupPanelOpen] = useState(false);
@@ -124,6 +147,27 @@ export function ChatApp() {
   const [groupBusy, setGroupBusy] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
+  // Removed members are kept per room, so a list from one room never shows up in another.
+  const [roomBlockState, setRoomBlockState] = useState<{ roomId: string; blocks: RoomBlock[] } | null>(null);
+  const [memberAction, setMemberAction] = useState<string | null>(null);
+  const [memberNotice, setMemberNotice] = useState("");
+  const [memberError, setMemberError] = useState("");
+  const membersPanel = useRef<HTMLDivElement>(null);
+  // Ends this viewer's access to a study group after the server confirms they were removed. Callers check first, so a
+  // network blip never closes the room.
+  const endRoomAccess = useCallback((roomId: string) => {
+    cloudLoadedIds.current.delete(roomId);
+    setConversations((items) => items.filter((item) => item.id !== roomId));
+    setActiveId(null);
+    syncChatUrl(null, true);
+    setMembersOpen(false);
+    setRoomMembers([]);
+    setRoomBlockState(null);
+    setMemberAction(null);
+    setMemberNotice("");
+    setMemberError("");
+    setError("You no longer have access to this study group.");
+  }, []);
   const [inviteCopied, setInviteCopied] = useState(false);
   // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
   const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
@@ -140,6 +184,13 @@ export function ChatApp() {
   const bottom = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const useWeb = includeWeb && webAvailable;
+
+  // After a pick, moves the caret to just after the inserted name once the textarea holds the new text.
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null || !textarea.current) return;
+    textarea.current.setSelectionRange(pendingCaret.current, pendingCaret.current);
+    pendingCaret.current = null;
+  }, [question]);
 
   /* eslint-disable react-hooks/set-state-in-effect -- Restore browser-only state after hydration and report storage failures. */
   useEffect(() => {
@@ -226,6 +277,12 @@ export function ChatApp() {
     return () => { cancelled = true; };
   }, [authToken, authEmail]);
 
+  // Mirrors the group rooms in state so the cloud sync can tell a removed group from a direct chat kept on this device.
+  const groupRoomIds = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    groupRoomIds.current = new Set(conversations.filter((item) => item.type === "group").map((item) => item.id));
+  }, [conversations]);
+
   // Sync conversation list from cloud storage once signed in.
   useEffect(() => {
     if (!ready || !authToken) return;
@@ -234,10 +291,16 @@ export function ChatApp() {
       if (controller.signal.aborted || !result) return;
       setCloudAvailable(result.available);
       if (!result.available) return;
+      if (result.viewerId) {
+        setViewerId(result.viewerId);
+        try { localStorage.setItem(viewerIdStorageKey, result.viewerId); } catch { /* Ignore storage failures. */ }
+      }
       const cloudIds = new Set(result.conversations.map((item) => item.id));
       setConversations((localItems) => {
         const localById = new Map(localItems.map((item) => [item.id, item]));
-        const localOnly = localItems.filter((item) => !cloudIds.has(item.id) && item.messages.length > 0);
+        // Group rooms only live in the cloud. One missing from the list means this viewer was removed, so drop the local copy
+        // instead of keeping it or offering it for import as a direct chat.
+        const localOnly = localItems.filter((item) => item.type !== "group" && !cloudIds.has(item.id) && item.messages.length > 0);
         queueMicrotask(() => setPendingImport(localOnly));
         const merged: Conversation[] = result.conversations.map((summary) => {
           const cached = localById.get(summary.id);
@@ -257,8 +320,11 @@ export function ChatApp() {
       });
       setActiveId((current) => {
         if (pendingJoinCode) return current;
-        const next = current ?? result.conversations[0]?.id ?? null;
+        // If the open study group is no longer in the list, move on to the newest conversation rather than a room that cannot open.
+        const openRoomGone = current !== null && groupRoomIds.current.has(current) && !cloudIds.has(current);
+        const next = openRoomGone || current === null ? result.conversations[0]?.id ?? null : current;
         if (next) queueMicrotask(() => syncChatUrl(next, true));
+        else if (current) queueMicrotask(() => syncChatUrl(null, true));
         return next;
       });
     });
@@ -301,18 +367,28 @@ export function ChatApp() {
     if (cloudLoadedIds.current.has(activeId)) return;
     const controller = new AbortController();
     void fetchConversationMessages(authToken, activeId, { limit: 100 }, controller.signal).then((page) => {
-      if (controller.signal.aborted || !page) return;
+      if (controller.signal.aborted) return;
+      if (!page) {
+        // A removed member gets no messages back. Check the room list so an old study group closes instead of sitting empty.
+        if (groupRoomIds.current.has(activeId)) {
+          void isRoomRevoked(authToken, activeId, controller.signal).then((revoked) => {
+            if (revoked && !controller.signal.aborted) endRoomAccess(activeId);
+          });
+        }
+        return;
+      }
       cloudLoadedIds.current.add(activeId);
       const loaded = page.messages.map(toLocalMessage);
       setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: loaded } : item));
       setIncludeWeb(loaded.findLast((message) => message.role === "user")?.includeWeb ?? true);
     });
     return () => { controller.abort(); };
-  }, [cloudAvailable, authToken, activeId, busy]);
+  }, [cloudAvailable, authToken, activeId, busy, endRoomAccess]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const conversation = conversations.find((item) => item.id === activeId);
   const isGroupRoom = conversation?.type === "group";
+  const viewerIsOwner = conversation?.role === "owner";
   const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
@@ -371,8 +447,15 @@ export function ChatApp() {
               )
             );
           } else if (event.type === "members.changed") {
-            void fetchRoomMembers(authToken, activeId).then((list) => {
-              if (!list) return;
+            void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
+              if (controller.signal.aborted) return;
+              if (!list) {
+                // The server answers 404 once this viewer is no longer a member. Confirm with the list before closing the room.
+                void isRoomRevoked(authToken, activeId, controller.signal).then((revoked) => {
+                  if (revoked && !controller.signal.aborted) endRoomAccess(activeId);
+                });
+                return;
+              }
               setRoomMembers(list);
               setConversations((items) => items.map((item) => item.id === activeId ? { ...item, memberCount: list.length } : item));
             });
@@ -385,7 +468,7 @@ export function ChatApp() {
       disconnect?.();
       setWsConnected(false);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess]);
 
   // Active-tab incremental sync for group rooms (paused when tab is hidden or live WebSocket is connected).
   useEffect(() => {
@@ -395,7 +478,15 @@ export function ChatApp() {
       if (!active || document.visibilityState !== "visible") return;
       const options = hasLoadingMessage || !lastSeq ? { limit: 50 } : { after: lastSeq, limit: 50 };
       void fetchConversationMessages(authToken, activeId, options).then((page) => {
-        if (!active || !page || page.messages.length === 0) return;
+        if (!active) return;
+        if (!page) {
+          // A failed poll is either a network blip or a removal. Only the room list can tell them apart.
+          void isRoomRevoked(authToken, activeId).then((revoked) => {
+            if (revoked && active) endRoomAccess(activeId);
+          });
+          return;
+        }
+        if (page.messages.length === 0) return;
         const incoming = page.messages.map(toLocalMessage);
         setConversations((items) =>
           items.map((item) =>
@@ -412,7 +503,7 @@ export function ChatApp() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage, endRoomAccess]);
 
   // Mark active study group as read and persist seen timestamps for unread indicators.
   const activeUpdatedAt = conversation?.updatedAt;
@@ -440,6 +531,13 @@ export function ChatApp() {
       if (!active || document.visibilityState !== "visible") return;
       void fetchCloudConversations(authToken).then((result) => {
         if (!active || !result?.available) return;
+        const cloudIds = new Set(result.conversations.map((summary) => summary.id));
+        if (activeId && groupRoomIds.current.has(activeId) && !cloudIds.has(activeId)) {
+          // The open group is missing from this list. Confirm with a fresh list before closing it, since a join can finish after this request starts.
+          void isRoomRevoked(authToken, activeId).then((revoked) => {
+            if (revoked && active) endRoomAccess(activeId);
+          });
+        }
         setConversations((items) => {
           const byId = new Map(items.map((item) => [item.id, item]));
           const merged: Conversation[] = result.conversations.map((summary) => {
@@ -454,9 +552,9 @@ export function ChatApp() {
               messages: cached?.messages ?? []
             };
           });
-          const cloudIds = new Set(result.conversations.map((summary) => summary.id));
+          // Study groups only live in the cloud, so one missing from a successful list was removed. Keep only direct chats.
           for (const local of items) {
-            if (!cloudIds.has(local.id) && local.messages.length > 0) merged.push(local);
+            if (!cloudIds.has(local.id) && local.type !== "group" && local.messages.length > 0) merged.push(local);
           }
           merged.sort((a, b) => b.updatedAt - a.updatedAt);
           return merged.slice(0, 30);
@@ -465,7 +563,7 @@ export function ChatApp() {
     };
     const timer = window.setInterval(refreshList, 15000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [cloudAvailable, authToken, busy]);
+  }, [cloudAvailable, authToken, busy, activeId, endRoomAccess]);
 
   // Schedule silent Google One Tap token refresh 3 minutes before the 60-minute ID token expires.
   useEffect(() => {
@@ -494,9 +592,9 @@ export function ChatApp() {
     return () => window.clearTimeout(timer);
   }, [auth]);
 
-  // Load room members when member drawer is opened and sync memberCount immediately.
+  // Roster for the open study group: names and pictures for the message avatars, and the members panel. Also syncs memberCount.
   useEffect(() => {
-    if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
     void fetchRoomMembers(authToken, activeId, controller.signal).then((list) => {
       if (controller.signal.aborted || !list) return;
@@ -505,6 +603,17 @@ export function ChatApp() {
     });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom]);
+
+  // Owners also load the removed list while the members panel is open.
+  useEffect(() => {
+    if (!membersOpen || !cloudAvailable || !authToken || !activeId || !isGroupRoom || !viewerIsOwner) return;
+    const controller = new AbortController();
+    void fetchRoomBlocks(authToken, activeId, controller.signal).then((blocks) => {
+      if (controller.signal.aborted || !blocks) return;
+      setRoomBlockState({ roomId: activeId, blocks });
+    });
+    return () => { controller.abort(); };
+  }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom, viewerIsOwner]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
 
   useEffect(() => {
@@ -617,9 +726,11 @@ export function ChatApp() {
     track("sign_out");
     endSession();
     try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+    try { localStorage.removeItem(viewerIdStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
     cloudLoadedIds.current.clear();
     setCloudAvailable(false);
+    setViewerId(null);
     setPendingImport([]);
     setAuth(null);
     syncChatUrl(null, true);
@@ -695,6 +806,52 @@ export function ChatApp() {
     setRoomMembers([]);
   }
 
+  async function handleRemoveMember(member: RoomMember) {
+    if (!isAuthSessionValid(auth) || !activeId || memberAction || !canRemoveMember(viewerIsOwner, member)) return;
+    if (!window.confirm(`Remove ${member.displayName} from this study group? They lose access now and can rejoin only after you unblock them.`)) return;
+    const roomId = activeId;
+    setMemberAction(member.userId);
+    setMemberNotice("");
+    setMemberError("");
+    const result = await removeRoomMember(auth.token, roomId, member.userId);
+    setMemberAction(null);
+    if (!result.ok) {
+      setMemberError(result.error);
+      // The list may be stale (for example, the person already left), so reload it.
+      const list = await fetchRoomMembers(auth.token, roomId);
+      if (list) setRoomMembers(list);
+      return;
+    }
+    const remaining = roomMembers.filter((item) => item.userId !== member.userId);
+    setRoomMembers(remaining);
+    setConversations((items) => items.map((item) => item.id === roomId ? { ...item, memberCount: remaining.length } : item));
+    setRoomBlockState((state) => ({
+      roomId,
+      blocks: [
+        { userId: member.userId, displayName: member.displayName, blockedAt: Date.now() },
+        ...(state?.roomId === roomId ? state.blocks.filter((block) => block.userId !== member.userId) : [])
+      ]
+    }));
+    const blocks = await fetchRoomBlocks(auth.token, roomId);
+    if (blocks) setRoomBlockState({ roomId, blocks });
+    setMemberNotice(`Removed ${member.displayName}.`);
+    membersPanel.current?.focus();
+  }
+
+  async function handleUnblockMember(block: RoomBlock) {
+    if (!isAuthSessionValid(auth) || !activeId || !viewerIsOwner || memberAction) return;
+    const roomId = activeId;
+    setMemberAction(block.userId);
+    setMemberNotice("");
+    setMemberError("");
+    const result = await unblockRoomMember(auth.token, roomId, block.userId);
+    setMemberAction(null);
+    if (!result.ok) { setMemberError(result.error); return; }
+    setRoomBlockState((state) => state?.roomId === roomId ? { roomId, blocks: state.blocks.filter((item) => item.userId !== block.userId) } : state);
+    setMemberNotice(`${block.displayName} can join with an invite link again.`);
+    membersPanel.current?.focus();
+  }
+
   async function send(text = question) {
     const trimmed = text.trim();
     if (!trimmed || trimmed.length > 2000 || sending.current || !ready) return;
@@ -711,14 +868,17 @@ export function ChatApp() {
     const messageId = crypto.randomUUID();
 
     if (isGroupRoom && activeId) {
+      const mentions = mentionedUserIds(trimmed, pickedMentions.current).slice(0, maxMentionsPerMessage);
       const userMsg: Message = {
         id: userMessageId,
         role: "user",
+        senderId: viewerId ?? undefined,
         senderName: auth.name || "You",
         text: trimmed,
         includeWeb: useWeb,
         sections: [],
-        status: "complete"
+        status: "complete",
+        mentions: mentions.length > 0 ? mentions : undefined
       };
       cloudLoadedIds.current.add(id);
       setConversations((items) =>
@@ -730,7 +890,7 @@ export function ChatApp() {
       setBusy(true);
       setError("");
       try {
-        const sent = await sendRoomMessage(auth.token, id, { text: trimmed, includeWeb: useWeb, clientMessageId: userMessageId });
+        const sent = await sendRoomMessage(auth.token, id, { text: trimmed, includeWeb: useWeb, clientMessageId: userMessageId, mentions: mentions.length > 0 ? mentions : undefined });
         if ("error" in sent) {
           if (sent.status === 401) {
             try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
@@ -739,6 +899,7 @@ export function ChatApp() {
           setError(sent.error);
           return;
         }
+        pickedMentions.current = [];
         setConversations((items) =>
           items.map((item) =>
             item.id === id
@@ -865,6 +1026,73 @@ export function ChatApp() {
   const groupConversations = conversations.filter((item) => item.type === "group");
   const directConversations = conversations.filter((item) => item.type !== "group");
 
+  function renderAnswer(message: Message) {
+    return <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
+  }
+
+  // In a group room the @ list opens while the caret is in an @word that matches a member or Medeula.
+  const mentionQuery = isGroupRoom ? activeMentionQuery(question, caret) : null;
+  const mentionCandidates = mentionQuery ? mentionOptions(roomMembers.filter((member) => member.userId !== viewerId), mentionQuery.query) : [];
+  const mentionOpen = mentionQuery !== null && mentionQuery.start !== mentionDismissedAt && mentionCandidates.length > 0;
+  const activeMention = Math.min(mentionIndex, Math.max(0, mentionCandidates.length - 1));
+
+  function pickMention(option: MentionOption) {
+    if (!mentionQuery) return;
+    const next = insertMention(question, mentionQuery, caret, option.label);
+    if (option.kind === "member") pickedMentions.current.push({ userId: option.userId, label: option.label });
+    pendingCaret.current = next.caret;
+    setQuestion(next.text);
+    setCaret(next.caret);
+    setMentionIndex(0);
+    // Closes the list for this @ only. The next @ opens it again.
+    setMentionDismissedAt(mentionQuery.start);
+    textarea.current?.focus();
+  }
+
+  // The @medeula pill adds the mention at the start unless the message already has it. The list stays closed for that
+  // @, so the pill does not open it on an empty composer.
+  function addMedeulaMention() {
+    if (!question.toLowerCase().includes("@medeula")) {
+      const next = `@medeula ${question}`;
+      pendingCaret.current = next.length;
+      setQuestion(next);
+      setCaret(next.length);
+      setMentionDismissedAt(0);
+    }
+    textarea.current?.focus();
+  }
+
+  function handleComposerChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    const value = event.target.value;
+    setQuestion(value);
+    setCaret(event.target.selectionStart);
+    setMentionIndex(0);
+    // Once the @ the user closed is gone, the next @ opens the list again.
+    if (mentionDismissedAt !== null && value.charAt(mentionDismissedAt) !== "@") setMentionDismissedAt(null);
+  }
+
+  function handleComposerKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>) {
+    if (mentionOpen && mentionQuery) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        setMentionIndex((activeMention + step + mentionCandidates.length) % mentionCandidates.length);
+        return;
+      }
+      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        pickMention(mentionCandidates[activeMention]);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMentionDismissedAt(mentionQuery.start);
+        return;
+      }
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
+  }
+
   return <div className="app-shell">
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
@@ -948,14 +1176,18 @@ export function ChatApp() {
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
       </header>
-      {isGroupRoom && membersOpen && <div className="room-members-bar">
-        <div className="room-members-list">
-          {roomMembers.length === 0 ? <span className="muted">Loading members...</span> : roomMembers.map((member) => (
-            <span className="member-chip" key={member.userId}>{member.displayName}{member.role === "owner" ? <small>Owner</small> : null}</span>
-          ))}
-        </div>
-        <button type="button" className="room-leave-btn" onClick={() => void handleLeaveGroup()}>Leave group</button>
-      </div>}
+      {isGroupRoom && membersOpen && <RoomMembersPanel
+        members={roomMembers}
+        removed={roomBlockState && roomBlockState.roomId === activeId ? roomBlockState.blocks : []}
+        viewerIsOwner={viewerIsOwner}
+        busyUserId={memberAction}
+        notice={memberNotice}
+        error={memberError}
+        panelRef={membersPanel}
+        onRemove={(member) => void handleRemoveMember(member)}
+        onUnblock={(block) => void handleUnblockMember(block)}
+        onLeave={() => void handleLeaveGroup()}
+      />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
       <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
@@ -973,17 +1205,37 @@ export function ChatApp() {
           <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
           <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
           <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
-        </div>) : <div className="message-list">{messages.map((message) => message.role === "user"
-          ? <div className="user-message" key={message.id}><div className="user-label">{isGroupRoom ? (message.senderName || "MEMBER").toUpperCase() : "YOU"}<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
-          : <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>)}<div ref={bottom}/></div>}
+        </div>) : <div className="message-list">{messages.map((message) => {
+          if (isGroupRoom) {
+            const kind = roomMessageKind(message, viewerId);
+            // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
+            if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
+            const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
+            // Names come from the roster by ID, so a renamed member shows the current name. A member who has left is not highlighted.
+            const mentionLabels = (message.mentions ?? []).flatMap((id) => roomMembers.find((member) => member.userId === id)?.displayName ?? []);
+            return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} mentionLabels={mentionLabels} />;
+          }
+          return message.role === "user"
+            ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
+            : renderAnswer(message);
+        })}<div ref={bottom}/></div>}
       </div>
 
       <div className="composer-area">
         {error && <div className="request-error" role="alert">{error}<button aria-label="Dismiss message" onClick={() => setError("")}><Icon name="close" size={14}/></button></div>}
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+          {mentionOpen && <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mention a member">
+            {mentionCandidates.map((option, index) => <li key={option.kind === "medeula" ? "medeula" : option.userId} id={`mention-option-${index}`} role="option" aria-selected={index === activeMention} className={`mention-option ${index === activeMention ? "active" : ""}`} onMouseDown={(event) => event.preventDefault()} onClick={() => pickMention(option)}>
+              {option.kind === "medeula"
+                ? <span className="room-avatar" aria-hidden="true"><MedeulaMark small /></span>
+                : <RoomAvatar name={option.label} picture={option.picture} />}
+              <span className="mention-option-name">{option.kind === "medeula" ? "Medeula" : option.label}</span>
+              {option.kind === "medeula" && <small>Ask the AI</small>}
+            </li>)}
+          </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
-          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={(event) => setQuestion(event.target.value)} maxLength={2000} rows={2} disabled={busy} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
-          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={() => { setQuestion((prev) => prev.toLowerCase().includes("@medeula") ? prev : `@medeula ${prev}`); textarea.current?.focus(); }}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={2} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
