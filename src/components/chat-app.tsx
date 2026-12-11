@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { applyChatEventToSections, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomMember } from "@/lib/contract";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
@@ -99,6 +99,11 @@ export function ChatApp() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  // layout.tsx marks a signed-in visitor before hydration so the landing stays hidden. Clear the mark in the
+  // commit that shows the restored view, before the browser paints it.
+  useLayoutEffect(() => {
+    if (ready) document.documentElement.removeAttribute("data-session");
+  }, [ready]);
   const [question, setQuestion] = useState("");
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -120,6 +125,10 @@ export function ChatApp() {
   const [membersOpen, setMembersOpen] = useState(false);
   const [roomMembers, setRoomMembers] = useState<RoomMember[]>([]);
   const [inviteCopied, setInviteCopied] = useState(false);
+  // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
+  const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
+  const roomMenu = useRef<HTMLDivElement>(null);
+  const roomMenuButton = useRef<HTMLButtonElement>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [seenRooms, setSeenRooms] = useState<Record<string, number>>({});
@@ -304,6 +313,7 @@ export function ChatApp() {
 
   const conversation = conversations.find((item) => item.id === activeId);
   const isGroupRoom = conversation?.type === "group";
+  const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
   const hasLoadingMessage = messages.some((message) => message.status === "loading");
@@ -520,10 +530,30 @@ export function ChatApp() {
     });
   }
 
+  // While the room ⋯ menu is open, a tap outside it or Escape closes it.
+  useEffect(() => {
+    if (!roomMenuOpen) return;
+    const close = () => setRoomMenuOpenFor(null);
+    const onPointerDown = (event: PointerEvent) => {
+      if (!roomMenu.current?.contains(event.target as Node)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      roomMenuButton.current?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [roomMenuOpen]);
+
   function newChat() {
     if (sending.current) return;
     track("new_chat");
-    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false);
+    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
     syncChatUrl(null);
     textarea.current?.focus();
   }
@@ -801,9 +831,15 @@ export function ChatApp() {
   }
 
   if (!ready) {
-    return <div className="landing-shell landing-loading" aria-busy="true">
-      <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
-    </div>;
+    // Same markup as the prerendered HTML, so the landing heading is visible before any script runs.
+    return <LandingPage
+      showSignIn={false}
+      error={error}
+      hasPendingInvite={Boolean(pendingJoinCode)}
+      onDismissError={() => setError("")}
+      onCredential={handleCredential}
+      onError={(message) => setError(message)}
+    />;
   }
 
   if (!auth) {
@@ -873,22 +909,29 @@ export function ChatApp() {
     </aside>
 
     <main className="main-panel">
-      <header className="topbar">
+      <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
           <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
-          <span>{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</span>
+          <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
           <span className="topbar-divider">/</span>
           <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
-            <button type="button" className="room-action-btn" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
-            <button type="button" className="room-action-btn" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
+            <div className="room-menu-wrap" ref={roomMenu}>
+              <button ref={roomMenuButton} type="button" className="room-action-btn room-menu-btn" aria-label="Group actions" aria-expanded={roomMenuOpen} aria-controls="room-actions-panel" onClick={() => setRoomMenuOpenFor((current) => (current === activeId ? null : activeId))}>⋯</button>
+              <div className="room-menu-panel" id="room-actions-panel" hidden={!roomMenuOpen}>
+                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); void handleCopyInvite(); }}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
+                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); setMembersOpen((open) => !open); }}>Members ({conversation?.memberCount ?? 1})</button>
+              </div>
+            </div>
+            <button type="button" className="room-action-btn room-action-desktop" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
+            <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
-          {cloudAvailable && <div className="group-popover-wrap">
-            <button type="button" className={`room-action-btn group-trigger-btn ${groupPanelOpen ? "active" : ""}`} aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/>Study group</button>
+          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
+            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>

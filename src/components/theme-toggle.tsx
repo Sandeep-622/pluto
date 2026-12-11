@@ -12,11 +12,10 @@ export function ThemeToggle() {
       type="button"
       className="theme-toggle"
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-      aria-pressed={isDark}
       onClick={toggleTheme}
     >
       <Icon name={isDark ? "sun" : "moon"} size={14} />
-      <span>{isDark ? "Light" : "Dark"}</span>
+      <span className="theme-toggle-label">{isDark ? "Light mode" : "Dark mode"}</span>
     </button>
   );
 }

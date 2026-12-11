@@ -1,4 +1,6 @@
-import { z } from "zod";
+import { config, z } from "zod";
+
+config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
 import { answerHistoryTurn, feedbackReasonSchema, feedbackValueSchema, sectionStateSchema, type ChatRequest } from "./contract";
 
 export const messageSchema = z.object({
@@ -21,17 +23,21 @@ const conversationSchema = z.object({
 export type Conversation = z.infer<typeof conversationSchema>;
 export const historySchema = z.object({ version: z.literal(1), conversations: z.array(conversationSchema).max(30) });
 export const historyKey = "pluto-chats-v1";
+export const CHAT_RETENTION_DAYS = 15;
+export const CHAT_TTL_MS = CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-export function restoreHistory(value: string): Conversation[] {
+export function restoreHistory(value: string, now = Date.now()): Conversation[] {
   const data = historySchema.parse(JSON.parse(value));
-  return data.conversations.map((conversation) => ({
-    ...conversation,
-    messages: conversation.messages.map((message) => ({
-      ...message,
-      status: message.status === "loading" ? "stopped" : message.status,
-      sections: message.sections.map((section) => ({ ...section, status: section.status === "loading" ? "stopped" : section.status }))
-    }))
-  }));
+  return data.conversations
+    .filter((conversation) => !(conversation.updatedAt > 0 && now - conversation.updatedAt > CHAT_TTL_MS))
+    .map((conversation) => ({
+      ...conversation,
+      messages: conversation.messages.map((message) => ({
+        ...message,
+        status: message.status === "loading" ? "stopped" : message.status,
+        sections: message.sections.map((section) => ({ ...section, status: section.status === "loading" ? "stopped" : section.status }))
+      }))
+    }));
 }
 
 export function requestHistory(messages: Message[]): ChatRequest["history"] {

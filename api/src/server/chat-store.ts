@@ -109,7 +109,15 @@ export interface ChatStore {
   ): Promise<{ ok: true } | { ok: false; error: string; status: number }>;
   tryAcquireBotLock(conversationId: string, lockMs?: number, now?: number): Promise<string | undefined>;
   releaseBotLock(conversationId: string, lockId: string): Promise<void>;
+  purgeExpired(now?: number): Promise<{ conversationsPurged: number; messagesPurged: number; invitesPurged: number }>;
 }
+
+export type ChatStoreOptions = {
+  /** Retention window for stored conversations and messages in milliseconds. Defaults to 15 days. */
+  ttlMs?: number;
+  /** Clock used for expiry checks. Defaults to Date.now. */
+  now?: () => number;
+};
 
 type ConversationMetaRow = {
   partitionKey: string;
@@ -195,10 +203,25 @@ const INVITE_ROW_KEY = "invite";
 const INLINE_BYTE_LIMIT = 30_000;
 const MAX_ROOM_MEMBERS = 25;
 const DEFAULT_INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const DEFAULT_CHAT_TTL_DAYS = 15;
+export const DEFAULT_CHAT_TTL_MS = DEFAULT_CHAT_TTL_DAYS * 24 * 60 * 60 * 1000;
 // Must outlive the longest bot request (190 s timeout in http.ts) or a second answer could start while one is streaming.
 export const BOT_LOCK_MS = 200_000;
 // A retried send reuses its message id; only this recent window is searched so the check stays cheap.
 const DEDUPE_WINDOW_MS = 5 * 60_000;
+
+function resolveChatTtlMs(override?: number): number {
+  if (override !== undefined) return Math.max(0, override);
+  const raw = process.env.CHAT_TTL_DAYS?.trim();
+  if (!raw) return DEFAULT_CHAT_TTL_MS;
+  const days = Number.parseInt(raw, 10);
+  return Number.isFinite(days) && days > 0 ? days * 24 * 60 * 60 * 1000 : DEFAULT_CHAT_TTL_MS;
+}
+
+function isExpired(timestamp: number | undefined, currentNow: number, ttlMs: number): boolean {
+  const ts = Number(timestamp) || 0;
+  return ttlMs > 0 && ts > 0 && currentNow - ts > ttlMs;
+}
 
 function hashInviteCode(code: string): string {
   return createHash("sha256").update(code).digest("hex");
@@ -396,8 +419,11 @@ function previewText(text: string, sections: AnswerSection[]): string {
 }
 
 export function createAzureStorageChatStore(
-  provider: StorageProvider = createDefaultStorageProvider()
+  provider: StorageProvider = createDefaultStorageProvider(),
+  options: ChatStoreOptions = {}
 ): ChatStore {
+  const ttlMs = resolveChatTtlMs(options.ttlMs);
+  const getNow = options.now ?? (() => Date.now());
   async function encodePayload(
     conversationId: string,
     seq: string,
@@ -478,6 +504,48 @@ export function createAzureStorageChatStore(
     if (convTable) await convTable.deleteEntity(pk, META_ROW_KEY).catch(ignoreMissing);
   }
 
+  /** Removes a conversation along with all room member rows and per-user sidebar entries. */
+  async function purgeConversationCompletely(conversationId: string, ownerUserId?: string): Promise<void> {
+    const pk = safeKey(conversationId);
+    const membersTable = await provider.openTable(TABLES.roomMembers);
+    const userConvTable = await provider.openTable(TABLES.userConversations);
+    const memberUserIds = new Set<string>();
+    if (ownerUserId) memberUserIds.add(ownerUserId);
+
+    if (membersTable) {
+      const filter = `PartitionKey eq '${escapeOData(pk)}'`;
+      for await (const row of membersTable.listEntities<RoomMemberRow>({ queryOptions: { filter } })) {
+        if (row.userId) memberUserIds.add(row.userId);
+        await membersTable.deleteEntity(pk, row.rowKey).catch(ignoreMissing);
+      }
+    }
+    if (userConvTable) {
+      for (const uid of memberUserIds) {
+        await userConvTable.deleteEntity(safeKey(uid), pk).catch(ignoreMissing);
+      }
+    }
+    await purgeConversation(conversationId);
+  }
+
+  /** Lazily removes an expired conversation row (and its underlying data when safe). */
+  async function expireUserConversation(userId: string, row: UserConversationRow, currentNow: number): Promise<void> {
+    const conversationId = row.conversationId || row.rowKey;
+    const pk = safeKey(conversationId);
+    const userConvTable = await provider.openTable(TABLES.userConversations);
+    if (row.type === "group") {
+      const convTable = await provider.openTable(TABLES.conversations);
+      const meta = convTable ? await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY) : undefined;
+      if (!meta || isExpired(meta.updatedAt || meta.createdAt, currentNow, ttlMs)) {
+        await purgeConversationCompletely(conversationId, meta?.createdBy ?? userId);
+      } else if (userConvTable) {
+        await userConvTable.deleteEntity(safeKey(userId), pk).catch(ignoreMissing);
+      }
+      return;
+    }
+    if (userConvTable) await userConvTable.deleteEntity(safeKey(userId), pk).catch(ignoreMissing);
+    await purgeConversation(conversationId);
+  }
+
   /**
    * The one way a member leaves a group (leaving, being removed, or deleting the group from their sidebar).
    * Removes both of their rows, hands ownership to the longest-standing member when the owner goes, refreshes the
@@ -517,10 +585,19 @@ export function createAzureStorageChatStore(
     async listConversations(userId: string, limit = 50): Promise<ConversationSummary[]> {
       const table = await provider.openTable(TABLES.userConversations);
       if (!table) return [];
+      const currentNow = getNow();
       const items: ConversationSummary[] = [];
+      const expired: UserConversationRow[] = [];
       const filter = `PartitionKey eq '${escapeOData(safeKey(userId))}'`;
       for await (const entity of table.listEntities<UserConversationRow>({ queryOptions: { filter } })) {
+        if (isExpired(entity.updatedAt || entity.createdAt, currentNow, ttlMs)) {
+          expired.push(entity);
+          continue;
+        }
         items.push(toSummary(entity));
+      }
+      for (const row of expired) {
+        await expireUserConversation(userId, row, currentNow).catch(() => undefined);
       }
       items.sort((a, b) => b.updatedAt - a.updatedAt);
       return items.slice(0, Math.max(1, Math.min(limit, 100)));
@@ -530,14 +607,20 @@ export function createAzureStorageChatStore(
       const table = await provider.openTable(TABLES.userConversations);
       if (!table) return undefined;
       const row = await findEntity<UserConversationRow>(table, safeKey(userId), safeKey(conversationId));
-      return row ? toSummary(row) : undefined;
+      if (!row) return undefined;
+      const currentNow = getNow();
+      if (isExpired(row.updatedAt || row.createdAt, currentNow, ttlMs)) {
+        await expireUserConversation(userId, row, currentNow).catch(() => undefined);
+        return undefined;
+      }
+      return toSummary(row);
     },
 
     async ensureDirectConversation(
       user: StoreUser,
       conversationId: string,
       title: string,
-      now = Date.now()
+      now = getNow()
     ): Promise<ConversationSummary> {
       const convTable = await provider.openTable(TABLES.conversations);
       const userConvTable = await provider.openTable(TABLES.userConversations);
@@ -555,9 +638,18 @@ export function createAzureStorageChatStore(
       const pk = safeKey(conversationId);
       const uid = safeKey(user.userId);
       const existingMember = await findEntity<UserConversationRow>(userConvTable, uid, pk);
-      if (existingMember) return toSummary(existingMember);
+      if (existingMember) {
+        if (!isExpired(existingMember.updatedAt || existingMember.createdAt, now, ttlMs)) {
+          return toSummary(existingMember);
+        }
+        await expireUserConversation(user.userId, existingMember, now).catch(() => undefined);
+      }
 
-      const existingMeta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+      let existingMeta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
+      if (existingMeta && isExpired(existingMeta.updatedAt || existingMeta.createdAt, now, ttlMs)) {
+        await purgeConversationCompletely(conversationId, existingMeta.createdBy).catch(() => undefined);
+        existingMeta = undefined;
+      }
       // A group's id is never reusable as a direct chat, even by its creator (that would silently flip its type).
       if (existingMeta && (existingMeta.createdBy !== user.userId || existingMeta.type === "group")) {
         throw new ForbiddenConversationError();
@@ -607,9 +699,24 @@ export function createAzureStorageChatStore(
       if (options.after) clauses.push(`RowKey gt '${escapeOData(options.after)}'`);
       const filter = clauses.join(" and ");
 
+      const currentNow = getNow();
       const rows: MessageRow[] = [];
+      const expiredRows: MessageRow[] = [];
       for await (const entity of msgTable.listEntities<MessageRow>({ queryOptions: { filter } })) {
+        if (isExpired(entity.createdAt, currentNow, ttlMs)) {
+          expiredRows.push(entity);
+          continue;
+        }
         rows.push(entity);
+      }
+      if (expiredRows.length > 0) {
+        const blobs = await provider.openBlobContainer();
+        for (const row of expiredRows) {
+          if (row.blobRef && blobs) {
+            await blobs.deleteBlob(row.blobRef).catch(() => undefined);
+          }
+          await msgTable.deleteEntity(pk, row.rowKey).catch(ignoreMissing);
+        }
       }
       rows.sort((a, b) => a.rowKey.localeCompare(b.rowKey));
 
@@ -638,7 +745,7 @@ export function createAzureStorageChatStore(
       const msgTable = await provider.openTable(TABLES.messages);
       const convTable = await provider.openTable(TABLES.conversations);
       const userConvTable = await provider.openTable(TABLES.userConversations);
-      const createdAt = message.createdAt ?? Date.now();
+      const createdAt = message.createdAt ?? getNow();
       const seq = buildMessageSeq(createdAt, message.id);
 
       if (msgTable) {
@@ -786,7 +893,7 @@ export function createAzureStorageChatStore(
       const convTable = await provider.openTable(TABLES.conversations);
       const userConvTable = await provider.openTable(TABLES.userConversations);
       const cleanTitle = title.trim().slice(0, 100);
-      const now = Date.now();
+      const now = getNow();
       if (convTable) {
         await convTable.upsertEntity(
           { partitionKey: safeKey(conversationId), rowKey: META_ROW_KEY, title: cleanTitle, updatedAt: now },
@@ -821,7 +928,9 @@ export function createAzureStorageChatStore(
       conversations: ImportConversationInput[]
     ): Promise<{ imported: number }> {
       let imported = 0;
+      const currentNow = getNow();
       for (const conversation of conversations) {
+        if (isExpired(conversation.updatedAt, currentNow, ttlMs)) continue;
         const existing = await this.assertMember(user.userId, conversation.id);
         if (existing) continue;
         try {
@@ -856,7 +965,7 @@ export function createAzureStorageChatStore(
       return { imported };
     },
 
-    async createGroupRoom(user: StoreUser, title: string, now = Date.now()): Promise<ConversationSummary> {
+    async createGroupRoom(user: StoreUser, title: string, now = getNow()): Promise<ConversationSummary> {
       const conversationId = randomUUID();
       const pk = safeKey(conversationId);
       const uid = safeKey(user.userId);
@@ -951,7 +1060,7 @@ export function createAzureStorageChatStore(
       const invitesTable = await provider.openTable(TABLES.invites);
       if (!invitesTable) return undefined;
       const code = randomBytes(18).toString("base64url");
-      const now = Date.now();
+      const now = getNow();
       const expiresAt = now + ttlMs;
       const row: RoomInviteRow = {
         partitionKey: hashInviteCode(code),
@@ -968,7 +1077,7 @@ export function createAzureStorageChatStore(
     async joinRoomByInvite(
       user: StoreUser,
       code: string,
-      now = Date.now()
+      now = getNow()
     ): Promise<{ conversation: ConversationSummary; alreadyMember: boolean } | { error: string; status: number }> {
       const invitesTable = await provider.openTable(TABLES.invites);
       const convTable = await provider.openTable(TABLES.conversations);
@@ -986,6 +1095,10 @@ export function createAzureStorageChatStore(
       const uid = safeKey(user.userId);
       const meta = await findEntity<ConversationMetaRow>(convTable, pk, META_ROW_KEY);
       if (!meta || meta.type !== "group") return { error: "Group room no longer exists.", status: 404 };
+      if (isExpired(meta.updatedAt || meta.createdAt, now, ttlMs)) {
+        await purgeConversationCompletely(invite.conversationId, meta.createdBy).catch(() => undefined);
+        return { error: "Group room no longer exists.", status: 404 };
+      }
 
       const existing = await findEntity<UserConversationRow>(userConvTable, uid, pk);
       if (existing) {
@@ -1148,7 +1261,7 @@ export function createAzureStorageChatStore(
       return { ok: true };
     },
 
-    async tryAcquireBotLock(conversationId: string, lockMs = BOT_LOCK_MS, now = Date.now()): Promise<string | undefined> {
+    async tryAcquireBotLock(conversationId: string, lockMs = BOT_LOCK_MS, now = getNow()): Promise<string | undefined> {
       const convTable = await provider.openTable(TABLES.conversations);
       if (!convTable) return randomUUID();
       const pk = safeKey(conversationId);
@@ -1186,6 +1299,75 @@ export function createAzureStorageChatStore(
         { partitionKey: pk, rowKey: META_ROW_KEY, botLockId: "", botBusyUntil: 0 },
         "Merge"
       );
+    },
+
+    async purgeExpired(now = getNow()): Promise<{ conversationsPurged: number; messagesPurged: number; invitesPurged: number }> {
+      let conversationsPurged = 0;
+      let messagesPurged = 0;
+      let invitesPurged = 0;
+
+      if (ttlMs > 0) {
+        const convTable = await provider.openTable(TABLES.conversations);
+        if (convTable) {
+          const expiredConvs: ConversationMetaRow[] = [];
+          for await (const row of convTable.listEntities<ConversationMetaRow>()) {
+            if (row.rowKey === META_ROW_KEY && isExpired(row.updatedAt || row.createdAt, now, ttlMs)) {
+              expiredConvs.push(row);
+            }
+          }
+          for (const conv of expiredConvs) {
+            await purgeConversationCompletely(conv.partitionKey, conv.createdBy);
+            conversationsPurged += 1;
+          }
+        }
+
+        const userConvTable = await provider.openTable(TABLES.userConversations);
+        if (userConvTable) {
+          const expiredUserRows: UserConversationRow[] = [];
+          for await (const row of userConvTable.listEntities<UserConversationRow>()) {
+            if (isExpired(row.updatedAt || row.createdAt, now, ttlMs)) {
+              expiredUserRows.push(row);
+            }
+          }
+          for (const row of expiredUserRows) {
+            await userConvTable.deleteEntity(row.partitionKey, row.rowKey).catch(ignoreMissing);
+          }
+        }
+
+        const msgTable = await provider.openTable(TABLES.messages);
+        if (msgTable) {
+          const blobs = await provider.openBlobContainer();
+          const expiredMsgs: MessageRow[] = [];
+          for await (const row of msgTable.listEntities<MessageRow>()) {
+            if (isExpired(row.createdAt, now, ttlMs)) {
+              expiredMsgs.push(row);
+            }
+          }
+          for (const row of expiredMsgs) {
+            if (row.blobRef && blobs) {
+              await blobs.deleteBlob(row.blobRef).catch(() => undefined);
+            }
+            await msgTable.deleteEntity(row.partitionKey, row.rowKey).catch(ignoreMissing);
+            messagesPurged += 1;
+          }
+        }
+      }
+
+      const invitesTable = await provider.openTable(TABLES.invites);
+      if (invitesTable) {
+        const expiredInvites: RoomInviteRow[] = [];
+        for await (const row of invitesTable.listEntities<RoomInviteRow>()) {
+          if (Number(row.expiresAt) > 0 && Number(row.expiresAt) < now) {
+            expiredInvites.push(row);
+          }
+        }
+        for (const row of expiredInvites) {
+          await invitesTable.deleteEntity(row.partitionKey, row.rowKey).catch(ignoreMissing);
+          invitesPurged += 1;
+        }
+      }
+
+      return { conversationsPurged, messagesPurged, invitesPurged };
     }
   };
 }

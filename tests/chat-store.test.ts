@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createAzureStorageChatStore,
+  DEFAULT_CHAT_TTL_DAYS,
+  DEFAULT_CHAT_TTL_MS,
   ForbiddenConversationError,
   type BlobContainerLike,
   type StorageProvider,
@@ -86,7 +88,7 @@ function createInMemoryStorageProvider() {
 describe("AzureStorageChatStore", () => {
   it("persists direct conversations, appends messages in order, and enforces ownership", async () => {
     const { provider } = createInMemoryStorageProvider();
-    const store = createAzureStorageChatStore(provider);
+    const store = createAzureStorageChatStore(provider, { now: () => 20_000 });
     const alice = { userId: "user-alice", name: "Dr. Alice" };
     const bob = { userId: "user-bob", name: "Dr. Bob" };
 
@@ -132,7 +134,7 @@ describe("AzureStorageChatStore", () => {
 
   it("overflows large payloads (>30KB) to Blob Storage and cleans up blobs on delete", async () => {
     const { provider, blobs } = createInMemoryStorageProvider();
-    const store = createAzureStorageChatStore(provider);
+    const store = createAzureStorageChatStore(provider, { now: () => 20_000 });
     const alice = { userId: "user-alice", name: "Dr. Alice" };
     const largeText = "A".repeat(45_000);
 
@@ -162,7 +164,7 @@ describe("AzureStorageChatStore", () => {
 
   it("supports cursor pagination (after/before), rename, feedback updates, and idempotent import", async () => {
     const { provider } = createInMemoryStorageProvider();
-    const store = createAzureStorageChatStore(provider);
+    const store = createAzureStorageChatStore(provider, { now: () => 20_000 });
     const alice = { userId: "user-alice", name: "Dr. Alice" };
 
     const firstImport = await store.importConversations(alice, [
@@ -207,7 +209,7 @@ describe("AzureStorageChatStore", () => {
 
   it("supports group rooms, hashed invites, member management, preview fan-out, and bot locking", async () => {
     const { provider } = createInMemoryStorageProvider();
-    const store = createAzureStorageChatStore(provider);
+    const store = createAzureStorageChatStore(provider, { now: () => 20_000 });
     const alice = { userId: "user-alice", name: "Dr. Alice" };
     const bob = { userId: "user-bob", name: "Dr. Bob" };
 
@@ -260,5 +262,120 @@ describe("AzureStorageChatStore", () => {
     const selfLeave = await store.removeRoomMember(bob.userId, room.id, bob.userId);
     expect(selfLeave.ok).toBe(true);
     expect(await store.listRoomMembers(alice.userId, room.id)).toHaveLength(1);
+  });
+
+  it("enforces a 15-day TTL on conversations, messages, blobs, imports, and scheduled purge", async () => {
+    expect(DEFAULT_CHAT_TTL_DAYS).toBe(15);
+    expect(DEFAULT_CHAT_TTL_MS).toBe(15 * 24 * 60 * 60 * 1000);
+
+    const DAY = 24 * 60 * 60 * 1000;
+    let clock = 1_700_000_000_000;
+    const { provider, tables, blobs } = createInMemoryStorageProvider();
+    const store = createAzureStorageChatStore(provider, { now: () => clock });
+    const alice = { userId: "user-alice", name: "Dr. Alice" };
+    const bob = { userId: "user-bob", name: "Dr. Bob" };
+
+    // Create a direct chat with a large blob payload at day 0
+    await store.ensureDirectConversation(alice, "conv-old", "Old direct chat", clock);
+    await store.appendMessage(alice, "conv-old", {
+      id: "old-blob-msg",
+      role: "assistant",
+      senderType: "assistant",
+      senderId: "medeula",
+      senderName: "Medeula",
+      text: "",
+      includeWeb: false,
+      sections: [{ kind: "books", text: "X".repeat(40_000), sources: [], status: "complete" }],
+      status: "complete",
+      createdAt: clock
+    });
+
+    // Create an active direct chat at day 0 and add a fresh message at day 10
+    await store.ensureDirectConversation(alice, "conv-active", "Active chat", clock);
+    await store.appendMessage(alice, "conv-active", {
+      id: "msg-day-0",
+      role: "user",
+      senderType: "user",
+      senderId: alice.userId,
+      text: "Day 0 message",
+      includeWeb: false,
+      sections: [],
+      status: "complete",
+      createdAt: clock
+    });
+
+    // Create a group room at day 0 that Bob joins
+    const room = await store.createGroupRoom(alice, "Old study group", clock);
+    const invite = await store.createRoomInvite(alice.userId, room.id, 7 * DAY);
+    await store.joinRoomByInvite(bob, invite!.code, clock + 1000);
+
+    // Advance to day 10 and post a fresh message in conv-active
+    clock += 10 * DAY;
+    await store.appendMessage(alice, "conv-active", {
+      id: "msg-day-10",
+      role: "user",
+      senderType: "user",
+      senderId: alice.userId,
+      text: "Day 10 message",
+      includeWeb: false,
+      sections: [],
+      status: "complete",
+      createdAt: clock
+    });
+
+    // At day 15 exactly (not yet > 15 days), all 3 conversations are still present
+    clock += 5 * DAY;
+    expect(await store.listConversations(alice.userId)).toHaveLength(3);
+
+    // Advance 1 minute past day 15: conv-old and Old study group expire, conv-active stays
+    clock += 60_000;
+    expect(blobs.size).toBe(1);
+
+    // Import skips conversations older than 15 days
+    const importRes = await store.importConversations(alice, [
+      {
+        id: "conv-stale-import",
+        title: "Stale local chat",
+        updatedAt: clock - 16 * DAY,
+        messages: [{ id: "m-stale", role: "user", text: "old", includeWeb: false, sections: [], status: "complete" }]
+      }
+    ]);
+    expect(importRes.imported).toBe(0);
+
+    // listConversations filters out expired conversations and lazily purges conv-old + its blob
+    const listed = await store.listConversations(alice.userId);
+    expect(listed.map((c) => c.id)).toEqual(["conv-active"]);
+    expect(blobs.size).toBe(0);
+    expect(await store.assertMember(alice.userId, "conv-old")).toBeUndefined();
+    expect(await store.assertMember(bob.userId, room.id)).toBeUndefined();
+
+    // Inside conv-active, the day-0 message (>15 days old) is filtered out and lazily deleted, while day-10 stays
+    const activePage = await store.listMessages(alice.userId, "conv-active");
+    expect(activePage?.messages.map((m) => m.id)).toEqual(["msg-day-10"]);
+
+    // Create another expired conversation + invite without reading them, then run scheduled purgeExpired
+    const staleTime = clock - 20 * DAY;
+    await store.ensureDirectConversation(bob, "conv-unvisited", "Unvisited old chat", staleTime);
+    await store.appendMessage(bob, "conv-unvisited", {
+      id: "unvisited-msg",
+      role: "user",
+      senderType: "user",
+      senderId: bob.userId,
+      text: "Never read again",
+      includeWeb: false,
+      sections: [],
+      status: "complete",
+      createdAt: staleTime
+    });
+
+    const purged = await store.purgeExpired(clock);
+    expect(purged.conversationsPurged).toBe(1);
+    expect(purged.invitesPurged).toBe(1);
+    expect(tables.get("plutoconversations")?.has("conv-unvisited::meta")).toBe(false);
+    expect(tables.get("plutouserconversations")?.has("user-bob::conv-unvisited")).toBe(false);
+    // conv-active and its day-10 message remain intact
+    expect(tables.get("plutoconversations")?.has("conv-active::meta")).toBe(true);
+    const stillActive = await store.listMessages(alice.userId, "conv-active");
+    expect(stillActive?.messages.map((m) => m.id)).toEqual(["msg-day-10"]);
   });
 });

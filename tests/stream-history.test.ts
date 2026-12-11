@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { readChatStream } from "@/lib/stream";
-import { requestHistory, restoreHistory, type Message } from "@/lib/history";
+import { CHAT_TTL_MS, requestHistory, restoreHistory, type Message } from "@/lib/history";
 import { applyChatEventToSections, streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
 
 describe("chat transport and history", () => {
@@ -16,10 +16,19 @@ describe("chat transport and history", () => {
   it("does not report a truncated stream as completed", async () => {
     await expect(readChatStream(new Response('{"type":"start","section":"books"}\n'), () => {})).rejects.toThrow("before the answer finished");
   });
-  it("restores unfinished answers as stopped", () => {
+  it("restores unfinished answers as stopped and drops chats older than 15 days", () => {
+    const now = 1_700_000_000_000;
     const messages = [{ id: "answer", role: "assistant", text: "", includeWeb: true, status: "loading", sections: [{ kind: "web", text: "Partial", sources: [], status: "loading" }] }];
-    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Question", updatedAt: 1, messages }] });
-    const answer = restoreHistory(saved)[0].messages[0];
+    const saved = JSON.stringify({
+      version: 1,
+      conversations: [
+        { id: "chat", title: "Question", updatedAt: now - 1000, messages },
+        { id: "expired-chat", title: "Old question", updatedAt: now - CHAT_TTL_MS - 1000, messages: [] }
+      ]
+    });
+    const restored = restoreHistory(saved, now);
+    expect(restored.map((c) => c.id)).toEqual(["chat"]);
+    const answer = restored[0].messages[0];
     expect(answer.status).toBe("stopped");
     expect(answer.sections[0].status).toBe("stopped");
     expect(answer.includeWeb).toBe(true);
@@ -34,8 +43,9 @@ describe("chat transport and history", () => {
       { id: "user", role: "user", text: "Show a nephron", includeWeb: true, status: "complete", sections: [] },
       { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections: [{ kind: "web", text: "Web explanation", sources: [], images: [image], imageNotice: "Image availability varies.", status: "complete" }] }
     ];
-    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Nephron", updatedAt: 1, messages }] });
-    expect(restoreHistory(saved)[0].messages[1].sections[0]).toMatchObject({ images: [image], imageNotice: "Image availability varies." });
+    const now = Date.now();
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Nephron", updatedAt: now, messages }] });
+    expect(restoreHistory(saved, now)[0].messages[1].sections[0]).toMatchObject({ images: [image], imageNotice: "Image availability varies." });
     expect(requestHistory(messages)).toEqual([{ role: "user", content: "Show a nephron", includeWeb: true }]);
     expect(streamEventSchema.safeParse({ type: "sources", section: "books", sources: [], images: [image] }).success).toBe(false);
     expect(streamEventSchema.safeParse({ type: "sources", section: "web", sources: [], images: Array(4).fill(image) }).success).toBe(false);
@@ -85,7 +95,7 @@ describe("chat transport and history", () => {
       { id: "user", role: "user", text: "Explain the topic", includeWeb: true, status: "complete", sections: [] },
       { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections }
     ];
-    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Topic", updatedAt: 1, messages }] });
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Topic", updatedAt: Date.now(), messages }] });
     const restored = restoreHistory(saved)[0].messages;
     expect(restored[1].sections).toEqual(sections);
     expect(requestHistory(restored)).toEqual([

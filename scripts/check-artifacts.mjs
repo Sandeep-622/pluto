@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
@@ -26,6 +26,8 @@ const gitFiles = execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standar
 const all = [...new Set([...publicFiles, ...backendFiles, ...gitFiles])];
 for (const path of all) {
   if (/(^|[\\/])\.env(?:$|\.)/.test(path) && !path.endsWith(".env.example")) throw new Error(`Unexpected environment file: ${path}`);
+  // Symlinks (such as the skill folders under .agents/) point at directories that are scanned on their own; reading them fails with EISDIR.
+  if ((await lstat(path).catch(() => null))?.isSymbolicLink()) continue;
   const content = await readFile(path, "utf8").catch((error) => {
     if (error.code === "ENOENT" && gitFiles.includes(path)) return "";
     throw error;

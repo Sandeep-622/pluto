@@ -7,12 +7,14 @@ import { ThemeToggle } from "./theme-toggle";
 export function LandingPage({
   error,
   hasPendingInvite = false,
+  showSignIn = true,
   onDismissError,
   onCredential,
   onError
 }: {
   error: string;
   hasPendingInvite?: boolean;
+  showSignIn?: boolean;
   onDismissError: () => void;
   onCredential: (credential: string) => void;
   onError: (message: string) => void;
@@ -25,7 +27,7 @@ export function LandingPage({
       </div>
       <div className="landing-header-actions">
         <ThemeToggle />
-        <div className="landing-badge"><span />MEDICAL READING ROOM<b>POC</b></div>
+        <div className="landing-badge"><span /><span className="landing-badge-text">MEDICAL READING ROOM</span><b>POC</b></div>
       </div>
     </header>
 
@@ -77,7 +79,9 @@ export function LandingPage({
         </div>}
 
         <div className="landing-signin-slot">
-          <GoogleSignInButton onCredential={onCredential} onError={onError} />
+          {showSignIn
+            ? <GoogleSignInButton onCredential={onCredential} onError={onError} />
+            : <div className="google-signin-wrap" aria-hidden="true" />}
         </div>
 
         <p className="landing-card-note">

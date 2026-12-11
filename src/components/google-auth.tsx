@@ -24,6 +24,12 @@ declare global {
 }
 
 const gsiScriptSrc = "https://accounts.google.com/gsi/client";
+// Google's initialize() is global and keeps a single callback. It is called once per client ID, so the callback
+// reads the handlers of the most recently mounted button (a remount after sign-out must not reuse stale props).
+let initializedClientId: string | undefined;
+let activeHandlers:
+  | { onCredential: { current: (credential: string) => void }; onError: { current: (message: string) => void } }
+  | undefined;
 
 function readClientId(): { clientId?: string; configError?: string } {
   try {
@@ -51,6 +57,7 @@ export function GoogleSignInButton({
   useEffect(() => {
     onCredentialRef.current = onCredential;
     onErrorRef.current = onError;
+    activeHandlers = { onCredential: onCredentialRef, onError: onErrorRef };
   }, [onCredential, onError]);
 
   useEffect(() => {
@@ -62,13 +69,16 @@ export function GoogleSignInButton({
       const gsi = window.google?.accounts?.id;
       if (!gsi) return;
       buttonRef.current.innerHTML = "";
-      gsi.initialize({
-        client_id: clientId,
-        callback: (response) => {
-          if (response.credential) onCredentialRef.current(response.credential);
-          else onErrorRef.current("Google sign-in did not return a credential. Please try again.");
-        }
-      });
+      if (initializedClientId !== clientId) {
+        initializedClientId = clientId;
+        gsi.initialize({
+          client_id: clientId,
+          callback: (response) => {
+            if (response.credential) activeHandlers?.onCredential.current(response.credential);
+            else activeHandlers?.onError.current("Google sign-in did not return a credential. Please try again.");
+          }
+        });
+      }
       gsi.renderButton(buttonRef.current, {
         theme: resolvedTheme === "dark" ? "filled_black" : "outline",
         size: "large",

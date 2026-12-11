@@ -44,7 +44,7 @@ function Section({ section, includeWeb, onCitationClick }: { section: AnswerSect
   const allowedLinks = new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : []));
   const combined = section.kind === "combined";
   return <section className="answer-section" aria-label={combined ? "Answer" : section.kind === "web" ? "Web findings" : "From the books"}>
-    {!combined && (includeWeb || section.kind === "web") && <h3 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h3>}
+    {!combined && ((includeWeb || section.kind === "web") ? <h2 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h2> : <h2 className="sr-only">From the books</h2>)}
     {!section.text && section.status === "loading" && <p className="thinking" role="status">{combined ? "Researching book and web sources" : section.kind === "web" ? "Searching the web" : "Reading relevant passages"}<span className="dots">...</span></p>}
     {combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown components={{
@@ -74,7 +74,7 @@ function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; no
   }).slice(0, 3);
   if (!safeImages.length) return null;
   return <div className="web-images" role="region" aria-label="Web images and flowcharts">
-    <h4>Web images and flowcharts</h4>
+    <h3>Web images and flowcharts</h3>
     {safeImages.length > 0 && <p className="web-images-note">Images and published flowcharts load from external websites, not your books. Check the source, date, patient population and usage rights; these visuals are not verified medical guidance or a personal treatment plan.</p>}
     <div className="web-image-list">{safeImages.map((image, index) => <WebImageCard key={image.url} image={image} index={index} onCitationClick={onCitationClick} onOpen={(src) => setSelected({ image, src })} />)}</div>
     {notice && <p className="web-images-note" role="status">{notice}</p>}

@@ -1,4 +1,7 @@
-import { z } from "zod";
+import { config, z } from "zod";
+
+// Zod's JIT probe calls `new Function`, which the app's Content-Security-Policy (no 'unsafe-eval') reports as a violation. Zod falls back to the same non-JIT parser either way, so turn the JIT off before any schema is built.
+config({ jitless: true });
 
 export const authStorageKey = "pluto-google-auth-v1";
 
