@@ -96,3 +96,22 @@ export function resetRoomBotQuotas(): void {
   roomBotBuckets.clear();
   userBotBuckets.clear();
 }
+
+const verificationBuckets = new Map<string, { started: number; count: number }>();
+
+/** Per-account cap on doctor-verification submissions. Each one can store two 10 MB documents, and failed attempts count too. */
+export function allowVerificationSubmission(userId: string, nowMs = Date.now()): boolean {
+  const limit = positiveIntEnv("VERIFICATION_HOURLY_LIMIT", 10);
+  for (const [key, bucket] of verificationBuckets) {
+    if (nowMs - bucket.started >= hourWindowMs) verificationBuckets.delete(key);
+  }
+  const bucket = verificationBuckets.get(userId) ?? { started: nowMs, count: 0 };
+  if (bucket.count >= limit) return false;
+  bucket.count += 1;
+  verificationBuckets.set(userId, bucket);
+  return true;
+}
+
+export function resetVerificationSubmissions(): void {
+  verificationBuckets.clear();
+}

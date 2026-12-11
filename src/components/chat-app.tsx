@@ -31,9 +31,16 @@ import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { ProfilePanel, type ProfileScreen } from "./profile";
 import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
 import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
+
+type View = "chat" | ProfileScreen;
+const viewHashes: Record<View, string> = { chat: "", profile: "#profile", verify: "#profile/verify" };
+function viewFromHash(hash: string): View {
+  return hash === viewHashes.verify ? "verify" : hash === viewHashes.profile ? "profile" : "chat";
+}
 
 const suggestions = [
   { label: "Understand a symptom", question: "What do the indexed books explain about the causes of headache?", icon: "chat" as const },
@@ -138,6 +145,7 @@ export function ChatApp() {
   const [profileStatus, setProfileStatus] = useState<"checking" | "needed" | "done">("checking");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [view, setView] = useState<View>("chat");
   const [cloudAvailable, setCloudAvailable] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(readStoredViewerId);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
@@ -235,12 +243,14 @@ export function ChatApp() {
       setStorageError("Saved chats could not be loaded. You can continue, or clear this browser's saved chats.");
       if (urlChatId) setActiveId(urlChatId);
     }
+    setView(viewFromHash(window.location.hash));
     setReady(true);
     const onPopState = () => {
       const nextId = readChatIdFromPath(window.location.pathname);
       setActiveId(nextId);
       setSidebarOpen(false);
       setError("");
+      setView(viewFromHash(window.location.hash));
     };
     window.addEventListener("popstate", onPopState);
     const controller = new AbortController();
@@ -659,9 +669,26 @@ export function ChatApp() {
     };
   }, [roomMenuOpen]);
 
+  function navigate(next: View) {
+    setView(next);
+    setSidebarOpen(false);
+    if (viewFromHash(window.location.hash) !== next) {
+      try { window.history.pushState(null, "", `${window.location.pathname}${window.location.search}${viewHashes[next]}`); } catch { /* Navigation still works without history. */ }
+    }
+    if (next === "profile" && view === "chat") track("profile_opened");
+    if (next === "verify") track("verification_started");
+  }
+
+  function expireAuth() {
+    try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+    setAuth(null);
+    setError("Your Google session expired. Please sign in again.");
+  }
+
   function newChat() {
     if (sending.current) return;
     track("new_chat");
+    if (view !== "chat") navigate("chat");
     setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
     syncChatUrl(null);
     textarea.current?.focus();
@@ -1106,7 +1133,7 @@ export function ChatApp() {
             {groupConversations.map((item) => {
               const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
               return <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-                <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
+                <button disabled={busy} onClick={() => { track("conversation_opened"); if (view !== "chat") navigate("chat"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
               </div>;
             })}
           </nav>
@@ -1116,7 +1143,7 @@ export function ChatApp() {
           <nav className="history-list" aria-label="Saved conversations">
             {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
             {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+              <button disabled={busy} onClick={() => { track("conversation_opened"); if (view !== "chat") navigate("chat"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
               <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
             </div>)}
           </nav>
@@ -1126,11 +1153,15 @@ export function ChatApp() {
         {cloudAvailable && pendingImport.length > 0 && <button className="clear-history" disabled={busy || importing} onClick={async () => { if (!auth?.token || importing) return; setImporting(true); const result = await importLocalConversations(auth.token, pendingImport); setImporting(false); if (result) { for (const entry of pendingImport) cloudLoadedIds.current.add(entry.id); setPendingImport([]); } else setError("Could not sync local chats to cloud. Please retry."); }}><Icon name="check" size={14}/>{importing ? "Syncing local chats..." : `Sync ${pendingImport.length} local ${pendingImport.length === 1 ? "chat" : "chats"} to cloud`}</button>}
         <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm(cloudAvailable ? "Delete all saved chats from your account and this browser?" : "Delete all saved chats from this browser?")) return; track("history_cleared"); if (cloudAvailable && auth?.token) { for (const entry of conversations) void deleteCloudConversation(auth.token, entry.id); } cloudLoadedIds.current.clear(); setPendingImport([]); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); syncChatUrl(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
-          <div className="account-meta">
+          <button className={`account-meta ${view !== "chat" ? "active" : ""}`} type="button" onClick={() => navigate("profile")}>
             <Icon name="user" size={15}/>
             <div><strong>{auth.name || "Signed in"}</strong><small>{auth.email}</small></div>
+            <Icon name="chevron" size={13}/>
+          </button>
+          <div className="account-actions">
+            <button className="sign-out" type="button" onClick={() => navigate("profile")}><Icon name="shield" size={14}/>Profile</button>
+            <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
           </div>
-          <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
         </div>}
         <div className="demo-label"><span/>EXPLORATION MODE <b>POC</b></div>
       </div>
@@ -1142,12 +1173,17 @@ export function ChatApp() {
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
           <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
-          <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
-          <span className="topbar-divider">/</span>
-          <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+          {view !== "chat" ? <>
+            <button className="crumb" type="button" onClick={() => navigate("profile")}>Profile</button>
+            {view === "verify" && <><span className="topbar-divider">/</span><span className="muted">Doctor verification</span></>}
+          </> : <>
+            <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
+            <span className="topbar-divider">/</span>
+            <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+          </>}
         </div>
         <div className="topbar-actions">
-          {isGroupRoom && <>
+          {isGroupRoom && view === "chat" && <>
             <div className="room-menu-wrap" ref={roomMenu}>
               <button ref={roomMenuButton} type="button" className="room-action-btn room-menu-btn" aria-label="Group actions" aria-expanded={roomMenuOpen} aria-controls="room-actions-panel" onClick={() => setRoomMenuOpenFor((current) => (current === activeId ? null : activeId))}>⋯</button>
               <div className="room-menu-panel" id="room-actions-panel" hidden={!roomMenuOpen}>
@@ -1158,7 +1194,7 @@ export function ChatApp() {
             <button type="button" className="room-action-btn room-action-desktop" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
             <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
-          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
+          {cloudAvailable && !isGroupRoom && view === "chat" && <div className="group-popover-wrap">
             <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
@@ -1176,6 +1212,7 @@ export function ChatApp() {
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
       </header>
+      {view !== "chat" && auth ? <ProfilePanel screen={view} token={auth.token} name={auth.name} email={auth.email} profile={readCachedProfile(auth.email)} onNavigate={navigate} onAuthExpired={expireAuth}/> : <>
       {isGroupRoom && membersOpen && <RoomMembersPanel
         members={roomMembers}
         removed={roomBlockState && roomBlockState.roomId === activeId ? roomBlockState.blocks : []}
@@ -1240,6 +1277,7 @@ export function ChatApp() {
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
       </div>
+      </>}
     </main>
   </div>;
 }
