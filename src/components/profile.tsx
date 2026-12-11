@@ -18,7 +18,7 @@ const statusLabels: Record<VerificationStatus, string> = {
   rejected: "NOT APPROVED"
 };
 
-const consentText = "These details are mine and accurate. NeuraOS checks them against the medical council register and keeps the documents only for verification.";
+const consentText = "These details are mine and accurate. Medeula checks them against the medical council register and keeps the documents only for verification.";
 
 export function ProfilePanel({ screen, token, name, email, profile, onNavigate, onAuthExpired }: {
   screen: ProfileScreen;
@@ -35,6 +35,9 @@ export function ProfilePanel({ screen, token, name, email, profile, onNavigate, 
   const [attempt, setAttempt] = useState(0);
   const expired = useRef(onAuthExpired);
   useEffect(() => { expired.current = onAuthExpired; }, [onAuthExpired]);
+  const profileHeading = useRef<HTMLHeadingElement>(null);
+  // Switching screens unmounts the control that had focus, so move focus to the new screen's heading.
+  useEffect(() => { if (screen === "profile") profileHeading.current?.focus({ preventScroll: true }); }, [screen]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,17 +64,17 @@ export function ProfilePanel({ screen, token, name, email, profile, onNavigate, 
   const roleLabel = roleOptions.find((option) => option.value === profile?.role)?.label;
   const ageLabel = ageBandOptions.find((option) => option.value === profile?.ageBand)?.label;
   const submitted = verification?.submittedAt ? new Date(verification.submittedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "";
-  const description = status === "verified" ? "You're a verified doctor. You can contribute case studies that train NeuraOS."
+  const description = status === "verified" ? "You're a verified doctor. You can contribute case studies that train Medeula."
     : status === "pending" ? `We're checking your registration against the ${verification?.details?.council ?? "medical council"} register${submitted ? `. Submitted ${submitted}` : ""}.`
       : status === "rejected" ? "We couldn't confirm your registration. Check your details and documents, then submit again."
-        : "Verified doctors can contribute case studies that train NeuraOS.";
+        : "Verified doctors can contribute case studies that train Medeula.";
 
   return <div className="profile-page">
     <div className="profile-inner">
       <div className="eyebrow"><span/>YOUR PROFILE</div>
       <div className="profile-identity">
         <span className="profile-avatar" aria-hidden="true">{(name || email).trim().charAt(0).toUpperCase()}</span>
-        <div><h2>{name || "Your account"}</h2><p>{email}</p></div>
+        <div><h1 ref={profileHeading} tabIndex={-1}>{name || "Your account"}</h1><p>{email}</p></div>
       </div>
 
       {notice && <div className="profile-notice" role="status"><Icon name="check" size={15}/><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><Icon name="close" size={13}/></button></div>}
@@ -87,7 +90,7 @@ export function ProfilePanel({ screen, token, name, email, profile, onNavigate, 
       <div className="profile-section-label">VERIFICATION</div>
       <section className="verify-card" aria-labelledby="verify-title" aria-busy={!verification && !loadError}>
         <div className="verify-card-head">
-          <h3 id="verify-title">Doctor verification</h3>
+          <h2 id="verify-title">Doctor verification</h2>
           <span className={`status-pill ${status ?? "loading"}`}>{status ? statusLabels[status] : loadError ? "UNAVAILABLE" : "CHECKING…"}</span>
         </div>
         {loadError ? <p className="verify-copy">{loadError}</p> : <p className="verify-copy">{description}</p>}
@@ -99,6 +102,8 @@ export function ProfilePanel({ screen, token, name, email, profile, onNavigate, 
   </div>;
 }
 
+// Order used to move focus to the first problem after a failed submit.
+const fieldOrder: (keyof VerificationDetails | VerificationDocumentKind)[] = ["fullName", "phone", "specialty", "hospital", "registrationNumber", "council", "registrationYear", "certificate", "idProof"];
 type FieldErrors = Partial<Record<keyof VerificationDetails | VerificationDocumentKind, string>>;
 type FormState = { fullName: string; phone: string; specialty: string; hospital: string; registrationNumber: string; council: string; registrationYear: string };
 
@@ -135,9 +140,10 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
+  const titleHeading = useRef<HTMLHeadingElement>(null);
   const currentYear = new Date().getFullYear();
 
-  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, []);
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); titleHeading.current?.focus({ preventScroll: true }); }, []);
 
   function update(field: keyof FormState, value: string) {
     setForm((state) => ({ ...state, [field]: value }));
@@ -164,6 +170,8 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
     if (!files.certificate) next.certificate = errors.certificate ?? "Upload your registration certificate.";
     if (!files.idProof) next.idProof = errors.idProof ?? "Upload your ID proof.";
     setErrors(next);
+    const firstInvalid = fieldOrder.find((key) => next[key]);
+    if (firstInvalid) document.getElementById(`verify-${firstInvalid}`)?.focus();
     if (!parsed.success || !files.certificate || !files.idProof) {
       setSubmitError("Some details need your attention.");
       return;
@@ -195,7 +203,7 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
   return <div className="profile-page" ref={scroller}>
     <div className="verify-header">
       <button className="back-button" type="button" aria-label="Back to profile" onClick={onCancel}><Icon name="back" size={17}/></button>
-      <div><h2>Doctor verification</h2><p>Verified doctors can contribute case studies</p></div>
+      <div><h1 ref={titleHeading} tabIndex={-1}>Doctor verification</h1><p>Verified doctors can contribute case studies</p></div>
     </div>
     <form className="profile-inner verify-form" noValidate aria-label="Doctor verification" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <div className="profile-section-label">YOUR DETAILS</div>
@@ -225,7 +233,7 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
               <div><strong>{documentCopy[kind].title}</strong><span>{file ? `${file.name} · ${formatSize(file.size)}` : documentCopy[kind].hint}</span></div>
             </div>
             <label className={`document-button ${submitting ? "disabled" : ""}`}>
-              <input type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" disabled={submitting} aria-describedby={errors[kind] ? `verify-${kind}-error` : undefined} onChange={(event) => { chooseFile(kind, event.target.files?.[0]); event.target.value = ""; }}/>
+              <input id={`verify-${kind}`} type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" disabled={submitting} aria-label={`${documentCopy[kind].title}, ${file ? "replace file" : "choose file"}`} aria-describedby={errors[kind] ? `verify-${kind}-error` : undefined} onChange={(event) => { chooseFile(kind, event.target.files?.[0]); event.target.value = ""; }}/>
               <Icon name="upload" size={15}/>{file ? "Replace file" : "Choose file"}
             </label>
             {errors[kind] && <span className="field-error" id={`verify-${kind}-error`}>{errors[kind]}</span>}
@@ -240,9 +248,10 @@ function VerificationForm({ token, defaultName, previous, onCancel, onSubmitted,
       </label>
 
       {submitError && <div className="request-error verify-error" role="alert">{submitError}</div>}
+      {!consent && <p className="verify-hint" id="verify-submit-hint">Tick the confirmation above to submit.</p>}
       <div className="verify-actions">
         <button className="pill-button secondary" type="button" onClick={onCancel} disabled={submitting}>Cancel</button>
-        <button className="pill-button primary" type="submit" disabled={!consent || submitting}>{submitting ? "Submitting…" : "Submit for verification"}</button>
+        <button className="pill-button primary" type="submit" disabled={!consent || submitting} aria-describedby={consent ? undefined : "verify-submit-hint"}>{submitting ? "Submitting…" : "Submit for verification"}</button>
       </div>
     </form>
   </div>;
