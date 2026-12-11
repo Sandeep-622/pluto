@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ageBandOptions, roleOptions, type AgeBand, type ProfileRequest, type Role } from "@/lib/contract";
 import { Icon, MedeulaMark } from "./icon";
+import { ThemeToggle } from "./theme-toggle";
 
 export function Onboarding({ name, saving, error, onSubmit }: {
   name?: string;
@@ -17,7 +18,10 @@ export function Onboarding({ name, saving, error, onSubmit }: {
   return <div className="landing-shell onboarding-shell">
     <header className="landing-header">
       <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
-      <div className="landing-badge"><span />ONE-TIME SETUP</div>
+      <div className="landing-header-actions">
+        <ThemeToggle />
+        <div className="landing-badge setup-badge"><span />ONE-TIME SETUP</div>
+      </div>
     </header>
     <main className="onboarding-main">
       <form className="onboarding-card" aria-label="Tell us about you" onSubmit={(event) => { event.preventDefault(); if (role && ageBand) onSubmit({ role, ageBand }); }}>

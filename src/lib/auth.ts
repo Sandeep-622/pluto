@@ -1,4 +1,7 @@
-import { z } from "zod";
+import { config, z } from "zod";
+
+// Zod's JIT probe calls `new Function`, which the app's Content-Security-Policy (no 'unsafe-eval') reports as a violation. Zod falls back to the same non-JIT parser either way, so turn the JIT off before any schema is built.
+config({ jitless: true });
 
 export const authStorageKey = "pluto-google-auth-v1";
 
@@ -32,6 +35,12 @@ function decodeBase64Url(part: string): string {
 
 export function isAuthSessionValid(session: AuthSession | null | undefined, nowMs = Date.now()): session is AuthSession {
   return Boolean(session && session.token && session.exp * 1000 > nowMs + 30_000);
+}
+
+export function msUntilSessionRefresh(session: AuthSession | null | undefined, nowMs = Date.now()): number | null {
+  if (!session?.exp) return null;
+  const leadMs = 3 * 60 * 1000;
+  return Math.max(0, session.exp * 1000 - leadMs - nowMs);
 }
 
 export function parseGoogleCredential(token: string, nowMs = Date.now()): AuthSession {

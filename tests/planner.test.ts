@@ -39,6 +39,54 @@ describe("structured medical query planning", () => {
     expect(result.instructions).toContain("A fresh topic starts with unspecified population");
     expect(result.instructions).toContain("Preserve all explicit facts, units, negations");
   });
+  it("uses mixed assistant context only for combined-mode follow-ups, never as patient facts or book-only context", () => {
+    const history: ChatRequest["history"] = [
+      { role: "user", content: "Explain treatment options", includeWeb: true },
+      { role: "assistant", content: "First option. Second option. [B1] [W1]", includeWeb: true }
+    ];
+    const combined = plannerRequest({ ...request, question: "Explain the second option", includeWeb: true, answerFormat: "combined", history });
+    expect(combined.input).toContain("First option. Second option.");
+    expect(combined.instructions).toContain("Only user-authored statements establish age");
+    expect(plannerRequest({ ...request, question: "Explain the second option", history }).input).not.toContain("First option. Second option.");
+  });
+
+  it("supplies bounded disease-overview expansion instructions without rewriting the user's question or requesting tools", () => {
+    const question = "What is asthma?";
+    const result = plannerRequest({ ...request, question });
+    expect(JSON.parse(result.input).currentQuestion).toBe(question);
+    expect(result.instructions).toContain("up to three closely related evidence-seeking facets");
+    expect(result.instructions).toContain("treatment/management and medicines");
+    expect(result.instructions).toContain("cure versus long-term control");
+    expect(result.instructions).toContain("Keep standaloneQuestion faithful");
+    expect(result.instructions).toContain("not new patient facts");
+    expect(result.instructions).toContain("Do not broaden narrow questions");
+    expect(result).not.toHaveProperty("tools");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("uses overview context in the existing single hybrid request without introducing population or book exclusions", async () => {
+    const overview = { ...request, question: "What is asthma?" };
+    const overviewPlan: QueryPlan = {
+      ...plan, standaloneQuestion: overview.question,
+      searchQuery: "What is asthma? asthma overview treatment management medicines long-term control",
+      specialties: ["internal medicine"], keywords: ["asthma", "treatment", "long-term control"]
+    };
+    fetcher.mockResolvedValueOnce(reply(overviewPlan)).mockResolvedValueOnce(Response.json({ value: [{
+      chunk_id: "overview-chunk", title: "Clinical Medicine.pdf",
+      chunk: "A synthetic book excerpt supplies enough readable source material for this offline retrieval integration check. It makes no clinical treatment claims.",
+      ...indexedMetadata(bookCatalog.find((book) => book.bookId === "100-cases-clinical-medicine")!)
+    }] }));
+    const result = await retrieveBooks(overview, new AbortController().signal);
+    expect(result.plan).toEqual(overviewPlan);
+    expect(result.evidence).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const search = JSON.parse(String(fetcher.mock.calls[1][1]?.body));
+    expect(search.search).toContain(overview.question);
+    expect(search.search).toContain("treatment management medicines long-term control");
+    expect(search.filter).not.toContain("search.in");
+    expect(search.filter).not.toContain("population_scope ne");
+    expect(search.vectorQueries).toHaveLength(1);
+  });
 
   it("retrieves once when the live headache plan supplies book IDs with no source preference", async () => {
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -127,6 +175,31 @@ describe("structured medical query planning", () => {
   it("rejects a quoted old child's population when the current user explicitly changes age", () => {
     const changed = { ...request, question: "Now explain headache in a 40-year-old", history: [{ role: "user" as const, content: "Headache in a 6 month old", includeWeb: false }] };
     expect(() => validatePlan({ ...plan, population: "pediatric", populationQuote: "Headache in a 6 month old" }, changed)).toThrow("contradicted the current question");
+  });
+
+  it("truncates over-limit soft preference arrays instead of failing query planning", () => {
+    const oversized = {
+      ...plan,
+      specialties: ["neurology", "internal medicine", "emergency medicine", "clinical medicine", "pediatrics", "cardiology"],
+      keywords: Array.from({ length: 14 }, (_, i) => `symptom ${i + 1}`)
+    };
+    const validated = validatePlan(oversized, request);
+    expect(validated.specialties).toHaveLength(4);
+    expect(validated.keywords).toHaveLength(10);
+  });
+
+  it("retries transient 429 responses from Azure AI Search before succeeding", async () => {
+    fetcher
+      .mockResolvedValueOnce(reply())
+      .mockResolvedValueOnce(new Response("Too Many Requests", { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ value: [{
+        chunk_id: "retry-chunk", title: "Clinical Medicine.pdf",
+        chunk: "A synthetic book excerpt supplies enough readable source material after a transient rate-limit retry.",
+        ...indexedMetadata(bookCatalog.find((book) => book.bookId === "100-cases-clinical-medicine")!)
+      }] }));
+    const result = await retrieveBooks(request, new AbortController().signal);
+    expect(result.evidence).toHaveLength(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
   it("fails visibly without retry/fallback for incomplete, malformed or refused responses", async () => {

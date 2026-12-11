@@ -1,4 +1,4 @@
-export function apiUrl(path: "chat" | "health" | "feedback" | "profile" | "track" | "verification"): string {
+export function apiUrl(path: "chat" | "health" | "feedback" | "profile" | "track" | "verification" | "conversations" | "rooms" | "realtime", subpath?: string): string {
   const value = process.env.NEXT_PUBLIC_API_BASE_URL;
   if (!value) throw new Error("The API address is not configured. Set NEXT_PUBLIC_API_BASE_URL and rebuild the website.");
   let base: URL;
@@ -7,5 +7,8 @@ export function apiUrl(path: "chat" | "health" | "feedback" | "profile" | "track
   if (base.username || base.password || base.search || base.hash || (base.pathname !== "/" && base.pathname !== "") || (base.protocol !== "https:" && !(loopback && base.protocol === "http:"))) {
     throw new Error("Use an HTTPS API origin without credentials or a path, or a loopback HTTP origin for local testing.");
   }
-  return `${base.origin}/api/${path}`;
+  if (!subpath) return `${base.origin}/api/${path}`;
+  const clean = subpath.replace(/^\/+/, "");
+  if (!clean || clean.includes("..")) throw new Error("Invalid API subpath.");
+  return `${base.origin}/api/${path}/${clean}`;
 }

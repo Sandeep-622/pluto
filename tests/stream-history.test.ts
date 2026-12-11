@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { readChatStream } from "@/lib/stream";
-import { requestHistory, restoreHistory, type Message } from "@/lib/history";
-import type { ChatEvent } from "@/lib/contract";
+import { CHAT_TTL_MS, requestHistory, restoreHistory, type Message } from "@/lib/history";
+import { applyChatEventToSections, streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
 
 describe("chat transport and history", () => {
   it("decodes events across network and Unicode byte boundaries", async () => {
@@ -15,13 +16,58 @@ describe("chat transport and history", () => {
   it("does not report a truncated stream as completed", async () => {
     await expect(readChatStream(new Response('{"type":"start","section":"books"}\n'), () => {})).rejects.toThrow("before the answer finished");
   });
-  it("restores unfinished answers as stopped", () => {
+  it("restores unfinished answers as stopped and drops chats older than 15 days", () => {
+    const now = 1_700_000_000_000;
     const messages = [{ id: "answer", role: "assistant", text: "", includeWeb: true, status: "loading", sections: [{ kind: "web", text: "Partial", sources: [], status: "loading" }] }];
-    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Question", updatedAt: 1, messages }] });
-    const answer = restoreHistory(saved)[0].messages[0];
+    const saved = JSON.stringify({
+      version: 1,
+      conversations: [
+        { id: "chat", title: "Question", updatedAt: now - 1000, messages },
+        { id: "expired-chat", title: "Old question", updatedAt: now - CHAT_TTL_MS - 1000, messages: [] }
+      ]
+    });
+    const restored = restoreHistory(saved, now);
+    expect(restored.map((c) => c.id)).toEqual(["chat"]);
+    const answer = restored[0].messages[0];
     expect(answer.status).toBe("stopped");
     expect(answer.sections[0].status).toBe("stopped");
     expect(answer.includeWeb).toBe(true);
+  });
+  it("transports and restores sourced web images without sending them into later model context", async () => {
+    const image = { url: "https://images.example.org/nephron.png", sourceUrl: "https://education.example.org/nephron", caption: "Labeled nephron" };
+    const events: ChatEvent[] = [{ type: "sources", section: "web", sources: [], images: [image] }, { type: "done" }];
+    const received: ChatEvent[] = [];
+    await readChatStream(new Response(events.map((event) => JSON.stringify(event)).join("\n")), (event) => received.push(event));
+    expect(received).toEqual(events);
+    const messages: Message[] = [
+      { id: "user", role: "user", text: "Show a nephron", includeWeb: true, status: "complete", sections: [] },
+      { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections: [{ kind: "web", text: "Web explanation", sources: [], images: [image], imageNotice: "Image availability varies.", status: "complete" }] }
+    ];
+    const now = Date.now();
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Nephron", updatedAt: now, messages }] });
+    expect(restoreHistory(saved, now)[0].messages[1].sections[0]).toMatchObject({ images: [image], imageNotice: "Image availability varies." });
+    expect(requestHistory(messages)).toEqual([{ role: "user", content: "Show a nephron", includeWeb: true }]);
+    expect(streamEventSchema.safeParse({ type: "sources", section: "books", sources: [], images: [image] }).success).toBe(false);
+    expect(streamEventSchema.safeParse({ type: "sources", section: "web", sources: [], images: Array(4).fill(image) }).success).toBe(false);
+    const legacySourcesEvent = z.object({ type: z.literal("sources"), section: z.enum(["web", "books"]), sources: z.array(z.unknown()) });
+    expect(legacySourcesEvent.parse(events[0])).toEqual({ type: "sources", section: "web", sources: [] });
+  });
+  it.each([
+    "not a URL", "javascript:alert(1)", "data:image/svg+xml,<svg/>", "http://images.example.org/image.png",
+    "https://reader:password@images.example.org/image.png", "https://images.example.org:8443/image.png",
+    "https://localhost/image.png", "https://test.local/image.png", "https://test.internal/image.png",
+    "https://home.arpa/image.png", "https://router.home.arpa/image.png",
+    "https://images.router.home.arpa/image.png", "https://ROUTER.HOME.ARPA/image.png",
+    "https://127.0.0.1/image.png", "https://10.0.0.1/image.png", "https://2130706433/image.png",
+    "https://[::1]/image.png", "https://[::ffff:127.0.0.1]/image.png"
+  ])("rejects unsafe image and source URLs: %s", (url) => {
+    const valid = "https://images.example.org/image.png";
+    expect(webImageSchema.safeParse({ url, sourceUrl: valid }).success).toBe(false);
+    expect(webImageSchema.safeParse({ url: valid, sourceUrl: url }).success).toBe(false);
+    expect(webImageSchema.safeParse({ url: valid, sourceUrl: valid, thumbnailUrl: url }).success).toBe(false);
+  });
+  it.each(["https://home.arpa.example.org/image.png", "https://not-home.arpa/image.png"])("does not block a different hostname containing home.arpa: %s", (url) => {
+    expect(webImageSchema.safeParse({ url, sourceUrl: url, thumbnailUrl: url }).success).toBe(true);
   });
   it("never forwards earlier generated book or web text as evidence", () => {
     const messages: Message[] = [
@@ -29,6 +75,37 @@ describe("chat transport and history", () => {
       { id: "2", role: "assistant", text: "Secret old web claim", includeWeb: true, status: "complete", sections: [] }
     ];
     expect(requestHistory(messages)).toEqual([{ role: "user", content: "What is headache?", includeWeb: true }]);
+  });
+  it("transports, persists and labels combined context without turning it into book-only history", async () => {
+    const image = { url: "https://images.example.org/diagram.png", sourceUrl: "https://education.example.org/topic" };
+    const events: ChatEvent[] = [
+      { type: "start", section: "combined" },
+      { type: "delta", section: "combined", text: "Combined explanation. [B1] [W1]" },
+      { type: "sources", section: "combined", sources: [
+        { kind: "books", id: "B1", title: "Book" },
+        { kind: "web", id: "W1", title: "Website", url: image.sourceUrl }
+      ], images: [image] },
+      { type: "section-done", section: "combined" },
+      { type: "done" }
+    ];
+    let sections: Message["sections"] = [];
+    await readChatStream(new Response(events.map((event) => JSON.stringify(event)).join("\n")), (event) => { sections = applyChatEventToSections(sections, event); });
+    expect(sections).toHaveLength(1);
+    const messages: Message[] = [
+      { id: "user", role: "user", text: "Explain the topic", includeWeb: true, status: "complete", sections: [] },
+      { id: "answer", role: "assistant", text: "", includeWeb: true, status: "complete", sections }
+    ];
+    const saved = JSON.stringify({ version: 1, conversations: [{ id: "chat", title: "Topic", updatedAt: Date.now(), messages }] });
+    const restored = restoreHistory(saved)[0].messages;
+    expect(restored[1].sections).toEqual(sections);
+    expect(requestHistory(restored)).toEqual([
+      { role: "user", content: "Explain the topic", includeWeb: true },
+      { role: "assistant", content: sections[0].text, includeWeb: true }
+    ]);
+    const warned = applyChatEventToSections(sections, { type: "notice", section: "combined", message: "Web unavailable." });
+    const failed = applyChatEventToSections(warned, { type: "error", section: "combined", message: "Synthesis incomplete." });
+    expect(failed[0].notice).toBe("Web unavailable.\nSynthesis incomplete.");
+    expect(requestHistory([messages[0], { ...messages[1], sections: failed, status: "error" }])).toHaveLength(1);
   });
   it("retains recent completed book turns as context, excluding web, partial and unverified sections", () => {
     const user: Message = { id: "user", role: "user", text: "Explain headache", includeWeb: true, status: "complete", sections: [] };

@@ -36,6 +36,12 @@ if (process.argv.includes("--serve")) {
       content += new TextDecoder().decode(next.value);
     }
     assert.ok(content.includes('"type":"done"'));
+    const combined = await fetch(`${base}/chat`, { method: "POST", headers: { origin, "content-type": "application/json", authorization: "Bearer test-google-token" }, body: JSON.stringify({ question: "combined stream", includeWeb: true, answerFormat: "combined" }) });
+    assert.equal(combined.status, 200);
+    const combinedEvents = (await combined.text()).trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(combinedEvents.filter((event) => event.type === "start"), [{ type: "start", section: "combined" }]);
+    assert.deepEqual(combinedEvents.find((event) => event.type === "sources").sources.map((source) => source.kind), ["books", "web"]);
+    assert.equal(combinedEvents.at(-1).type, "done");
     const controller = new AbortController();
     const slow = await fetch(`${base}/chat`, { method: "POST", headers: { origin, "content-type": "application/json", authorization: "Bearer test-google-token" }, body: '{"question":"slow"}', signal: controller.signal });
     await slow.body.getReader().read();

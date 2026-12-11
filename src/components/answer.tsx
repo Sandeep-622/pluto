@@ -1,5 +1,8 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { feedbackReasonOptions, safeUrl, type AnswerSection, type FeedbackReason, type FeedbackValue } from "@/lib/contract";
+import { feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type FeedbackReason, type FeedbackValue, type WebImage } from "@/lib/contract";
 import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({
@@ -39,9 +42,11 @@ export function Answer({
 
 function Section({ section, includeWeb, onCitationClick }: { section: AnswerSection; includeWeb: boolean; onCitationClick?: () => void }) {
   const allowedLinks = new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : []));
-  return <section className="answer-section" aria-label={section.kind === "web" ? "Web findings" : "From the books"}>
-    {(includeWeb || section.kind === "web") && <h3 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h3>}
-    {!section.text && section.status === "loading" && <p className="thinking" role="status">{section.kind === "web" ? "Searching the web" : "Reading relevant passages"}<span className="dots">...</span></p>}
+  const combined = section.kind === "combined";
+  return <section className="answer-section" aria-label={combined ? "Answer" : section.kind === "web" ? "Web findings" : "From the books"}>
+    {!combined && ((includeWeb || section.kind === "web") ? <h2 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h2> : <h2 className="sr-only">From the books</h2>)}
+    {!section.text && section.status === "loading" && <p className="thinking" role="status">{combined ? "Researching book and web sources" : section.kind === "web" ? "Searching the web" : "Reading relevant passages"}<span className="dots">...</span></p>}
+    {combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown components={{
       a: ({ href, children }) => {
         const url = href ? safeUrl(href) : undefined;
@@ -49,13 +54,81 @@ function Section({ section, includeWeb, onCitationClick }: { section: AnswerSect
       },
       img: () => null
     }}>{section.text}</ReactMarkdown></div>
-    {section.sources.length > 0 && <div className="sources" aria-label={`${section.kind === "web" ? "Website" : "Book"} citations`}>
-      <div className="sources-label">{section.kind === "web" ? "WEBSITE SOURCES" : "BOOK SOURCES"}</div>
+    {includeWeb && section.kind !== "books" && <WebImages images={section.images ?? []} notice={section.imageNotice} onCitationClick={onCitationClick} />}
+    {section.sources.length > 0 && <div className="sources" aria-label={combined ? "Sources" : `${section.kind === "web" ? "Website" : "Book"} citations`}>
+      <div className="sources-label">{combined ? "SOURCES" : section.kind === "web" ? "WEBSITE SOURCES" : "BOOK SOURCES"}</div>
       <div className="source-list">{section.sources.map((source) => source.kind === "web" && safeUrl(source.url)
-        ? <a className="source-card" href={source.url} key={source.id} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}><Icon name="globe" size={17} /><span><b>{source.title}</b><small>{new URL(source.url).hostname}</small></span><Icon name="link" size={14} /></a>
+        ? <a className="source-card" href={source.url} key={source.id} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}><Icon name="globe" size={17} /><span><b>{source.title}</b><small>[{source.id}] {new URL(source.url).hostname}</small></span><Icon name="link" size={14} /></a>
         : <div className="source-card" key={source.id}><Icon name="book" size={17} /><span><b>{source.title.replace(/\.pdf$/i, "")}</b><small>Indexed book passage [{source.id}]</small></span></div>)}</div>
     </div>}
-    {section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
+    {!combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     {section.status === "stopped" && <p className="section-notice">Response stopped. This section may be incomplete.</p>}
   </section>;
+}
+
+function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; notice?: string; onCitationClick?: () => void }) {
+  const [selected, setSelected] = useState<{ image: WebImage; src: string } | null>(null);
+  const safeImages = images.flatMap((image) => {
+    const parsed = webImageSchema.safeParse(image);
+    return parsed.success ? [parsed.data] : [];
+  }).slice(0, 3);
+  if (!safeImages.length) return null;
+  return <div className="web-images" role="region" aria-label="Web images and flowcharts">
+    <h3>Web images and flowcharts</h3>
+    {safeImages.length > 0 && <p className="web-images-note">Images and published flowcharts load from external websites, not your books. Check the source, date, patient population and usage rights; these visuals are not verified medical guidance or a personal treatment plan.</p>}
+    <div className="web-image-list">{safeImages.map((image, index) => <WebImageCard key={image.url} image={image} index={index} onCitationClick={onCitationClick} onOpen={(src) => setSelected({ image, src })} />)}</div>
+    {notice && <p className="web-images-note" role="status">{notice}</p>}
+    {selected && <ImageViewer key={selected.image.url} image={selected.image} initialSrc={selected.src} onClose={() => setSelected(null)} onCitationClick={onCitationClick} />}
+  </div>;
+}
+
+function WebImageCard({ image, index, onCitationClick, onOpen }: { image: WebImage; index: number; onCitationClick?: () => void; onOpen: (src: string) => void }) {
+  const [preview, setPreview] = useState<"original" | "thumbnail" | "unavailable">("original");
+  const caption = image.caption ?? `Web image from ${new URL(image.sourceUrl).hostname}`;
+  const src = preview === "thumbnail" ? image.thumbnailUrl : image.url;
+  return <figure className="web-image-card">
+    {preview === "unavailable"
+      ? <div className="web-image-unavailable" role="status">This image could not be loaded. Open the source page to view it.</div>
+      : <button type="button" className="web-image-preview" aria-label={`Enlarge image ${index + 1}`} aria-haspopup="dialog" onClick={() => src && onOpen(src)}>
+        {/* Remote provider URLs are rendered directly; Next image optimization needs a server and would proxy untrusted URLs. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={caption} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setPreview(preview === "original" && image.thumbnailUrl && image.thumbnailUrl !== image.url ? "thumbnail" : "unavailable")} />
+      </button>}
+    <figcaption>
+      <p title={caption}>{caption}</p>
+      {preview === "thumbnail" && <p className="web-images-note">Showing a smaller preview because the original could not be loaded.</p>}
+      <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>View source: {new URL(image.sourceUrl).hostname}<Icon name="link" size={13} /></a>
+    </figcaption>
+  </figure>;
+}
+
+function ImageViewer({ image, initialSrc, onClose, onCitationClick }: { image: WebImage; initialSrc: string; onClose: () => void; onCitationClick?: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [src, setSrc] = useState<string | undefined>(initialSrc);
+  const caption = image.caption ?? `Web image from ${new URL(image.sourceUrl).hostname}`;
+  useEffect(() => {
+    const element = dialog.current;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    element?.showModal();
+    return () => {
+      if (element?.open) element.close();
+      document.body.style.overflow = overflow;
+    };
+  }, []);
+  return <dialog ref={dialog} className="image-viewer" aria-label="Image preview" onClose={(event) => {
+    if (!event.currentTarget.open) onClose();
+  }} onClick={(event) => {
+    if (event.target === event.currentTarget) dialog.current?.close();
+  }}>
+    <div className="image-viewer-content">
+      <div className="image-viewer-toolbar"><span>Image preview</span><button type="button" className="icon-button" autoFocus aria-label="Close image preview" onClick={() => dialog.current?.close()}><Icon name="close" size={20} /></button></div>
+      {src
+        // eslint-disable-next-line @next/next/no-img-element
+        ? <img src={src} alt={caption} referrerPolicy="no-referrer" onError={() => setSrc(src === image.url && image.thumbnailUrl && image.thumbnailUrl !== src ? image.thumbnailUrl : undefined)} />
+        : <p className="web-image-unavailable" role="status">This image could not be loaded. Open the source page to view it.</p>}
+      <p className="image-viewer-caption">{caption}</p>
+      <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>View source: {new URL(image.sourceUrl).hostname}<Icon name="link" size={13} /></a>
+    </div>
+  </dialog>;
 }

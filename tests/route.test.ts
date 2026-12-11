@@ -3,6 +3,7 @@ import { HttpRequest, HttpResponse } from "@azure/functions";
 import { createHandlers } from "@api/http";
 import type { ProfileResponse, VerificationResponse } from "../src/lib/contract";
 import type { SaveVerificationResult } from "@api/server/verification";
+import { ForbiddenConversationError, type ChatStore } from "@api/server/chat-store";
 
 const config = (): { CHAT_ENABLED: "true" | "false"; ENABLE_WEB_SEARCH: "true" | "false"; GOOGLE_CLIENT_ID: string } => ({
   CHAT_ENABLED: "true",
@@ -185,6 +186,22 @@ describe("Functions request boundary", () => {
     await new HttpResponse(await handlers.chat(request({ question: "obscure" }))).text();
     expect(recordAnalytics).toHaveBeenCalledWith(expect.objectContaining({ noEvidence: true, bookHits: 0 }));
   });
+  it("accepts combined formatting and counts actual website sources in mixed-source analytics", async () => {
+    model.mockImplementation(async (_request, emit) => {
+      emit({ type: "delta", section: "combined", text: "A web-supported answer. [W1]" });
+      emit({ type: "sources", section: "combined", sources: [
+        { kind: "web", id: "W1", title: "Website", url: "https://education.example.org/topic" }
+      ] });
+      emit({ type: "section-done", section: "combined" });
+      emit({ type: "done" });
+    });
+    const response = await handlers.chat(request({ question: "Explain this topic", includeWeb: true, answerFormat: "combined" }));
+    expect(new HttpResponse(response).status).toBe(200);
+    const text = await new HttpResponse(response).text();
+    expect(model.mock.calls[0][0]).toMatchObject({ answerFormat: "combined" });
+    expect(text).toContain('"section":"combined"');
+    expect(recordAnalytics).toHaveBeenCalledWith(expect.objectContaining({ webHits: 1, noEvidence: false, status: "complete" }));
+  });
 
   it("rejects malformed tracking ids on chat", async () => {
     expect((await handlers.chat(request({ question: "hello", sessionId: "bad id!" }))).status).toBe(400);
@@ -342,5 +359,177 @@ describe("Functions request boundary", () => {
       saveVerification.mockResolvedValueOnce({ ok: false, reason: "failed" });
       expect((await upload({ details, certificate: pdf, idProof: png })).status).toBe(503);
     });
+  });
+
+  it("exposes conversation CRUD, message listing, import, and server-side chat persistence", async () => {
+    const sampleSummary = {
+      id: "conv-12345678",
+      type: "direct" as const,
+      title: "Saved chat",
+      role: "owner" as const,
+      createdAt: 1000,
+      updatedAt: 2000,
+      memberCount: 1
+    };
+    const mockStore: ChatStore = {
+      isAvailable: vi.fn(() => true),
+      listConversations: vi.fn(async () => [sampleSummary]),
+      assertMember: vi.fn(async () => sampleSummary),
+      ensureDirectConversation: vi.fn(async () => sampleSummary),
+      listMessages: vi.fn(async () => ({ messages: [], nextCursor: undefined })),
+      appendMessage: vi.fn(async (_user, _convId, msg) => ({ ...msg, seq: "0000000001000_0001_m", createdAt: 1000 })),
+      updateMessage: vi.fn(async () => undefined),
+      updateFeedback: vi.fn(async () => true),
+      renameConversation: vi.fn(async (_uid: string, id: string, title: string) => ({ ...sampleSummary, id, title, updatedAt: 3000 })),
+      deleteConversation: vi.fn(async () => true),
+      importConversations: vi.fn(async () => ({ imported: 1 })),
+      createGroupRoom: vi.fn(async (_user, title) => ({ ...sampleSummary, id: "room-12345678", type: "group" as const, title })),
+      listRoomMembers: vi.fn(async () => [{ userId: "u1", displayName: "Reader", role: "owner" as const, joinedAt: 1000 }]),
+      createRoomInvite: vi.fn(async () => ({ code: "invite-code-123456", expiresAt: 9999999 })),
+      joinRoomByInvite: vi.fn(async () => ({ conversation: { ...sampleSummary, id: "room-12345678", type: "group" as const, role: "member" as const, memberCount: 2 }, alreadyMember: false })),
+      removeRoomMember: vi.fn(async () => ({ ok: true as const })),
+      listRoomBlocks: vi.fn(async () => ({ ok: true as const, blocks: [] })),
+      unblockRoomMember: vi.fn(async () => ({ ok: true as const })),
+      tryAcquireBotLock: vi.fn(async () => "lock-1"),
+      releaseBotLock: vi.fn(async () => undefined),
+      purgeExpired: vi.fn(async () => ({ conversationsPurged: 0, messagesPurged: 0, invitesPurged: 0 }))
+    };
+    const cloudHandlers = createHandlers({
+      runChat: model,
+      reserveRequest: reserve,
+      getConfig,
+      verifyAuth,
+      recordAnalytics,
+      recordFeedback,
+      getProfile,
+      saveProfile,
+      recordTrack,
+      chatStore: mockStore
+    });
+    const authHeaders = { origin: "http://localhost:3201", authorization: "Bearer valid-test-token" };
+
+    // List conversations
+    const listRes = await cloudHandlers.conversations(new HttpRequest({ url: "http://localhost:7071/api/conversations", method: "GET", headers: authHeaders }));
+    expect(listRes.status).toBe(200);
+    expect(listRes.jsonBody).toMatchObject({ available: true, conversations: [{ id: "conv-12345678" }] });
+    // The viewer ID is the same hashed user ID the store filters by, so the client can match it to a message's senderId.
+    const listBody = listRes.jsonBody as { viewerId?: string };
+    expect(listBody.viewerId).toMatch(/^[a-f0-9]{32}$/);
+    expect(mockStore.listConversations).toHaveBeenCalledWith(listBody.viewerId);
+
+    // List messages
+    const msgRes = await cloudHandlers.conversationMessages(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678/messages?limit=20",
+      method: "GET",
+      headers: authHeaders,
+      params: { id: "conv-12345678" }
+    }));
+    expect(msgRes.status).toBe(200);
+
+    // Rename conversation
+    const patchRes = await cloudHandlers.conversations(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678",
+      method: "PATCH",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "conv-12345678" },
+      body: { string: JSON.stringify({ title: "Updated Title" }) }
+    }));
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.jsonBody).toMatchObject({ conversation: { title: "Updated Title" } });
+
+    // Delete conversation
+    const delRes = await cloudHandlers.conversations(new HttpRequest({
+      url: "http://localhost:7071/api/conversations/conv-12345678",
+      method: "DELETE",
+      headers: authHeaders,
+      params: { id: "conv-12345678" }
+    }));
+    expect(delRes.status).toBe(200);
+
+    // Chat request persists user + assistant messages
+    model.mockImplementation(async (_req, emit) => {
+      emit({ type: "start", section: "combined" });
+      emit({ type: "delta", section: "combined", text: "Grounded answer. [B1] [W1]" });
+      emit({ type: "sources", section: "combined", sources: [
+        { kind: "books", id: "B1", title: "Book" },
+        { kind: "web", id: "W1", title: "Website", url: "https://education.example.org/topic" }
+      ] });
+      emit({ type: "section-done", section: "combined" });
+      emit({ type: "done" });
+    });
+    const chatRes = await cloudHandlers.chat(request({
+      question: "What causes headache?",
+      includeWeb: true,
+      answerFormat: "combined",
+      conversationId: "conv-12345678",
+      userMessageId: "user-msg-0001",
+      messageId: "asst-msg-0001"
+    }));
+    await new HttpResponse(chatRes).text();
+    expect(mockStore.appendMessage).toHaveBeenCalledTimes(2);
+    const savedAnswer = vi.mocked(mockStore.appendMessage).mock.calls[1][2];
+    expect(savedAnswer).toMatchObject({ status: "complete", sections: [{ kind: "combined", status: "complete", sources: [{ kind: "books" }, { kind: "web" }] }] });
+    const savedMessages = vi.mocked(mockStore.appendMessage).mock.calls.map((call, index) => ({ ...call[2], seq: `0000000001000_000${index}_m`, createdAt: 1000 }));
+    vi.mocked(mockStore.listMessages).mockResolvedValue({ messages: savedMessages, nextCursor: undefined });
+
+    // Forbidden conversation ID returns 403
+    vi.mocked(mockStore.ensureDirectConversation).mockRejectedValueOnce(new ForbiddenConversationError());
+    const forbiddenRes = await cloudHandlers.chat(request({
+      question: "Hijack attempt",
+      conversationId: "conv-foreign1"
+    }));
+    expect(forbiddenRes.status).toBe(403);
+
+    // Group room creation, invite, join, message mention detection, and @medeula ask lock
+    const createRoomRes = await cloudHandlers.rooms(new HttpRequest({
+      url: "http://localhost:7071/api/rooms",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      body: { string: JSON.stringify({ title: "Cardiology Rounds" }) }
+    }));
+    expect(createRoomRes.status).toBe(201);
+
+    const joinRes = await cloudHandlers.rooms(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/join",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { action: "join" },
+      body: { string: JSON.stringify({ code: "invite-code-123456" }) }
+    }));
+    expect(joinRes.status).toBe(200);
+
+    vi.mocked(mockStore.assertMember).mockResolvedValue({ ...sampleSummary, id: "room-12345678", type: "group" });
+    const roomMsgRes = await cloudHandlers.roomMessages(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/messages",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ text: "@medeula summarize CPAP indications", includeWeb: true }) }
+    }));
+    expect(roomMsgRes.status).toBe(200);
+    expect(roomMsgRes.jsonBody).toMatchObject({ shouldInvokeBot: true });
+
+    const askRes = await cloudHandlers.roomAsk(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/ask",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ question: "@medeula summarize CPAP indications", includeWeb: true, answerFormat: "combined" }) }
+    }));
+    await new HttpResponse(askRes).text();
+    expect(model.mock.calls.at(-1)?.[0]).toMatchObject({ answerFormat: "combined", includeWeb: true });
+    expect(model.mock.calls.at(-1)?.[0].history).toContainEqual({ role: "assistant", content: "Grounded answer. [B1] [W1]", includeWeb: true });
+    expect(mockStore.updateMessage).toHaveBeenCalledTimes(1);
+    expect(mockStore.releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");
+
+    vi.mocked(mockStore.tryAcquireBotLock).mockResolvedValueOnce(undefined);
+    const busyAskRes = await cloudHandlers.roomAsk(new HttpRequest({
+      url: "http://localhost:7071/api/rooms/room-12345678/ask",
+      method: "POST",
+      headers: { ...authHeaders, "content-type": "application/json" },
+      params: { id: "room-12345678" },
+      body: { string: JSON.stringify({ question: "@medeula another question", includeWeb: true }) }
+    }));
+    expect(busyAskRes.status).toBe(409);
   });
 });

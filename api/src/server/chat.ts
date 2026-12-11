@@ -1,7 +1,7 @@
 import type { ChatEvent, ChatRequest } from "../../../src/lib/contract";
 import { getConfig } from "./config";
 import { retrieveBooks } from "./search";
-import { streamModel } from "./openai";
+import { streamCombinedModel, streamModel } from "./openai";
 
 export type ChatMetrics = {
   bookHits: number;
@@ -30,6 +30,63 @@ export async function runChat(
     },
     (error: unknown) => ({ ok: false as const, error })
   );
+  if (request.includeWeb && request.answerFormat === "combined") {
+    emit({ type: "start", section: "combined" });
+    const webController = new AbortController();
+    const web = (async () => {
+      try {
+        if (config.ENABLE_WEB_SEARCH !== "true") throw new Error("Web search is disabled by the demo administrator.");
+        const research = await streamModel(request, [], true, () => {}, AbortSignal.any([signal, webController.signal, AbortSignal.timeout(90000)]), addUsage);
+        if (!research) throw new Error("No verified web research was returned.");
+        return research;
+      } catch (error) {
+        if (!signal.aborted && !webController.signal.aborted) {
+          console.error("Web research failed", { type: error instanceof Error ? error.name : "unknown" });
+        }
+        return undefined;
+      }
+    })();
+    try {
+      const result = await retrieval;
+      signal.throwIfAborted();
+      if (result.ok && result.plan.needsClarification) {
+        emit({ type: "delta", section: "combined", text: result.plan.clarificationQuestion! });
+        emit({ type: "section-done", section: "combined" });
+        emit({ type: "done" });
+        return;
+      }
+      const research = await web;
+      signal.throwIfAborted();
+      const evidence = result.ok ? result.evidence : [];
+      const warnings: string[] = [];
+      if (!result.ok) {
+        console.error("Book retrieval failed", { type: result.error instanceof Error ? result.error.name : "unknown" });
+        warnings.push("Book retrieval is unavailable. This answer uses verified web sources only.");
+      } else if (evidence.length === 0) {
+        warnings.push("No readable supporting book passages were found. This answer uses verified web sources only.");
+      }
+      if (!research) warnings.push("Web research is unavailable. This answer uses indexed book passages only.");
+      if (!evidence.length && !research) {
+        emit({ type: "error", section: "combined", message: "No verified book or web evidence could be obtained. Please retry; this is not evidence that the sources lack an answer." });
+        emit({ type: "done" });
+        return;
+      }
+      if (warnings.length) emit({ type: "notice", section: "combined", message: warnings.join("\n") });
+      try {
+        await streamCombinedModel(request, evidence, research, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.ok ? result.plan : undefined);
+        emit({ type: "section-done", section: "combined" });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        console.error("Combined answer failed", { type: error instanceof Error ? error.name : "unknown" });
+        emit({ type: "error", section: "combined", message: "The combined answer could not be completed. Any partial answer is incomplete. Please retry." });
+      }
+      emit({ type: "done" });
+      return;
+    } finally {
+      webController.abort();
+      await web;
+    }
+  }
   if (request.includeWeb) {
     emit({ type: "start", section: "web" });
     try {

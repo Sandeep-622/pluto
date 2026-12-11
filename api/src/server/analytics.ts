@@ -137,7 +137,7 @@ export function storageConnectionString(): string | undefined {
 }
 
 export function isInsecure(connectionString: string): boolean {
-  return connectionString.includes("http://") || connectionString.includes("DefaultEndpointsProtocol=http");
+  return connectionString.includes("http://") || /(?:^|;)DefaultEndpointsProtocol=http(?:;|$)/i.test(connectionString);
 }
 
 function getClient(connectionString: string, name: string): TableClient {

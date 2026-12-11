@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { googleClientId } from "@/lib/auth";
+import { useTheme } from "@/lib/theme";
 
 declare global {
   interface Window {
@@ -14,6 +15,7 @@ declare global {
             auto_select?: boolean;
           }) => void;
           renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
+          prompt?: () => void;
           disableAutoSelect?: () => void;
         };
       };
@@ -22,6 +24,12 @@ declare global {
 }
 
 const gsiScriptSrc = "https://accounts.google.com/gsi/client";
+// Google's initialize() is global and keeps a single callback. It is called once per client ID, so the callback
+// reads the handlers of the most recently mounted button (a remount after sign-out must not reuse stale props).
+let initializedClientId: string | undefined;
+let activeHandlers:
+  | { onCredential: { current: (credential: string) => void }; onError: { current: (message: string) => void } }
+  | undefined;
 
 function readClientId(): { clientId?: string; configError?: string } {
   try {
@@ -43,11 +51,13 @@ export function GoogleSignInButton({
   const buttonRef = useRef<HTMLDivElement>(null);
   const onCredentialRef = useRef(onCredential);
   const onErrorRef = useRef(onError);
+  const { resolvedTheme } = useTheme();
   const { clientId, configError } = readClientId();
 
   useEffect(() => {
     onCredentialRef.current = onCredential;
     onErrorRef.current = onError;
+    activeHandlers = { onCredential: onCredentialRef, onError: onErrorRef };
   }, [onCredential, onError]);
 
   useEffect(() => {
@@ -59,15 +69,18 @@ export function GoogleSignInButton({
       const gsi = window.google?.accounts?.id;
       if (!gsi) return;
       buttonRef.current.innerHTML = "";
-      gsi.initialize({
-        client_id: clientId,
-        callback: (response) => {
-          if (response.credential) onCredentialRef.current(response.credential);
-          else onErrorRef.current("Google sign-in did not return a credential. Please try again.");
-        }
-      });
+      if (initializedClientId !== clientId) {
+        initializedClientId = clientId;
+        gsi.initialize({
+          client_id: clientId,
+          callback: (response) => {
+            if (response.credential) activeHandlers?.onCredential.current(response.credential);
+            else activeHandlers?.onError.current("Google sign-in did not return a credential. Please try again.");
+          }
+        });
+      }
       gsi.renderButton(buttonRef.current, {
-        theme: "outline",
+        theme: resolvedTheme === "dark" ? "filled_black" : "outline",
         size: "large",
         shape: "rectangular",
         text: "signin_with",
@@ -99,7 +112,7 @@ export function GoogleSignInButton({
       script?.removeEventListener("load", handleLoad);
       script?.removeEventListener("error", handleError);
     };
-  }, [clientId]);
+  }, [clientId, resolvedTheme]);
 
   if (configError) return <p className="auth-error-inline" role="alert">{configError}</p>;
   return <div className={`google-signin-wrap ${disabled ? "disabled" : ""}`} ref={buttonRef} />;

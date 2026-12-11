@@ -1,6 +1,8 @@
-import { z } from "zod";
+import { config, z } from "zod";
 
-export const sectionSchema = z.enum(["web", "books"]);
+config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
+
+export const sectionSchema = z.enum(["web", "books", "combined"]);
 export type SectionKind = z.infer<typeof sectionSchema>;
 export const sourceSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("books"), id: z.string(), title: z.string() }),
@@ -8,12 +10,32 @@ export const sourceSchema = z.discriminatedUnion("kind", [
 ]);
 export type Source = z.infer<typeof sourceSchema>;
 
+const publicImageUrlSchema = z.string().max(4096).url().refine((value) => {
+  const parsed = safeUrl(value);
+  if (!parsed) return false;
+  const url = new URL(parsed);
+  return url.protocol === "https:" && !url.username && !url.password && !url.port
+    && /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(url.hostname)
+    && !/\.(?:localhost|local|internal|lan|home|invalid)$/i.test(url.hostname)
+    && !/(?:^|\.)home\.arpa$/i.test(url.hostname);
+}, "Images must use a public HTTPS URL without credentials or a custom port.").transform((value) => new URL(value).href);
+
+export const webImageSchema = z.object({
+  url: publicImageUrlSchema,
+  sourceUrl: publicImageUrlSchema,
+  thumbnailUrl: publicImageUrlSchema.optional(),
+  caption: z.string().trim().min(1).max(1000).optional()
+});
+export type WebImage = z.infer<typeof webImageSchema>;
+
 export const sectionStateSchema = z.object({
   kind: sectionSchema,
   text: z.string(),
   sources: z.array(sourceSchema).max(50),
   status: z.enum(["loading", "complete", "error", "stopped"]),
-  notice: z.string().optional()
+  notice: z.string().optional(),
+  images: z.array(webImageSchema).max(3).optional(),
+  imageNotice: z.string().max(300).optional()
 });
 export type AnswerSection = z.infer<typeof sectionStateSchema>;
 
@@ -23,16 +45,26 @@ export const trackingIdSchema = z.string().min(8).max(100).regex(/^[A-Za-z0-9_-]
 export const chatRequestSchema = z.object({
   question: z.string().trim().min(1).max(2000),
   includeWeb: z.boolean().default(false),
+  answerFormat: z.literal("combined").optional(),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(8000),
     includeWeb: z.boolean().default(false)
   }).strict()).max(6).default([]),
+  userMessageId: trackingIdSchema.optional(),
   messageId: trackingIdSchema.optional(),
   sessionId: trackingIdSchema.optional(),
   conversationId: trackingIdSchema.optional()
 }).strict();
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
+
+export function answerHistoryTurn(sections: AnswerSection[], status: AnswerSection["status"]): ChatRequest["history"][number] | undefined {
+  if (status !== "complete" && status !== "error") return undefined;
+  const section = sections.find((item) => (item.kind === "books" || item.kind === "combined")
+    && item.status === "complete" && !item.notice && item.sources.length > 0);
+  if (!section) return undefined;
+  return { role: "assistant", content: section.text.slice(0, 4000), includeWeb: section.kind === "combined" };
+}
 
 export const feedbackValueSchema = z.enum(["helpful", "not_helpful"]);
 export type FeedbackValue = z.infer<typeof feedbackValueSchema>;
@@ -157,7 +189,10 @@ export type TrackRequest = z.infer<typeof trackRequestSchema>;
 export const streamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("start"), section: sectionSchema }),
   z.object({ type: z.literal("delta"), section: sectionSchema, text: z.string() }),
-  z.object({ type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema) }),
+  z.object({
+    type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema),
+    images: z.array(webImageSchema).max(3).optional(), imageNotice: z.string().max(300).optional()
+  }).refine((event) => event.section !== "books" || (event.images === undefined && event.imageNotice === undefined), "Images require web findings."),
   z.object({ type: z.literal("notice"), section: sectionSchema, message: z.string() }),
   z.object({ type: z.literal("section-done"), section: sectionSchema }),
   z.object({ type: z.literal("error"), section: sectionSchema, message: z.string() }),
@@ -172,4 +207,181 @@ export function safeUrl(value: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export const conversationTypeSchema = z.enum(["direct", "group"]);
+export type ConversationType = z.infer<typeof conversationTypeSchema>;
+
+export const conversationRoleSchema = z.enum(["owner", "member"]);
+export type ConversationRole = z.infer<typeof conversationRoleSchema>;
+
+export const senderTypeSchema = z.enum(["user", "assistant", "system"]);
+export type SenderType = z.infer<typeof senderTypeSchema>;
+
+/** A member's user ID, as stored on a message's mentions. The server checks each one against the group's current members. */
+export const mentionIdSchema = z.string().min(1).max(100);
+export const maxMentionsPerMessage = 25;
+
+export const cloudMessageSchema = z.object({
+  id: z.string().min(1).max(100),
+  seq: z.string().min(1).max(120),
+  role: z.enum(["user", "assistant"]),
+  senderType: senderTypeSchema,
+  senderId: z.string().min(1).max(100),
+  senderName: z.string().max(120).optional(),
+  text: z.string().max(100000),
+  includeWeb: z.boolean(),
+  sections: z.array(sectionStateSchema).max(2),
+  status: z.enum(["loading", "complete", "error", "stopped"]),
+  feedback: feedbackValueSchema.optional(),
+  feedbackReason: feedbackReasonSchema.optional(),
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
+  createdAt: z.number()
+});
+export type CloudMessage = z.infer<typeof cloudMessageSchema>;
+
+export const conversationSummarySchema = z.object({
+  id: trackingIdSchema,
+  type: conversationTypeSchema,
+  title: z.string().trim().min(1).max(100),
+  role: conversationRoleSchema,
+  createdAt: z.number(),
+  updatedAt: z.number(),
+  lastPreview: z.string().max(200).optional(),
+  memberCount: z.number().int().min(1).default(1)
+});
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+
+export const updateConversationRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type UpdateConversationRequest = z.infer<typeof updateConversationRequestSchema>;
+
+export const importConversationSchema = z.object({
+  id: trackingIdSchema,
+  title: z.string().trim().min(1).max(100),
+  updatedAt: z.number(),
+  messages: z.array(z.object({
+    id: z.string().min(1).max(100),
+    role: z.enum(["user", "assistant"]),
+    text: z.string().max(100000),
+    includeWeb: z.boolean(),
+    sections: z.array(sectionStateSchema).max(2),
+    status: z.enum(["loading", "complete", "error", "stopped"]),
+    feedback: feedbackValueSchema.optional(),
+    feedbackReason: feedbackReasonSchema.optional()
+  })).max(100)
+});
+export type ImportConversationInput = z.infer<typeof importConversationSchema>;
+
+export const importConversationsRequestSchema = z.object({
+  conversations: z.array(importConversationSchema).min(1).max(30)
+}).strict();
+export type ImportConversationsRequest = z.infer<typeof importConversationsRequestSchema>;
+
+export const roomMemberSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  picture: z.string().url().max(2048).optional(),
+  role: conversationRoleSchema,
+  joinedAt: z.number()
+});
+export type RoomMember = z.infer<typeof roomMemberSchema>;
+
+/** A person the owner removed from a group. They cannot rejoin until the owner unblocks them. */
+export const roomBlockSchema = z.object({
+  userId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(120),
+  blockedAt: z.number()
+});
+export type RoomBlock = z.infer<typeof roomBlockSchema>;
+
+export const createRoomRequestSchema = z.object({
+  title: z.string().trim().min(1).max(100)
+}).strict();
+export type CreateRoomRequest = z.infer<typeof createRoomRequestSchema>;
+
+export const joinRoomRequestSchema = z.object({
+  code: z.string().trim().min(8).max(120)
+}).strict();
+export type JoinRoomRequest = z.infer<typeof joinRoomRequestSchema>;
+
+export const roomMessageRequestSchema = z.object({
+  text: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  clientMessageId: trackingIdSchema.optional(),
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional()
+}).strict();
+export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
+
+export const roomAskRequestSchema = z.object({
+  question: z.string().trim().min(1).max(2000),
+  includeWeb: z.boolean().default(true),
+  answerFormat: z.literal("combined").optional(),
+  messageId: trackingIdSchema.optional(),
+  sessionId: trackingIdSchema.optional()
+}).strict();
+export type RoomAskRequest = z.infer<typeof roomAskRequestSchema>;
+
+export const realtimeNegotiateRequestSchema = z.object({
+  conversationId: trackingIdSchema
+}).strict();
+export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSchema>;
+
+export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("message.created"),
+    roomId: trackingIdSchema,
+    message: cloudMessageSchema
+  }),
+  z.object({
+    type: z.literal("bot.delta"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("bot.done"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100),
+    status: z.enum(["complete", "error", "stopped"]),
+    sections: z.array(sectionStateSchema).max(2)
+  }),
+  z.object({
+    type: z.literal("members.changed"),
+    roomId: trackingIdSchema
+  })
+]);
+export type RoomRealtimeEvent = z.infer<typeof roomRealtimeEventSchema>;
+
+export function hasMedeulaMention(text: string): boolean {
+  return /(?:^|\s)(?:@medeula|\/ask)(?:\b|$)/i.test(text);
+}
+
+export function stripMedeulaMention(text: string): string {
+  return text.replace(/(?:^|\s)(?:@medeula|\/ask)(?:\b|:|,)?/gi, " ").replace(/\s+/g, " ").trim();
+}
+
+export function applyChatEventToSections(sections: AnswerSection[], event: ChatEvent): AnswerSection[] {
+  if (event.type === "done") return sections;
+  const next = [...sections];
+  let index = next.findIndex((section) => section.kind === event.section);
+  if (index === -1) {
+    next.push({ kind: event.section, text: "", sources: [], status: "loading" });
+    index = next.length - 1;
+  }
+  const section: AnswerSection = { ...next[index] };
+  if (event.type === "delta") section.text += event.text;
+  if (event.type === "sources") {
+    section.sources = event.sources;
+    if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
+  }
+  if (event.type === "notice" || event.type === "error") {
+    section.notice = [section.notice, event.message].filter(Boolean).join("\n");
+    if (event.type === "error") section.status = "error";
+  }
+  if (event.type === "section-done") section.status = "complete";
+  next[index] = section;
+  next.sort((a, b) => a.kind === b.kind ? 0 : a.kind === "web" ? -1 : 1);
+  return next;
 }

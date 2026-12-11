@@ -154,7 +154,7 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   await expect(page.getByText("Your conversations will live here.", { exact: false })).toBeVisible();
 });
 
-test("web is on by default and its content precedes books and restores with its mode", async ({ page }) => {
+test("legacy separate web and book answers remain readable and restore with their mode", async ({ page }) => {
   const events: ChatEvent[] = [
     { type: "start", section: "web" },
     { type: "delta", section: "web", text: "An official website explains this topic." },
@@ -181,6 +181,53 @@ test("web is on by default and its content precedes books and restores with its 
   await page.getByRole("button", { name: "New conversation", exact: false }).click();
   await expect(page.getByRole("checkbox", { name: "Include web" })).toBeChecked();
 });
+
+for (const warning of [undefined, "Web research is unavailable. This answer uses indexed book passages only."]) {
+  test(`combined answers use one source list and preserve ${warning ? "source-failure warnings" : "mixed context"} after reload`, async ({ page }) => {
+    const text = warning ? "A book-supported explanation. [B1]" : "One explanation combining both sources. [B1] [W1]\n\n## Important distinctions\n\n- A supported comparison. [B1] [W1]";
+    const requests: ChatRequest[] = [];
+    await page.route("**/api/chat", (route) => {
+      requests.push(route.request().postDataJSON());
+      const events: ChatEvent[] = [
+        { type: "start", section: "combined" },
+        ...(warning ? [{ type: "notice" as const, section: "combined" as const, message: warning }] : []),
+        { type: "delta", section: "combined", text },
+        { type: "sources", section: "combined", sources: [
+          { kind: "books", id: "B1", title: "Clinical Medicine.pdf" },
+          ...(warning ? [] : [{ kind: "web" as const, id: "W1", title: "Public medical source", url: "https://education.example.org/topic" }])
+        ] },
+        { type: "section-done", section: "combined" },
+        { type: "done" }
+      ];
+      return route.fulfill({ contentType: "application/x-ndjson", body: encode(events) });
+    });
+    await page.goto("/");
+    await signIn(page);
+    await page.getByLabel("Your medical book question").fill("Explain the topic");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByLabel("Sources", { exact: true })).toBeVisible();
+    expect(requests[0]).toMatchObject({ answerFormat: "combined", includeWeb: true });
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      await expect(page.locator(".answer-section")).toHaveCount(1);
+      await expect(page.getByLabel("Sources", { exact: true })).toContainText("Clinical Medicine");
+      await expect(page.getByRole("heading", { name: "Web findings", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "From the books", exact: true })).toHaveCount(0);
+      if (warning) await expect(page.getByText(warning, { exact: true })).toBeVisible();
+      else {
+        await expect(page.getByRole("heading", { name: "Important distinctions" })).toBeVisible();
+        await expect(page.getByRole("link", { name: /Public medical source/ })).toHaveAttribute("href", "https://education.example.org/topic");
+      }
+    }
+    await page.getByLabel("Your medical book question").fill("Explain the first point");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+    expect(requests[1].history).toEqual([
+      { role: "user", content: "Explain the topic", includeWeb: true },
+      ...(warning ? [] : [{ role: "assistant", content: text, includeWeb: true }])
+    ]);
+  });
+}
 
 for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
   test(`structured answers render headings, lists and citations after reload on ${viewport.name}`, async ({ page }) => {
@@ -230,6 +277,125 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     }
   });
 }
+
+for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "mobile", width: 390, height: 844 }]) {
+  test(`compact images open a dismissible in-page viewer and restore on ${viewport.name}`, async ({ page, context }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const diagram = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720"><rect width="1200" height="720" fill="white"/><circle cx="260" cy="300" r="100" fill="#eef2f8" stroke="#2f6bff" stroke-width="8"/><path d="M360 300H600V550H750V220H1000" fill="none" stroke="#2f6bff" stroke-width="20"/><text x="50" y="100" font-size="48">Illustrative nephron diagram</text><text x="80" y="480" font-size="36">Glomerulus</text><text x="800" y="160" font-size="36">Tubules</text></svg>';
+    const flowchart = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720"><rect width="1200" height="720" fill="white"/><text x="60" y="70" font-size="40">Synthetic source pathway: not medical guidance</text><g fill="#eef2f8" stroke="#2f6bff" stroke-width="6"><rect x="400" y="120" width="400" height="110"/><path d="M600 230V340M250 340H950M250 340V440M950 340V440"/><rect x="80" y="440" width="340" height="120"/><rect x="780" y="440" width="340" height="120"/></g><g font-size="36" text-anchor="middle"><text x="600" y="185">Source decision</text><text x="250" y="510">Source option A</text><text x="950" y="510">Source option B</text></g></svg>';
+    let inventedImageRequests = 0;
+    await page.route("https://images.example.org/nephron.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: diagram }));
+    await page.route("https://images.example.org/preview.svg", (route) => route.fulfill({ contentType: "image/svg+xml", body: flowchart }));
+    await page.route("https://images.example.org/broken.png", (route) => route.fulfill({ status: 404, body: "Image unavailable" }));
+    await page.route("https://images.example.org/unavailable.png", (route) => route.fulfill({ status: 404, body: "Image unavailable" }));
+    await page.route("https://untrusted.example.org/invented.png", (route) => { inventedImageRequests++; return route.abort(); });
+    const events: ChatEvent[] = [
+      { type: "start", section: "combined" },
+      { type: "delta", section: "combined", text: "An educational explanation. [B1] [W1] ![Invented image](https://untrusted.example.org/invented.png)" },
+      { type: "sources", section: "combined", sources: [], images: [
+        { url: "https://images.example.org/nephron.svg", sourceUrl: "https://education.example.org/nephron", caption: "Labeled nephron diagram" },
+        { url: "https://images.example.org/broken.png", thumbnailUrl: "https://images.example.org/preview.svg", sourceUrl: "https://education.example.org/management-algorithm", caption: "Published management flowchart (synthetic fixture)" },
+        { url: "https://images.example.org/unavailable.png", sourceUrl: "https://education.example.org/original", caption: "Unavailable illustration" }
+      ] },
+      { type: "sources", section: "combined", sources: [
+        { kind: "books", id: "B1", title: "Clinical Medicine.pdf" },
+        { kind: "web", id: "W1", title: "Nephron educational notes", url: "https://education.example.org/nephron" }
+      ] },
+      { type: "section-done", section: "combined" }, { type: "done" }
+    ];
+    await page.route("**/api/chat", (route) => {
+      expect(route.request().postDataJSON().includeWeb).toBe(true);
+      return route.fulfill({ contentType: "application/x-ndjson", body: encode(events) });
+    });
+    await page.goto("/");
+    await signIn(page);
+    await page.getByLabel("Your medical book question").fill("Show a nephron diagram and a published management flowchart");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByLabel("Sources", { exact: true })).toBeVisible();
+    for (const reload of [false, true]) {
+      if (reload) await page.reload();
+      const gallery = page.getByRole("region", { name: "Web images and flowcharts", exact: true });
+      await expect(gallery.locator("figure")).toHaveCount(3);
+      const image = gallery.getByRole("img", { name: "Labeled nephron diagram", exact: true });
+      await image.scrollIntoViewIfNeeded();
+      await expect(image).toBeVisible();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth === 1200)).toBe(true);
+      await expect(image).toHaveAttribute("referrerpolicy", "no-referrer");
+      await expect(image).toHaveCSS("object-fit", "contain");
+      const size = await image.boundingBox();
+      expect(size!.width).toBeGreaterThan(80);
+      expect(size!.width).toBeLessThanOrEqual(210);
+      expect(size!.height).toBeLessThanOrEqual(140);
+      expect(await gallery.locator(".web-image-list").evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBe(viewport.name === "desktop" ? 3 : 2);
+      const preview = gallery.getByRole("button", { name: "Enlarge image 1", exact: true });
+      await preview.click();
+      const modal = page.getByRole("dialog", { name: "Image preview", exact: true });
+      await expect(modal).toBeVisible();
+      await expect(modal.getByRole("img")).toHaveAttribute("src", "https://images.example.org/nephron.svg");
+      await expect(modal.getByRole("button", { name: "Close image preview" })).toBeFocused();
+      expect(context.pages()).toHaveLength(1);
+      const modalSize = await modal.boundingBox();
+      expect(modalSize!.width).toBeLessThanOrEqual(viewport.width);
+      expect(modalSize!.height).toBeLessThanOrEqual(viewport.height);
+      await modal.getByRole("img").click();
+      await expect(modal).toBeVisible();
+      await page.mouse.click(2, 2);
+      await expect(modal).toHaveCount(0);
+      await expect(preview).toBeFocused();
+      await expect.poll(() => page.evaluate(() => document.body.style.overflow)).not.toBe("hidden");
+      await preview.press("Enter");
+      await expect(modal).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(modal).toHaveCount(0);
+      await expect(preview).toBeFocused();
+      await expect(gallery.getByRole("link", { name: "View source: education.example.org" }).first()).toHaveAttribute("href", "https://education.example.org/nephron");
+      await gallery.locator("figure").nth(1).scrollIntoViewIfNeeded();
+      await expect(gallery.getByText("Showing a smaller preview", { exact: false })).toBeVisible();
+      const chart = gallery.getByRole("img", { name: "Published management flowchart (synthetic fixture)" });
+      await expect(chart).toHaveAttribute("src", "https://images.example.org/preview.svg");
+      await expect.poll(() => chart.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth === 1200)).toBe(true);
+      await expect(chart).toHaveCSS("object-fit", "contain");
+      const chartSize = await chart.boundingBox();
+      expect(chartSize!.width).toBeLessThanOrEqual(210);
+      expect(chartSize!.height).toBeLessThanOrEqual(140);
+      await gallery.getByRole("button", { name: "Enlarge image 2", exact: true }).click();
+      await expect(modal.getByRole("img")).toHaveAttribute("src", "https://images.example.org/preview.svg");
+      await modal.getByRole("button", { name: "Close image preview" }).click();
+      await expect(modal).toHaveCount(0);
+      expect(context.pages()).toHaveLength(1);
+      await expect(gallery.locator("figure").nth(1).getByRole("link", { name: "View source:", exact: false })).toHaveAttribute("href", "https://education.example.org/management-algorithm");
+      await gallery.locator("figure").nth(2).scrollIntoViewIfNeeded();
+      await expect(gallery.getByText("This image could not be loaded.", { exact: false })).toBeVisible();
+      await expect(gallery.locator("figure").nth(2).getByRole("link", { name: "View source:", exact: false })).toHaveAttribute("href", "https://education.example.org/original");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(inventedImageRequests).toBe(0);
+    }
+  });
+}
+
+test("no-image web results retain cited text and hide empty galleries and legacy notices, including after reload", async ({ page }) => {
+  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode([
+    { type: "start", section: "web" },
+    { type: "delta", section: "web", text: "The searched text still answers the question." },
+    { type: "sources", section: "web", sources: [], images: [], imageNotice: "No suitable web images were returned for this question." },
+    { type: "sources", section: "web", sources: [{ kind: "web", id: "W1", title: "Educational notes", url: "https://education.example.org/topic" }] },
+    { type: "section-done", section: "web" }, ...bookEvents
+  ]) }));
+  await page.goto("/");
+  await signIn(page);
+  await page.getByLabel("Your medical book question").fill("Explain a medical term");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByLabel("Website citations")).toBeVisible();
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(page.getByText("The searched text still answers the question.")).toBeVisible();
+    await expect(page.getByLabel("Website citations")).toBeVisible();
+    await expect(page.getByText("No suitable web images were returned for this question.")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Web images and flowcharts", exact: true })).toHaveCount(0);
+    await expect(page.locator(".web-image-card")).toHaveCount(0);
+    await expect(page.locator(".section-notice.error")).toHaveCount(0);
+  }
+});
 
 test("administrator-disabled web stays off for requests and new conversations", async ({ page }) => {
   await page.route("**/api/health", (route) => route.fulfill({ json: { status: "ok", webAvailable: false } }));
@@ -335,15 +501,18 @@ test("a failed web section is visible while completed books remain available to 
   ]);
 });
 
-test("interrupted responses are not presented as complete", async ({ page }) => {
+test("interrupted combined responses stay incomplete and retain their source-availability warning", async ({ page }) => {
   await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode([
-    { type: "start", section: "books" }, { type: "delta", section: "books", text: "Partial answer" }
+    { type: "start", section: "combined" },
+    { type: "notice", section: "combined", message: "Web research unavailable; using books only." },
+    { type: "delta", section: "combined", text: "Partial answer" }
   ]) }));
   await page.goto("/");
   await signIn(page);
   await page.getByLabel("Your medical book question").fill("Headache");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "before the answer finished" })).toBeVisible();
+  await expect(page.locator(".section-notice.error")).toContainText("Web research unavailable; using books only.");
   await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
 });
 
@@ -365,7 +534,9 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
   await page.getByLabel("Your medical book question").fill("Local integration");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Local Functions streaming is working.", { exact: false })).toBeVisible();
-  await expect(page.getByLabel("Book citations")).toContainText("Local mock book");
+  await expect(page.getByLabel("Sources", { exact: true })).toContainText("Local mock book");
+  await expect(page.getByLabel("Sources", { exact: true })).toContainText("Mock website");
+  await expect(page.locator(".answer-section")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
   await page.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(page.getByText("Thanks for the feedback.")).toBeVisible();
