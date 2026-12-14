@@ -326,17 +326,18 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .landing-highlights { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; max-width: 490px; }
 .landing-highlights li { display: flex; align-items: flex-start; gap: 12px; }
 .landing-highlight-icon { width: 32px; height: 32px; border-radius: 7px; background: var(--haze); border: 1px solid var(--icon-box-border); color: var(--accent-hi); display: grid; place-items: center; flex-shrink: 0; margin-top: 1px; }
+.landing-highlight-icon svg { display: block; }
 .landing-highlights strong { display: block; font-size: 12px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
-.landing-highlights span { display: block; font-size: 11px; line-height: 1.6; color: var(--muted); }
+.landing-highlights li > div span { display: block; font-size: 11px; line-height: 1.6; color: var(--muted); }
 .landing-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 30px 28px 24px; box-shadow: var(--shadow-card); display: flex; flex-direction: column; }
 .landing-card-eyebrow { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: 0.14em; font-weight: 500; color: var(--accent-text); }
 .landing-card h2 { font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 300; font-size: 27px; line-height: 1.15; letter-spacing: -0.03em; margin: 12px 0 10px; color: var(--ink); }
 .landing-card-copy { font-size: 12px; line-height: 1.7; color: var(--copy); margin: 0 0 22px; }
 .landing-error { margin-bottom: 16px; }
-.landing-signin-slot { padding: 14px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; justify-content: flex-start; }
+.landing-signin-slot { padding: 14px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; justify-content: center; }
 .landing-card-note { display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: 11px; color: var(--muted); margin: 16px 0 0; }
 .landing-footer { max-width: 1020px; width: 100%; margin: 0 auto; padding-top: 8px; }
-.google-signin-wrap { min-height: 40px; display: flex; align-items: center; color-scheme: light; }
+.google-signin-wrap { min-height: 40px; display: flex; align-items: center; justify-content: center; color-scheme: light; }
 .google-signin-wrap iframe { color-scheme: light; }
 .google-signin-wrap.disabled { opacity: .5; pointer-events: none; }
 .auth-error-inline { color: var(--danger-text); font-size: 11px; margin: 0; }
