@@ -117,6 +117,92 @@ export const profileRequestSchema = z.object({ role: roleSchema, ageBand: ageBan
 export type ProfileRequest = z.infer<typeof profileRequestSchema>;
 export type ProfileResponse = { completed: boolean; role?: Role; ageBand?: AgeBand };
 
+/* Doctor verification: only the five details needed to check the medical council register are collected. */
+export const medicalCouncilOptions = [
+  { value: "nmc", label: "National Medical Commission (NMC)" },
+  { value: "mci", label: "Medical Council of India (before 2020)" },
+  { value: "andhra_pradesh", label: "Andhra Pradesh Medical Council" },
+  { value: "arunachal_pradesh", label: "Arunachal Pradesh Medical Council" },
+  { value: "assam", label: "Assam Medical Council" },
+  { value: "bihar", label: "Bihar Medical Council" },
+  { value: "chhattisgarh", label: "Chhattisgarh Medical Council" },
+  { value: "delhi", label: "Delhi Medical Council" },
+  { value: "goa", label: "Goa Medical Council" },
+  { value: "gujarat", label: "Gujarat Medical Council" },
+  { value: "haryana", label: "Haryana Medical Council" },
+  { value: "himachal_pradesh", label: "Himachal Pradesh Medical Council" },
+  { value: "jammu_kashmir", label: "Jammu & Kashmir Medical Council" },
+  { value: "jharkhand", label: "Jharkhand Medical Council" },
+  { value: "karnataka", label: "Karnataka Medical Council" },
+  { value: "kerala", label: "Travancore-Cochin Medical Council (Kerala)" },
+  { value: "madhya_pradesh", label: "Madhya Pradesh Medical Council" },
+  { value: "maharashtra", label: "Maharashtra Medical Council" },
+  { value: "manipur", label: "Manipur Medical Council" },
+  { value: "mizoram", label: "Mizoram Medical Council" },
+  { value: "nagaland", label: "Nagaland Medical Council" },
+  { value: "odisha", label: "Odisha Council of Medical Registration" },
+  { value: "punjab", label: "Punjab Medical Council" },
+  { value: "rajasthan", label: "Rajasthan Medical Council" },
+  { value: "sikkim", label: "Sikkim Medical Council" },
+  { value: "tamil_nadu", label: "Tamil Nadu Medical Council" },
+  { value: "telangana", label: "Telangana State Medical Council" },
+  { value: "tripura", label: "Tripura Medical Council" },
+  { value: "uttar_pradesh", label: "Uttar Pradesh Medical Council" },
+  { value: "uttarakhand", label: "Uttarakhand Medical Council" },
+  { value: "west_bengal", label: "West Bengal Medical Council" }
+] as const;
+export const medicalCouncilSchema = z.enum(medicalCouncilOptions.map((option) => option.value) as [MedicalCouncil, ...MedicalCouncil[]]);
+export type MedicalCouncil = typeof medicalCouncilOptions[number]["value"];
+export function medicalCouncilLabel(value: string): string {
+  return medicalCouncilOptions.find((option) => option.value === value)?.label ?? value;
+}
+
+export const earliestRegistrationYear = 1950;
+export const phoneSchema = z.string().trim().regex(/^\d{10}$/, "Enter a 10-digit phone number.");
+export const registrationNumberSchema = z.string().trim().min(3).max(40).regex(/^[A-Za-z0-9][A-Za-z0-9 ./-]*$/, "Use letters, numbers, spaces, dots, slashes or dashes.");
+export const registrationYearSchema = z.number().int().min(earliestRegistrationYear).refine((year) => year <= new Date().getFullYear(), "The year cannot be in the future.");
+
+export const doctorVerificationRequestSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  phone: phoneSchema,
+  registrationNumber: registrationNumberSchema,
+  council: medicalCouncilSchema,
+  registrationYear: registrationYearSchema,
+  // The applicant confirms the details are theirs; nothing is stored without it.
+  consent: z.literal(true)
+}).strict();
+export type DoctorVerificationRequest = z.infer<typeof doctorVerificationRequestSchema>;
+export type DoctorVerificationDetails = Omit<DoctorVerificationRequest, "consent">;
+
+export const verificationStatusSchema = z.enum(["none", "pending", "approved", "declined"]);
+export type VerificationStatus = z.infer<typeof verificationStatusSchema>;
+export type DoctorVerificationResponse = {
+  status: VerificationStatus;
+  details?: DoctorVerificationDetails;
+  submittedAt?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  /** True when this account may approve or decline other doctors' requests. */
+  isReviewer?: boolean;
+};
+
+export const reviewerUserIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+export const verificationDecisionSchema = z.object({
+  userId: reviewerUserIdSchema,
+  decision: z.enum(["approve", "decline"]),
+  note: z.string().trim().max(500).optional()
+}).strict();
+export type VerificationDecision = z.infer<typeof verificationDecisionSchema>;
+export type VerificationReviewItem = DoctorVerificationDetails & {
+  userId: string;
+  email: string;
+  status: Exclude<VerificationStatus, "none">;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNote?: string;
+};
+
 export const deviceSchema = z.enum(["mobile", "tablet", "desktop"]);
 export const uiEventNameSchema = z.enum([
   "suggestion_clicked", "web_toggled", "new_chat", "conversation_opened", "conversation_deleted",
