@@ -80,7 +80,7 @@ test("group chat stays pinned when scrolled up during background refresh and inc
     expect(Math.abs(beforeIncomingWhileUp.scrollTop - 320)).toBeLessThanOrEqual(2);
     expect(beforeIncomingWhileUp.distanceFromBottom).toBeGreaterThan(300);
 
-    // Deliver both an incoming member message (via 2.5s poll) and a background conversations list refresh (15s).
+    // Deliver both an incoming member message and a conversations list refresh via visibilitychange catch-up.
     const refreshesBefore = conversationsRefreshes;
     state.messages.push({
       ...plain,
@@ -94,18 +94,23 @@ test("group chat stays pinned when scrolled up during background refresh and inc
       createdAt: 5000
     });
 
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.getByText("Incoming message #31 while reading older notes.")).toBeVisible({ timeout: 10000 });
-    await expect.poll(() => conversationsRefreshes, { timeout: 20000 }).toBeGreaterThan(refreshesBefore);
+    await expect.poll(() => conversationsRefreshes, { timeout: 10000 }).toBeGreaterThan(refreshesBefore);
     await page.waitForTimeout(200);
 
     const afterIncomingWhileUp = await scrollMetrics(page);
     expect(Math.abs(afterIncomingWhileUp.scrollTop - 320)).toBeLessThanOrEqual(5);
 
-    // Scroll back to the bottom, then deliver another incoming message and verify auto-scroll keeps it at the bottom.
-    await setScrollTop(page, afterIncomingWhileUp.scrollHeight);
-    await expect.poll(async () => (await scrollMetrics(page)).distanceFromBottom).toBeLessThanOrEqual(2);
+    // Floating "New message" button appears while scrolled up; clicking it jumps to the bottom and hides the button.
+    const newMessageBtn = page.getByRole("button", { name: "New message" });
+    await expect(newMessageBtn).toBeVisible();
+    await newMessageBtn.click();
+    await expect.poll(async () => (await scrollMetrics(page)).distanceFromBottom).toBeLessThanOrEqual(1);
+    await expect(newMessageBtn).toHaveCount(0);
     const atBottomBefore = await scrollMetrics(page);
 
+    // Deliver another incoming message while at the bottom and verify auto-scroll keeps it at the bottom without showing the button.
     state.messages.push({
       ...plain,
       id: "msg-0032",
@@ -118,10 +123,12 @@ test("group chat stays pinned when scrolled up during background refresh and inc
       createdAt: 6000
     });
 
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(page.getByText("Incoming message #32 while pinned at the bottom.")).toBeVisible({ timeout: 10000 });
     await expect.poll(async () => (await scrollMetrics(page)).distanceFromBottom).toBeLessThanOrEqual(2);
     const atBottomAfter = await scrollMetrics(page);
     expect(atBottomAfter.scrollTop).toBeGreaterThan(atBottomBefore.scrollTop);
+    await expect(page.getByRole("button", { name: /new message/i })).toHaveCount(0);
   } finally {
     await context.close();
   }
