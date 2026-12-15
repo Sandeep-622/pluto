@@ -61,7 +61,8 @@ test("a doctor opens the profile, submits the five verification details and sees
   const state = mockVerification(page, { status: "none" });
   await page.goto("/");
   await signIn(page);
-  await expect(page.locator(".doctor-badge")).toHaveCount(0);
+  await expect(page.locator(".account-card .dr-prefix")).toHaveCount(0);
+  await expect(page.locator(".account-card .display-name")).toHaveText("Medeula Reader");
   await expect(page.locator(".account-card").getByRole("button", { name: "Profile", exact: true })).toHaveCount(0);
 
   await page.locator(".account-link").click();
@@ -119,17 +120,19 @@ test("a doctor opens the profile, submits the five verification details and sees
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("an approved doctor gets the green Doctor badge in the sidebar and the verified card on the profile", async ({ page }) => {
+test("an approved doctor gets a Dr. prefix and seal in the sidebar and the verified card on the profile", async ({ page }) => {
   mockVerification(page, { status: "approved", details, submittedAt: "2026-12-01T00:00:00.000Z", reviewedAt: "2026-12-02T00:00:00.000Z" });
   await page.goto("/");
   await signIn(page);
-  const badge = page.locator(".account-card .doctor-badge");
-  await expect(badge).toHaveText("Doctor");
-  const color = await badge.evaluate((element) => getComputedStyle(element).color);
-  expect(color).toBe("rgb(19, 112, 74)");
-
+  // Verified doctors get a "Dr." prefix and a seal instead of a separate label.
+  const name = page.locator(".account-card .display-name");
+  await expect(name).toHaveText(/^Dr\.\s*Medeula Reader/);
+  await expect(name.getByRole("img", { name: "Verified doctor" })).toBeVisible();
+  await expect(page.locator(".account-link")).toHaveClass(/verified/);
+  await expect(page.getByText("Doctor", { exact: true })).toHaveCount(0);
   await page.locator(".account-link").click();
   await expect(page.getByText("VERIFIED", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Dr\.\s*Medeula Reader/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Get verified" })).toHaveCount(0);
   await expect(page.getByText("Karnataka Medical Council")).toBeVisible();
 });

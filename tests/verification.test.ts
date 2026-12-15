@@ -251,3 +251,14 @@ describe("phone input", () => {
     expect(tenDigitPhone("abc123")).toBe("123");
   });
 });
+
+describe("doctor display name", () => {
+  it("drops an existing Dr prefix so verified names get exactly one", async () => {
+    const { splitDoctorName } = await import("../src/components/profile-page");
+    expect(splitDoctorName("Asha Rao")).toBe("Asha Rao");
+    expect(splitDoctorName("Dr Asha Rao")).toBe("Asha Rao");
+    expect(splitDoctorName("dr. Asha Rao")).toBe("Asha Rao");
+    expect(splitDoctorName("  Dr.  Asha ")).toBe("Asha");
+    expect(splitDoctorName("Drew Carey")).toBe("Drew Carey");
+  });
+});

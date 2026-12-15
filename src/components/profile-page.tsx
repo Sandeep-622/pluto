@@ -29,6 +29,30 @@ const statusPill: Record<VerificationStatus, { label: string; tone: string }> = 
   declined: { label: "NOT APPROVED", tone: "declined" }
 };
 
+/** A name already written as "Dr Rao" or "dr. rao" keeps one prefix rather than becoming "Dr. Dr Rao". */
+export function splitDoctorName(name: string): string {
+  return name.trim().replace(/^dr\.?\s+/i, "");
+}
+
+/** Filled rosette with a check, shown after a verified doctor's name. */
+export function VerifiedSeal({ size = 14 }: { size?: number }) {
+  return <svg className="verified-seal" width={size} height={size} viewBox="0 0 24 24" role="img" aria-label="Verified doctor">
+    <title>Verified doctor</title>
+    <path fill="currentColor" d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
+    <path d="m8.5 12.2 2.3 2.3 4.7-4.9" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
+/** The name with a "Dr." prefix and seal for verified doctors; just the name for everyone else. */
+export function DisplayName({ name, verified, sealSize }: { name: string; verified: boolean; sealSize?: number }) {
+  if (!verified) return <span className="display-name-text">{name}</span>;
+  return <>
+    <span className="dr-prefix">Dr.</span>
+    <span className="display-name-text">{splitDoctorName(name)}</span>
+    <VerifiedSeal size={sealSize} />
+  </>;
+}
+
 export function VerificationStatusPill({ status }: { status: VerificationStatus }) {
   const pill = statusPill[status];
   return <span className={`status-pill status-${pill.tone}`}>{status === "approved" && <Icon name="check" size={12} />}{pill.label}</span>;
@@ -67,7 +91,7 @@ export function ProfileOverview({ name, email, profile, verification, verificati
     <div className="eyebrow"><span />YOUR PROFILE</div>
     <div className="profile-identity">
       <span className="profile-avatar" aria-hidden="true">{(name.trim()[0] ?? email[0] ?? "?").toUpperCase()}</span>
-      <div><h2>{name}</h2><p>{email}</p></div>
+      <div><h2 className={`display-name ${status === "approved" ? "is-doctor" : ""}`}><DisplayName name={name} verified={status === "approved"} sealSize={20} /></h2><p>{email}</p></div>
     </div>
 
     <h3 className="profile-section-label">ABOUT YOU</h3>
