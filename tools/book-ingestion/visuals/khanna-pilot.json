@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "book_id": "khanna-dermatology-std",
+  "title": "Illustrated Synopsis of Dermatology and Sexually Transmitted Diseases",
+  "edition": "unknown",
+  "metadata": {
+    "population_scope": "mixed",
+    "specialties": ["dermatology", "sexually transmitted infections"],
+    "keywords": ["cutaneous disease", "dermatology", "sexually transmitted infections", "skin", "std", "sti"],
+    "source_type": "textbook",
+    "metadata_version": "1",
+    "metadata_status": "reviewed"
+  },
+  "source_sha256": "de45ae7bee901c5fe04fab913d86c18c3ea71095b80d7abfe8d1484226db6477",
+  "page_count": 440,
+  "development_pages": [25,26,27,28,29,55,56,57,58,59,150,151,152,153,154,200,201,202,203,204,230,231,232,233,234,375,376,377,378,379],
+  "held_out_pages": [100,101,102,103,104,300,301,302,303,304],
+  "selection_reason": "Eight separated five-page windows cover native and glyph-quarantined text, tables, raster/vector regions and dense fragmented-image layout. Continuations stay together. Held-out windows are not development data.",
+  "ocr_language": "en-GB",
+  "ocr_dpi": 180,
+  "display_dpi": 144,
+  "thumbnail_width": 384,
+  "max_asset_bytes": 8388608,
+  "max_display_dimension": 2400
+}

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatEvent, ChatRequest } from "@/lib/contract";
+import type { VisualCandidate } from "@api/server/book-supplements";
 
 const mocks = vi.hoisted(() => ({ retrieve: vi.fn(), model: vi.fn(), combined: vi.fn() }));
 vi.mock("@api/server/search", () => ({ retrieveBooks: mocks.retrieve }));
@@ -12,6 +13,31 @@ const evidence = [{ id: "B1", title: "Verified book", text: "Readable source" }]
 beforeEach(() => { vi.resetAllMocks(); mocks.retrieve.mockResolvedValue({ evidence, plan: { needsClarification: false } }); mocks.model.mockResolvedValue(undefined); });
 
 describe("book and web orchestration", () => {
+  it.each([
+    { combined: false, selected: true },
+    { combined: true, selected: true },
+    { combined: false, selected: false }
+  ])("informs final synthesis of the actual gallery, without passing captions as evidence: %j", async ({ combined, selected }) => {
+    const visual: VisualCandidate = {
+      assetId: "a".repeat(64), releaseId: "b".repeat(64), sourceSha256: "c".repeat(64),
+      bookId: "khanna-dermatology-std", title: "Synthetic fixture", edition: "unknown",
+      physicalPage: 25, kind: "figure", caption: "Discovery-only caption, not clinical answer evidence"
+    };
+    mocks.retrieve.mockResolvedValueOnce({ evidence, plan: { needsClarification: false }, bookVisuals: selected ? [visual] : [] });
+    if (combined) mocks.model.mockResolvedValueOnce({ text: "Verified web text", sources: [], images: [] });
+    const events: ChatEvent[] = [];
+    await runChat({ ...request, includeWeb: combined, ...(combined ? { answerFormat: "combined" as const } : {}) },
+      (event) => events.push(event), new AbortController().signal);
+    const finalCall = (combined ? mocks.combined : mocks.model).mock.calls[0];
+    expect(finalCall[1]).toEqual(evidence);
+    expect(finalCall[7]).toBe(selected);
+    expect(JSON.stringify(finalCall.slice(0, 3))).not.toContain(visual.caption);
+    if (combined) expect(mocks.model.mock.calls[0][7]).toBeUndefined();
+    const gallery = events.find((event) => event.type === "sources" && event.bookVisuals?.length);
+    if (selected) expect(gallery).toMatchObject({ bookVisuals: [{ ...visual, sourceId: "B2" }] });
+    else expect(gallery).toBeUndefined();
+  });
+
   it("does not invoke the web branch when off", async () => {
     const events: ChatEvent[] = [];
     await runChat(request, (event) => events.push(event), new AbortController().signal);

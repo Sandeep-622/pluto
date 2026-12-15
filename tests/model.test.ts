@@ -17,6 +17,37 @@ function webReply(searched: boolean, url?: string | string[], results?: unknown[
   return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
 }
 describe("model request boundaries", () => {
+  it.each([false, true])("passes selected book-visual state to final answers, not web research: %s", (bookVisualsSelected) => {
+    const request = { question: "Show the requested figure and explain the topic.", includeWeb: true, history: [] };
+    const evidence = [{ id: "B1", title: "Verified book", text: "Clinical text evidence only" }];
+    const books = modelRequest(request, evidence, false, undefined, bookVisualsSelected);
+    const combined = combinedModelRequest(request, evidence, undefined, undefined, bookVisualsSelected);
+    for (const result of [books, combined]) {
+      expect(result.input).toContain(`BOOK VISUAL DISPLAY STATUS (application state, not clinical evidence):\n${JSON.stringify({ bookVisualsSelected })}`);
+      expect(result.instructions).toContain("do not say images are unavailable");
+      expect(result.instructions).toContain("not proof that an image loaded successfully");
+      expect(result.instructions).toContain("not evidence for clinical claims");
+    }
+    expect(String(books.input).split("BOOK EVIDENCE for this answer only:\n")[1]).toBe(JSON.stringify(evidence));
+    const web = modelRequest(request, evidence, true, undefined, bookVisualsSelected);
+    expect(web.input).not.toContain("BOOK VISUAL DISPLAY STATUS");
+    expect(web.input).not.toContain(evidence[0].text);
+  });
+
+  it.each(["books", "combined"] as const)("carries selected-visual state through actual %s streaming transport", async (section) => {
+    const request = { question: "Show the selected figure.", includeWeb: section === "combined", history: [] };
+    const evidence = [{ id: "B1", title: "Verified book", text: "Current native text" }];
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(webReply(false, undefined, undefined, "A text-grounded answer. [B1]"));
+    vi.stubGlobal("fetch", fetcher);
+    const signal = new AbortController().signal;
+    if (section === "books") await streamModel(request, evidence, false, () => {}, signal, undefined, undefined, true);
+    else await streamCombinedModel(request, evidence, undefined, () => {}, signal, undefined, undefined, true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(body.input).toContain('{"bookVisualsSelected":true}');
+    expect(body.tools).toBeUndefined();
+  });
+
   it("omits tools in book mode and does not inject old assistant web claims", () => {
     const result = modelRequest({ question: "Headache?", includeWeb: false, history: [{ role: "assistant", content: "An unsupported prior web claim", includeWeb: true }] }, [{ id: "B1", title: "Book", text: "Book evidence" }], false);
     expect(result.tools).toBeUndefined();

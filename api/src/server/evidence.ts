@@ -4,10 +4,12 @@ import { normalizeBookTitle, type BookScope } from "./book-catalog";
 export type Chunk = {
   chunk_id: string; parent_id?: string; title: string; chunk: string;
   book_id?: string; specialties?: string[]; keywords?: string[]; population_scope?: BookScope; source_type?: string;
+  physical_page?: number; source_sha256?: string;
 };
 export type Evidence = {
   id: string; title: string; text: string;
   bookId?: string; specialties?: string[]; keywords?: string[]; populationScope?: BookScope; sourceType?: string;
+  physicalPage?: number; sourceSha256?: string;
 };
 
 export function isReadable(text: string): boolean {
@@ -52,7 +54,8 @@ export function selectEvidence(chunks: Chunk[]): Evidence[] {
     evidence.push({
       id: `B${evidence.length + 1}`, title: chunk.title, text: excerpt,
       bookId: chunk.book_id, specialties: chunk.specialties, keywords: chunk.keywords,
-      populationScope: chunk.population_scope ?? "unknown", sourceType: chunk.source_type
+      populationScope: chunk.population_scope ?? "unknown", sourceType: chunk.source_type,
+      ...(chunk.physical_page ? { physicalPage: chunk.physical_page, sourceSha256: chunk.source_sha256 } : {})
     });
     selectedShingles.push(candidate.shingles);
     seen.add(candidate.normalized);
@@ -65,7 +68,7 @@ export function selectEvidence(chunks: Chunk[]): Evidence[] {
 export function citedBookSources(text: string, evidence: Evidence[]): Source[] {
   const ids = new Set([...text.matchAll(/\[(B\d+)\]/g)].map((match) => match[1]));
   return evidence.filter((source) => ids.has(source.id))
-    .map(({ id, title }) => ({ kind: "books", id, title }));
+    .map(({ id, title, physicalPage, sourceSha256 }) => ({ kind: "books", id, title, ...(physicalPage ? { physicalPage, sourceSha256 } : {}) }));
 }
 
 export function hasUnknownBookCitations(text: string, evidence: Evidence[]): boolean {

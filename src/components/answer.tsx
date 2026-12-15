@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type FeedbackReason, type FeedbackValue, type WebImage } from "@/lib/contract";
+import { bookVisualSchema, feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type BookVisual, type FeedbackReason, type FeedbackValue, type WebImage } from "@/lib/contract";
+import { apiUrl } from "@/lib/api";
 import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({
@@ -11,6 +12,7 @@ export function Answer({
   loading,
   feedback,
   reason,
+  authToken,
   onFeedback,
   onReason,
   onCitationClick
@@ -20,6 +22,7 @@ export function Answer({
   loading: boolean;
   feedback?: FeedbackValue;
   reason?: FeedbackReason;
+  authToken?: string;
   onFeedback?: (value: FeedbackValue) => void;
   onReason?: (reason: FeedbackReason) => void;
   onCitationClick?: () => void;
@@ -27,7 +30,7 @@ export function Answer({
   return <div className="assistant-answer">
     <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
     {sections.length === 0 && loading && <p className="thinking" role="status">Finding supporting sources<span className="dots">...</span></p>}
-    {sections.map((section) => <Section key={section.kind} section={section} includeWeb={includeWeb} onCitationClick={onCitationClick} />)}
+    {boundedVisualSections(sections).map((section) => <Section key={section.kind} section={section} authToken={authToken} includeWeb={includeWeb} onCitationClick={onCitationClick} />)}
     {!loading && sections.length > 0 && onFeedback && <div className="feedback-bar" aria-label="Answer feedback">
       <button type="button" className={`feedback-btn ${feedback === "helpful" ? "active helpful" : ""}`} aria-pressed={feedback === "helpful"} onClick={() => onFeedback("helpful")}><Icon name="thumbUp" size={14}/>Helpful</button>
       <button type="button" className={`feedback-btn ${feedback === "not_helpful" ? "active not-helpful" : ""}`} aria-pressed={feedback === "not_helpful"} onClick={() => onFeedback("not_helpful")}><Icon name="thumbDown" size={14}/>Not helpful</button>
@@ -40,7 +43,24 @@ export function Answer({
   </div>;
 }
 
-function Section({ section, includeWeb, onCitationClick }: { section: AnswerSection; includeWeb: boolean; onCitationClick?: () => void }) {
+export function boundedVisualSections(sections: AnswerSection[]): AnswerSection[] {
+  let remaining = 3;
+  const books = sections.map((section) => {
+    const visuals = (section.bookVisuals ?? []).flatMap((visual) => {
+      const parsed = bookVisualSchema.safeParse(visual);
+      return parsed.success ? [parsed.data] : [];
+    }).slice(0, remaining);
+    remaining -= visuals.length;
+    return visuals;
+  });
+  return sections.map((section, index) => {
+    const images = (section.images ?? []).slice(0, remaining);
+    remaining -= images.length;
+    return { ...section, bookVisuals: books[index], images };
+  });
+}
+
+function Section({ section, includeWeb, authToken, onCitationClick }: { section: AnswerSection; includeWeb: boolean; authToken?: string; onCitationClick?: () => void }) {
   const allowedLinks = new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : []));
   const combined = section.kind === "combined";
   return <section className="answer-section" aria-label={combined ? "Answer" : section.kind === "web" ? "Web findings" : "From the books"}>
@@ -54,12 +74,14 @@ function Section({ section, includeWeb, onCitationClick }: { section: AnswerSect
       },
       img: () => null
     }}>{section.text}</ReactMarkdown></div>
+    <BookImages visuals={section.bookVisuals ?? []} token={authToken} />
+    {section.bookVisualNotice && <p className="section-notice" role="status">{section.bookVisualNotice}</p>}
     {includeWeb && section.kind !== "books" && <WebImages images={section.images ?? []} notice={section.imageNotice} onCitationClick={onCitationClick} />}
     {section.sources.length > 0 && <div className="sources" aria-label={combined ? "Sources" : `${section.kind === "web" ? "Website" : "Book"} citations`}>
       <div className="sources-label">{combined ? "SOURCES" : section.kind === "web" ? "WEBSITE SOURCES" : "BOOK SOURCES"}</div>
       <div className="source-list">{section.sources.map((source) => source.kind === "web" && safeUrl(source.url)
         ? <a className="source-card" href={source.url} key={source.id} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}><Icon name="globe" size={17} /><span><b>{source.title}</b><small>[{source.id}] {new URL(source.url).hostname}</small></span><Icon name="link" size={14} /></a>
-        : <div className="source-card" key={source.id}><Icon name="book" size={17} /><span><b>{source.title.replace(/\.pdf$/i, "")}</b><small>Indexed book passage [{source.id}]</small></span></div>)}</div>
+        : <div className="source-card" key={source.id}><Icon name="book" size={17} /><span><b>{source.title.replace(/\.pdf$/i, "")}</b><small>{source.kind === "books" && source.physicalPage ? `Book source [${source.id}] · Physical PDF page ${source.physicalPage}` : `Indexed book passage [${source.id}]`}</small></span></div>)}</div>
     </div>}
     {!combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     {section.status === "stopped" && <p className="section-notice">Response stopped. This section may be incomplete.</p>}
@@ -103,9 +125,18 @@ function WebImageCard({ image, index, onCitationClick, onOpen }: { image: WebIma
 }
 
 function ImageViewer({ image, initialSrc, onClose, onCitationClick }: { image: WebImage; initialSrc: string; onClose: () => void; onCitationClick?: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [src, setSrc] = useState<string | undefined>(initialSrc);
   const caption = image.caption ?? `Web image from ${new URL(image.sourceUrl).hostname}`;
+  return <ImageDialog caption={caption} onClose={onClose} source={<a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>View source: {new URL(image.sourceUrl).hostname}<Icon name="link" size={13} /></a>}>
+    {src
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={src} alt={caption} referrerPolicy="no-referrer" onError={() => setSrc(src === image.url && image.thumbnailUrl && image.thumbnailUrl !== src ? image.thumbnailUrl : undefined)} />
+      : <p className="web-image-unavailable" role="status">This image could not be loaded. Open the source page to view it.</p>}
+  </ImageDialog>;
+}
+
+function ImageDialog({ caption, onClose, children, source }: { caption: string; onClose: () => void; children: ReactNode; source: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
     const overflow = document.body.style.overflow;
@@ -123,12 +154,87 @@ function ImageViewer({ image, initialSrc, onClose, onCitationClick }: { image: W
   }}>
     <div className="image-viewer-content">
       <div className="image-viewer-toolbar"><span>Image preview</span><button type="button" className="icon-button" autoFocus aria-label="Close image preview" onClick={() => dialog.current?.close()}><Icon name="close" size={20} /></button></div>
-      {src
-        // eslint-disable-next-line @next/next/no-img-element
-        ? <img src={src} alt={caption} referrerPolicy="no-referrer" onError={() => setSrc(src === image.url && image.thumbnailUrl && image.thumbnailUrl !== src ? image.thumbnailUrl : undefined)} />
-        : <p className="web-image-unavailable" role="status">This image could not be loaded. Open the source page to view it.</p>}
+      {children}
       <p className="image-viewer-caption">{caption}</p>
-      <a href={image.sourceUrl} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>View source: {new URL(image.sourceUrl).hostname}<Icon name="link" size={13} /></a>
+      {source}
     </div>
   </dialog>;
+}
+
+function useBookAsset(visual: BookVisual, variant: "thumbnail" | "display", token?: string): { url?: string; error?: string } {
+  const { assetId, releaseId } = visual;
+  const key = useMemo(() => ({ assetId, releaseId, variant, signedIn: !!token }), [assetId, releaseId, variant, token]);
+  const [result, setResult] = useState<{ key: typeof key; url?: string; error?: string }>();
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    let url: string | undefined;
+    void (async () => {
+      try {
+        const response = await fetch(apiUrl("book-assets", `${releaseId}/${assetId}/${variant}`), {
+          headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
+        });
+        if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/jpeg") throw new Error("Book visual unavailable");
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error("Empty book visual response");
+        const chunks: Uint8Array<ArrayBuffer>[] = [];
+        let length = 0;
+        try {
+          while (true) {
+            const part = await reader.read();
+            if (part.done) break;
+            length += part.value.byteLength;
+            if (length > 8388608) { await reader.cancel(); throw new Error("Oversized book visual"); }
+            chunks.push(new Uint8Array(part.value));
+          }
+        } finally { reader.releaseLock(); }
+        controller.signal.throwIfAborted();
+        url = URL.createObjectURL(new Blob(chunks, { type: "image/jpeg" }));
+        setResult({ key, url });
+      } catch {
+        if (!controller.signal.aborted) setResult({ key, error: "This book visual is unavailable or your session expired." });
+      }
+    })();
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [assetId, releaseId, variant, token, key]);
+  return !token ? { error: "Sign in to view this book visual." } : result?.key === key ? result : {};
+}
+
+function bookAttribution(visual: BookVisual) {
+  return `${visual.title}${visual.edition !== "unknown" ? ` (${visual.edition})` : ""} · Physical PDF page ${visual.physicalPage} · [${visual.sourceId}]`;
+}
+
+function BookImages({ visuals, token }: { visuals: BookVisual[]; token?: string }) {
+  const [selected, setSelected] = useState<BookVisual>();
+  if (!visuals.length) return null;
+  return <div className="web-images" role="region" aria-label="Book figures, tables and flowcharts">
+    <h3>Book figures, tables and flowcharts</h3>
+    <p className="web-images-note">Reviewed source visuals from the pilot sample, not current clinical guidance. Labels and table cells are not used as answer evidence.</p>
+    <div className="web-image-list">{visuals.map((visual, index) => <BookImageCard key={`${visual.releaseId}-${visual.assetId}`} visual={visual} index={index} token={token} onOpen={() => setSelected(visual)} />)}</div>
+    {selected && token && <BookImageViewer key={`${selected.releaseId}-${selected.assetId}`} visual={selected} token={token} onClose={() => setSelected(undefined)} />}
+  </div>;
+}
+
+function BookImageCard({ visual, index, token, onOpen }: { visual: BookVisual; index: number; token?: string; onOpen: () => void }) {
+  const asset = useBookAsset(visual, "thumbnail", token);
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return <figure className="web-image-card">
+    {asset.url && failedUrl !== asset.url ? <button type="button" className="web-image-preview" aria-label={`Enlarge book visual ${index + 1}`} aria-haspopup="dialog" onClick={onOpen}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={asset.url} alt={visual.caption} loading="lazy" decoding="async" onError={() => setFailedUrl(asset.url)} />
+    </button> : <div className="web-image-unavailable" role="status">{asset.error ?? (failedUrl ? "This book visual could not be displayed." : "Loading protected book visual...")}</div>}
+    <figcaption><p title={visual.caption}>{visual.caption}</p><small>{bookAttribution(visual)}</small></figcaption>
+  </figure>;
+}
+
+function BookImageViewer({ visual, token, onClose }: { visual: BookVisual; token: string; onClose: () => void }) {
+  const asset = useBookAsset(visual, "display", token);
+  const [failed, setFailed] = useState(false);
+  return <ImageDialog caption={visual.caption} onClose={onClose} source={<p className="web-images-note">{bookAttribution(visual)}</p>}>
+    {asset.url && !failed
+      // eslint-disable-next-line @next/next/no-img-element
+      ? <img src={asset.url} alt={visual.caption} onError={() => setFailed(true)} />
+      : <p className="web-image-unavailable" role="status">{asset.error ?? (failed ? "This book visual could not be displayed." : "Loading protected book visual...")}</p>}
+  </ImageDialog>;
 }

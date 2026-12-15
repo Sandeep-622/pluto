@@ -9,6 +9,10 @@ const record = (event: string) => appendFileSync(new URL("./events.jsonl", impor
 const handlers = createHandlers({
   getConfig: () => ({ CHAT_ENABLED: "true", ENABLE_WEB_SEARCH: "true", GOOGLE_CLIENT_ID: "test-google-client-id" }),
   reserveRequest,
+  async getBookAsset(request) {
+    if (request.releaseId !== "a".repeat(64) || request.id !== "c".repeat(64)) return undefined;
+    return Buffer.from([255, 216, 255, 1, 255, 217]);
+  },
   async verifyAuth(token) {
     if (token === "test-google-token") return { sub: "test-user", email: "test@example.com", name: "Test Reader" };
     const parts = token.split(".");
@@ -48,6 +52,7 @@ const handlers = createHandlers({
 
 app.setup({ enableHttpStream: true });
 app.http("chat", { route: "chat", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.chat });
+app.http("bookAssets", { route: "book-assets/{releaseId}/{id}/{variant}", methods: ["GET", "OPTIONS"], authLevel: "anonymous", handler: handlers.bookAssets });
 app.http("feedback", { route: "feedback", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.feedback });
 app.http("profile", { route: "profile", methods: ["GET", "POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.profile });
 app.http("track", { route: "track", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.track });

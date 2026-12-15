@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { ChatEvent, ChatRequest } from "../../src/lib/contract";
+import type { BookVisual, ChatEvent, ChatRequest } from "../../src/lib/contract";
 
 const bookEvents: ChatEvent[] = [
   { type: "start", section: "books" },
@@ -9,6 +9,143 @@ const bookEvents: ChatEvent[] = [
   { type: "done" }
 ];
 const encode = (events: ChatEvent[]) => events.map((event) => JSON.stringify(event)).join("\n") + "\n";
+
+const syntheticBookVisual: BookVisual = {
+  assetId: "c".repeat(64), releaseId: "a".repeat(64), sourceSha256: "b".repeat(64),
+  sourceId: "B2", bookId: "khanna-dermatology-std", title: "Synthetic engineering fixture",
+  edition: "unknown", physicalPage: 25, kind: "figure", caption: "Synthetic source visual"
+};
+const bookVisualEvents: ChatEvent[] = bookEvents.map((event) => event.type === "sources"
+  ? { ...event, bookVisuals: [syntheticBookVisual], sources: [...event.sources,
+    { kind: "books", id: "B2", title: syntheticBookVisual.title, physicalPage: 25 }] }
+  : event);
+
+test("book-only protected images survive reload and close in-page with object URL cleanup", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const urls = { created: [] as string[], revoked: [] as string[] };
+    Object.assign(window, { bookTestUrls: urls });
+    const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (blob) => { const url = create(blob); urls.created.push(url); return url; };
+    URL.revokeObjectURL = (url) => { urls.revoked.push(url); revoke(url); };
+  });
+  const assetRequests: { url: string; authorization?: string }[] = [];
+  let jpeg = Buffer.alloc(0);
+  await page.route("**/api/book-assets/**", (route) => {
+    assetRequests.push({ url: route.request().url(), authorization: route.request().headers().authorization });
+    return route.fulfill({ contentType: "image/jpeg", body: jpeg });
+  });
+  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode(bookVisualEvents) }));
+  await page.goto("/");
+  await signIn(page);
+  jpeg = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 120; canvas.height = 80;
+    const drawing = canvas.getContext("2d")!;
+    drawing.fillStyle = "#226688"; drawing.fillRect(0, 0, 120, 80);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  }), "base64");
+  await page.getByRole("checkbox", { name: "Include web" }).uncheck();
+  await page.getByLabel("Your medical book question").fill("Show the synthetic source figure");
+  await page.getByRole("button", { name: "Send question" }).click();
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    const gallery = page.getByRole("region", { name: "Book figures, tables and flowcharts", exact: true });
+    const preview = gallery.getByRole("button", { name: "Enlarge book visual 1", exact: true });
+    await expect(preview).toBeVisible();
+    await expect(gallery).toContainText("Physical PDF page 25");
+    await expect(gallery.getByRole("img")).toHaveAttribute("src", /^blob:/);
+    const size = await gallery.getByRole("img").boundingBox();
+    expect(size!.width).toBeLessThanOrEqual(210);
+    expect(size!.height).toBeLessThanOrEqual(140);
+    await preview.click();
+    const dialog = page.getByRole("dialog", { name: "Image preview", exact: true });
+    await expect(dialog.getByRole("img")).toHaveAttribute("src", /^blob:/);
+    expect(context.pages()).toHaveLength(1);
+    await expect(dialog.getByRole("button", { name: "Close image preview" })).toBeFocused();
+    await page.mouse.click(2, 2);
+    await expect(dialog).toHaveCount(0);
+    await expect(preview).toBeFocused();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { bookTestUrls: { revoked: string[] } }).bookTestUrls.revoked.length)).toBe(1);
+    await preview.press("Enter");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    const saved = await page.evaluate(() => localStorage.getItem("pluto-chats-v1") ?? "");
+    expect(saved).toContain('"bookVisuals"');
+    expect(saved).not.toContain("blob:");
+    expect(saved).not.toContain("Bearer ");
+  }
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("region", { name: "Book figures, tables and flowcharts", exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => {
+    const state = (window as unknown as { bookTestUrls: { created: string[]; revoked: string[] } }).bookTestUrls;
+    return state.created.every((url) => state.revoked.includes(url));
+  })).toBe(true);
+  expect(assetRequests.length).toBeGreaterThanOrEqual(4);
+  for (const request of assetRequests) {
+    expect(request.authorization).toMatch(/^Bearer /);
+    expect(new URL(request.url).search).toBe("");
+  }
+});
+
+test("an expired asset response shows a visible error without removing cited book text", async ({ page }) => {
+  await page.route("**/api/book-assets/**", (route) => route.fulfill({ status: 401, json: { error: "Expired" } }));
+  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode(bookVisualEvents) }));
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("checkbox", { name: "Include web" }).uncheck();
+  await page.getByLabel("Your medical book question").fill("Show the synthetic source figure");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByText("This book visual is unavailable or your session expired.")).toBeVisible();
+  await expect(page.getByText("This is a supported book explanation", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enlarge book visual 1", exact: true })).toHaveCount(0);
+});
+
+test("different book releases load independently, survive history and retire without hiding the other visual", async ({ page }) => {
+  const other: BookVisual = { ...syntheticBookVisual, assetId: "4".repeat(64), releaseId: "1".repeat(64),
+    sourceSha256: "2".repeat(64), bookId: "pathoma-pathology", sourceId: "B3",
+    title: "Other synthetic book", physicalPage: 17, caption: "Other reviewed synthetic visual" };
+  const events: ChatEvent[] = bookVisualEvents.map((event) => event.type === "sources" ? {
+    ...event, bookVisuals: [syntheticBookVisual, other],
+    sources: [...event.sources, { kind: "books", id: other.sourceId, title: other.title, physicalPage: other.physicalPage }]
+  } : event);
+  let retired = false, jpeg = Buffer.alloc(0);
+  const assetRequests: string[] = [];
+  await page.route("**/api/book-assets/**", (route) => {
+    assetRequests.push(route.request().url());
+    if (retired && route.request().url().includes(other.releaseId)) return route.fulfill({ status: 404, json: { error: "Retired" } });
+    return route.fulfill({ contentType: "image/jpeg", body: jpeg });
+  });
+  await page.route("**/api/chat", (route) => route.fulfill({ contentType: "application/x-ndjson", body: encode(events) }));
+  await page.goto("/");
+  await signIn(page);
+  jpeg = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement("canvas"); canvas.width = 120; canvas.height = 80;
+    canvas.getContext("2d")!.fillRect(0, 0, 120, 80);
+    return canvas.toDataURL("image/jpeg").split(",")[1];
+  }), "base64");
+  await page.getByRole("checkbox", { name: "Include web" }).uncheck();
+  await page.getByLabel("Your medical book question").fill("Compare the two synthetic source figures");
+  await page.getByRole("button", { name: "Send question" }).click();
+  const gallery = page.getByRole("region", { name: "Book figures, tables and flowcharts", exact: true });
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(gallery.getByRole("img")).toHaveCount(2);
+    await expect(gallery.getByRole("img").nth(0)).toHaveAttribute("src", /^blob:/);
+    await expect(gallery.getByRole("img").nth(1)).toHaveAttribute("src", /^blob:/);
+    await expect(gallery).toContainText("Physical PDF page 17");
+    await gallery.getByRole("button", { name: "Enlarge book visual 2", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Image preview", exact: true })).toContainText(other.caption);
+    await page.keyboard.press("Escape");
+  }
+  expect(assetRequests.some((url) => url.includes(`/${syntheticBookVisual.releaseId}/${syntheticBookVisual.assetId}/thumbnail`))).toBe(true);
+  expect(assetRequests.some((url) => url.includes(`/${other.releaseId}/${other.assetId}/display`))).toBe(true);
+  retired = true;
+  await page.reload();
+  await expect(gallery.getByRole("img")).toHaveCount(1);
+  await expect(page.getByText("This book visual is unavailable or your session expired.")).toBeVisible();
+  await expect(page.getByText("This is a supported book explanation", { exact: false })).toBeVisible();
+});
 
 function makeTestJwt(overrides: Record<string, unknown> = {}) {
   const header = Buffer.from(JSON.stringify({ alg: "none", typ: "JWT" })).toString("base64url");
