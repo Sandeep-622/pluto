@@ -18,6 +18,9 @@ import {
   trackRequestSchema,
   trackingIdSchema,
   updateConversationRequestSchema,
+  doctorVerificationRequestSchema,
+  verificationDecisionSchema,
+  verificationStatusSchema,
   type AnswerSection,
   type ChatEvent,
   type ChatRequest,
@@ -30,6 +33,7 @@ import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
 import { defaultChatStore, ForbiddenConversationError, type ChatStore } from "./server/chat-store";
 import { defaultRealtimeService, type RealtimeService } from "./server/realtime";
+import { defaultVerificationStore, isVerificationReviewer, type VerificationStore } from "./server/verification";
 
 type Kind =
   | "chat"
@@ -45,7 +49,9 @@ type Kind =
   | "roomInvites"
   | "roomMessages"
   | "roomAsk"
-  | "realtimeNegotiate";
+  | "realtimeNegotiate"
+  | "verification"
+  | "verificationReview";
 
 type Dependencies = {
   getConfig: () => {
@@ -65,6 +71,8 @@ type Dependencies = {
   chatStore?: ChatStore;
   allowRoomMessage?: (visitor: string) => boolean;
   realtime?: RealtimeService;
+  verificationStore?: VerificationStore;
+  isVerificationReviewer?: (email: string) => boolean;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -142,6 +150,8 @@ export function createHandlers(dependencies: Dependencies = {
   const canPostRoomMessage = dependencies.allowRoomMessage ?? allowRoomMessage;
   const realtime = dependencies.realtime ?? defaultRealtimeService;
   const checkRoomBotQuota = dependencies.reserveRoomBotQuota ?? reserveRoomBotQuota;
+  const verifications = dependencies.verificationStore ?? defaultVerificationStore;
+  const isReviewer = dependencies.isVerificationReviewer ?? isVerificationReviewer;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
     const authorization = request.headers.get("authorization");
@@ -171,7 +181,7 @@ export function createHandlers(dependencies: Dependencies = {
     const { headers } = result;
     const allowedMethods = kind === "health" || kind === "conversationMessages"
       ? ["GET"]
-      : kind === "profile"
+      : kind === "profile" || kind === "verification" || kind === "verificationReview"
         ? ["GET", "POST"]
         : kind === "conversations"
           ? ["GET", "POST", "PATCH", "DELETE"]
@@ -201,6 +211,46 @@ export function createHandlers(dependencies: Dependencies = {
       const profile = await readProfile({ sub: authResult.user.sub, email: authResult.user.email });
       if (!profile) return { status: 503, headers, jsonBody: { error: "Your profile could not be loaded." } };
       return { status: 200, headers, jsonBody: profile };
+    }
+
+    if (kind === "verification" || kind === "verificationReview") {
+      if (request.method === "GET") {
+        const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
+        if ("response" in authResult) return authResult.response;
+        const { user } = authResult;
+        if (kind === "verification") {
+          const current = await verifications.get({ sub: user.sub, email: user.email });
+          if (!current) return { status: 503, headers, jsonBody: { error: "Your verification status could not be loaded." } };
+          return { status: 200, headers, jsonBody: isReviewer(user.email) ? { ...current, isReviewer: true } : current };
+        }
+        if (!isReviewer(user.email)) return { status: 403, headers, jsonBody: { error: "Only verification reviewers can see requests." } };
+        const status = verificationStatusSchema.exclude(["none"]).safeParse(new URL(request.url).searchParams.get("status") ?? "pending");
+        if (!status.success) return { status: 400, headers, jsonBody: { error: "Choose pending, approved or declined." } };
+        const items = await verifications.list(status.data);
+        if (!items) return { status: 503, headers, jsonBody: { error: "Verification requests could not be loaded." } };
+        return { status: 200, headers, jsonBody: { items } };
+      }
+      const input = await authenticatedJson(request, config.GOOGLE_CLIENT_ID, headers, "Invalid verification request.", 8192);
+      if ("response" in input) return input.response;
+      if (kind === "verification") {
+        const parsed = doctorVerificationRequestSchema.safeParse(input.raw);
+        if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Check your name, phone, registration number, council and year, and confirm the details are yours." } };
+        const { fullName, phone, registrationNumber, council, registrationYear } = parsed.data;
+        const details = { fullName, phone, registrationNumber, council, registrationYear };
+        const result = await verifications.submit({ sub: input.user.sub, email: input.user.email }, details);
+        if (result === "conflict") return { status: 409, headers, jsonBody: { error: "You already have a verification request in review or approved." } };
+        if (result === "unavailable") return { status: 503, headers, jsonBody: { error: "Doctor verification is not available right now." } };
+        if (result === "error") return { status: 503, headers, jsonBody: { error: "Your verification request could not be saved. Please try again." } };
+        return { status: 200, headers, jsonBody: { status: "pending", details } };
+      }
+      if (!isReviewer(input.user.email)) return { status: 403, headers, jsonBody: { error: "Only verification reviewers can approve or decline requests." } };
+      const parsed = verificationDecisionSchema.safeParse(input.raw);
+      if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Invalid review decision." } };
+      const result = await verifications.decide(parsed.data, input.user.email);
+      if (result === "not_found") return { status: 404, headers, jsonBody: { error: "This verification request no longer exists." } };
+      if (result === "conflict") return { status: 409, headers, jsonBody: { error: "This request changed while you were reviewing it. Reload and try again." } };
+      if (result !== "ok") return { status: 503, headers, jsonBody: { error: "The decision could not be saved. Please try again." } };
+      return { status: 200, headers, jsonBody: { ok: true, status: parsed.data.decision === "approve" ? "approved" : "declined" } };
     }
 
     if (kind === "conversations" || kind === "conversationMessages") {
@@ -741,6 +791,8 @@ export function createHandlers(dependencies: Dependencies = {
     roomInvites: (request: HttpRequest) => handle(request, "roomInvites"),
     roomMessages: (request: HttpRequest) => handle(request, "roomMessages"),
     roomAsk: (request: HttpRequest) => handle(request, "roomAsk"),
-    realtimeNegotiate: (request: HttpRequest) => handle(request, "realtimeNegotiate")
+    realtimeNegotiate: (request: HttpRequest) => handle(request, "realtimeNegotiate"),
+    verification: (request: HttpRequest) => handle(request, "verification"),
+    verificationReview: (request: HttpRequest) => handle(request, "verificationReview")
   };
 }

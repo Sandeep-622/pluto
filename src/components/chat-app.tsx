@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
+import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type DoctorVerificationResponse, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
@@ -27,13 +27,16 @@ import { readChatStream } from "@/lib/stream";
 import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
 import { useSessionTracking } from "@/lib/tracking";
+import { fetchVerification } from "@/lib/verification";
 import { Answer } from "./answer";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
+import { DoctorVerificationForm, ProfileOverview, type ProfileView } from "./profile-page";
 import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
 import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
+import { VerificationReview } from "./verification-review";
 
 const suggestions = [
   { label: "Understand a symptom", question: "What do the indexed books explain about the causes of headache?", icon: "chat" as const },
@@ -53,14 +56,32 @@ function readChatIdFromPath(pathname: string): string | null {
   return trackingIdSchema.safeParse(decoded).success ? decoded : null;
 }
 
-function syncChatUrl(id: string | null, replace = false) {
-  if (typeof window === "undefined") return;
-  const target = id ? `/chat/${encodeURIComponent(id)}` : "/";
-  if (window.location.pathname === target) return;
+type AppView = "chat" | ProfileView;
+const profilePaths: Record<ProfileView, string> = { profile: "/profile", verify: "/profile/verification", review: "/profile/review" };
+
+function readViewFromPath(pathname: string): AppView {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const match = (Object.entries(profilePaths) as [ProfileView, string][]).find(([, target]) => target === path);
+  return match?.[0] ?? "chat";
+}
+
+function isProfilePath(pathname: string): boolean {
+  return readViewFromPath(pathname) !== "chat";
+}
+
+function setUrl(target: string, replace: boolean) {
+  if (typeof window === "undefined" || window.location.pathname === target) return;
   try {
     if (replace) window.history.replaceState(null, "", target);
     else window.history.pushState(null, "", target);
   } catch { /* Ignore history API restrictions. */ }
+}
+
+function syncChatUrl(id: string | null, replace = false) {
+  if (typeof window === "undefined") return;
+  // Background syncs replace the URL and must not pull the reader off their profile. Explicit navigation pushes and does.
+  if (replace && isProfilePath(window.location.pathname)) return;
+  setUrl(id ? `/chat/${encodeURIComponent(id)}` : "/", replace);
 }
 
 const pendingJoinStorageKey = "pluto-pending-join-code";
@@ -138,6 +159,11 @@ export function ChatApp() {
   const [profileStatus, setProfileStatus] = useState<"checking" | "needed" | "done">("checking");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [profileInfo, setProfileInfo] = useState<ProfileRequest | null>(null);
+  const [view, setView] = useState<AppView>("chat");
+  const [verification, setVerification] = useState<DoctorVerificationResponse | null>(null);
+  const [verificationState, setVerificationState] = useState<"loading" | "ready" | "failed">("loading");
+  const [verificationReload, setVerificationReload] = useState(0);
   const [cloudAvailable, setCloudAvailable] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(readStoredViewerId);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
@@ -203,6 +229,7 @@ export function ChatApp() {
       else effectiveJoinCode = sessionStorage.getItem(pendingJoinStorageKey);
     } catch { /* Ignore sessionStorage failures. */ }
     if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
+    else setView(readViewFromPath(window.location.pathname));
     setSeenRooms(readSeenRooms());
     try {
       if (localStorage.getItem(sidebarCollapsedStorageKey) === "1") setSidebarCollapsed(true);
@@ -238,7 +265,10 @@ export function ChatApp() {
     setReady(true);
     const onPopState = () => {
       const nextId = readChatIdFromPath(window.location.pathname);
-      setActiveId(nextId);
+      const nextView = readViewFromPath(window.location.pathname);
+      setView(nextView);
+      // Going back to the profile keeps the open conversation, so the sidebar still shows where the reader was.
+      if (nextView === "chat") setActiveId(nextId);
       setSidebarOpen(false);
       setError("");
     };
@@ -265,17 +295,42 @@ export function ChatApp() {
   const authEmail = auth?.email;
   useEffect(() => {
     if (!authToken || !authEmail) return;
-    if (readCachedProfile(authEmail)) { setProfileStatus("done"); return; }
+    const cached = readCachedProfile(authEmail);
+    if (cached) { setProfileInfo(cached); setProfileStatus("done"); return; }
     let cancelled = false;
     void fetchProfile(authToken).then((profile) => {
       if (cancelled) return;
       if (profile?.completed && profile.role && profile.ageBand) {
         cacheProfile(authEmail, { role: profile.role, ageBand: profile.ageBand });
+        setProfileInfo({ role: profile.role, ageBand: profile.ageBand });
         setProfileStatus("done");
       } else setProfileStatus(profile ? "needed" : "done");
     });
     return () => { cancelled = true; };
   }, [authToken, authEmail]);
+
+  // Doctor verification status: drives the sidebar badge and the profile card. A failure only affects the profile.
+  useEffect(() => {
+    if (!authToken) return;
+    const controller = new AbortController();
+    setVerificationState((state) => state === "ready" ? state : "loading");
+    void fetchVerification(authToken, controller.signal).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result) { setVerification(result); setVerificationState("ready"); }
+      else setVerificationState((state) => state === "ready" ? state : "failed");
+    });
+    return () => { controller.abort(); };
+  }, [authToken, verificationReload]);
+
+  // A deep link to the form or the review queue that this account cannot use falls back to the profile once the status is known.
+  useEffect(() => {
+    if (verificationState !== "ready") return;
+    const blocked = (view === "verify" && verification?.status !== "none" && verification?.status !== "declined")
+      || (view === "review" && !verification?.isReviewer);
+    if (!blocked) return;
+    setView("profile");
+    setUrl(profilePaths.profile, true);
+  }, [view, verification, verificationState]);
 
   // Mirrors the group rooms in state so the cloud sync can tell a removed group from a direct chat kept on this device.
   const groupRoomIds = useRef<Set<string>>(new Set());
@@ -356,6 +411,7 @@ export function ChatApp() {
       cloudLoadedIds.current.delete(joined.id);
       setConversations((items) => [joined, ...items.filter((item) => item.id !== joined.id)].slice(0, 30));
       setActiveId(joined.id);
+      setView("chat");
       syncChatUrl(joined.id, true);
     });
     return () => { cancelled = true; };
@@ -662,7 +718,7 @@ export function ChatApp() {
   function newChat() {
     if (sending.current) return;
     track("new_chat");
-    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
+    setView("chat"); setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
     syncChatUrl(null);
     textarea.current?.focus();
   }
@@ -733,9 +789,36 @@ export function ChatApp() {
     setViewerId(null);
     setPendingImport([]);
     setAuth(null);
-    syncChatUrl(null, true);
+    setProfileInfo(null);
+    setVerification(null);
+    setVerificationState("loading");
+    setView("chat");
+    setUrl("/", true);
     setError("");
     setSidebarOpen(false);
+  }
+
+  function openView(next: ProfileView) {
+    if (sending.current) return;
+    setView(next);
+    setUrl(profilePaths[next], false);
+    setSidebarOpen(false);
+    setGroupPanelOpen(false);
+    setMembersOpen(false);
+    setRoomMenuOpenFor(null);
+    setError("");
+  }
+
+  function openConversation(item: Conversation) {
+    track("conversation_opened");
+    setView("chat");
+    setActiveId(item.id);
+    syncChatUrl(item.id);
+    setMembersOpen(false);
+    setGroupPanelOpen(false);
+    setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true);
+    setSidebarOpen(false);
+    setError("");
   }
 
   async function saveProfile(profile: ProfileRequest) {
@@ -745,6 +828,7 @@ export function ChatApp() {
     try {
       await submitProfile(auth.token, profile);
       cacheProfile(auth.email, profile);
+      setProfileInfo(profile);
       setProfileStatus("done");
     } catch (failure) {
       setProfileError(failure instanceof Error ? failure.message : "Your profile could not be saved.");
@@ -770,6 +854,7 @@ export function ChatApp() {
     };
     cloudLoadedIds.current.add(created.id);
     setConversations((items) => [nextConv, ...items.filter((item) => item.id !== created.id)].slice(0, 30));
+    setView("chat");
     setActiveId(created.id);
     syncChatUrl(created.id);
     setNewGroupName("");
@@ -1023,6 +1108,18 @@ export function ChatApp() {
     return <Onboarding name={auth.name} saving={profileSaving} error={profileError} onSubmit={(profile) => void saveProfile(profile)} />;
   }
 
+  const chatView = view === "chat";
+  const canApplyForVerification = verificationState === "ready" && (verification?.status === "none" || verification?.status === "declined");
+  const profileOverview = <ProfileOverview
+    name={auth.name || "Signed in"}
+    email={auth.email}
+    profile={profileInfo}
+    verification={verification}
+    verificationState={verificationState}
+    onVerify={() => openView("verify")}
+    onReview={() => openView("review")}
+    onRetry={() => setVerificationReload((value) => value + 1)}
+  />;
   const groupConversations = conversations.filter((item) => item.type === "group");
   const directConversations = conversations.filter((item) => item.type !== "group");
 
@@ -1105,8 +1202,8 @@ export function ChatApp() {
           <nav className="history-list" aria-label="Study groups">
             {groupConversations.map((item) => {
               const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
-              return <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-                <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
+              return <div className={`history-item ${view === "chat" && item.id === activeId ? "active" : ""}`} key={item.id}>
+                <button disabled={busy} onClick={() => openConversation(item)} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
               </div>;
             })}
           </nav>
@@ -1115,21 +1212,26 @@ export function ChatApp() {
           <div className="history-heading">YOUR CONVERSATIONS<span>{directConversations.length.toString().padStart(2, "0")}</span></div>
           <nav className="history-list" aria-label="Saved conversations">
             {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
-            {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
-              <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
+            {directConversations.map((item) => <div className={`history-item ${view === "chat" && item.id === activeId ? "active" : ""}`} key={item.id}>
+              <button disabled={busy} onClick={() => openConversation(item)} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+              <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); if (view === "chat") syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
             </div>)}
           </nav>
         </div>
       </div>
       <div className="sidebar-bottom">
         {cloudAvailable && pendingImport.length > 0 && <button className="clear-history" disabled={busy || importing} onClick={async () => { if (!auth?.token || importing) return; setImporting(true); const result = await importLocalConversations(auth.token, pendingImport); setImporting(false); if (result) { for (const entry of pendingImport) cloudLoadedIds.current.add(entry.id); setPendingImport([]); } else setError("Could not sync local chats to cloud. Please retry."); }}><Icon name="check" size={14}/>{importing ? "Syncing local chats..." : `Sync ${pendingImport.length} local ${pendingImport.length === 1 ? "chat" : "chats"} to cloud`}</button>}
-        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm(cloudAvailable ? "Delete all saved chats from your account and this browser?" : "Delete all saved chats from this browser?")) return; track("history_cleared"); if (cloudAvailable && auth?.token) { for (const entry of conversations) void deleteCloudConversation(auth.token, entry.id); } cloudLoadedIds.current.clear(); setPendingImport([]); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); syncChatUrl(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
+        <button className="clear-history" disabled={busy || (!conversations.length && !storageError)} onClick={() => { if (!window.confirm(cloudAvailable ? "Delete all saved chats from your account and this browser?" : "Delete all saved chats from this browser?")) return; track("history_cleared"); if (cloudAvailable && auth?.token) { for (const entry of conversations) void deleteCloudConversation(auth.token, entry.id); } cloudLoadedIds.current.clear(); setPendingImport([]); try { localStorage.removeItem(historyKey); historyWritable.current = true; setConversations([]); setActiveId(null); if (view === "chat") syncChatUrl(null); setIncludeWeb(true); setStorageError(""); } catch { setStorageError("This browser blocked clearing saved chats. Please clear site data in your browser settings."); } }}><Icon name="trash" size={14}/>Clear history</button>
         {auth && <div className="account-card">
-          <div className="account-meta">
+          <button type="button" className={`account-meta account-link ${view !== "chat" ? "active" : ""}`} title="Open your profile" aria-current={view === "profile" ? "page" : undefined} disabled={busy} onClick={() => openView("profile")}>
             <Icon name="user" size={15}/>
-            <div><strong>{auth.name || "Signed in"}</strong><small>{auth.email}</small></div>
-          </div>
+            <div>
+              <strong>{auth.name || "Signed in"}</strong>
+              {verification?.status === "approved" && <span className="doctor-badge"><Icon name="check" size={11}/>Doctor</span>}
+              <small>{auth.email}</small>
+            </div>
+            <Icon name="chevron" size={14}/>
+          </button>
           <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
         </div>}
         <div className="demo-label"><span/>EXPLORATION MODE <b>POC</b></div>
@@ -1137,17 +1239,28 @@ export function ChatApp() {
     </aside>
 
     <main className="main-panel">
-      <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
+      <header className={`topbar${chatView && isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
-          <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
-          <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
-          <span className="topbar-divider">/</span>
-          <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+          {chatView ? <>
+            <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
+            <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
+            <span className="topbar-divider">/</span>
+            <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+          </> : <>
+            <span className="workspace-icon"><Icon name="book" size={16}/></span>
+            {view === "profile"
+              ? <h1 className="topbar-title">Profile</h1>
+              : <>
+                <h1 className="topbar-title"><button type="button" className="topbar-crumb" onClick={() => openView("profile")}>Profile</button></h1>
+                <span className="topbar-divider">/</span>
+                <span className="muted">{view === "verify" ? "Doctor verification" : "Verification requests"}</span>
+              </>}
+          </>}
         </div>
         <div className="topbar-actions">
-          {isGroupRoom && <>
+          {chatView && isGroupRoom && <>
             <div className="room-menu-wrap" ref={roomMenu}>
               <button ref={roomMenuButton} type="button" className="room-action-btn room-menu-btn" aria-label="Group actions" aria-expanded={roomMenuOpen} aria-controls="room-actions-panel" onClick={() => setRoomMenuOpenFor((current) => (current === activeId ? null : activeId))}>⋯</button>
               <div className="room-menu-panel" id="room-actions-panel" hidden={!roomMenuOpen}>
@@ -1158,7 +1271,7 @@ export function ChatApp() {
             <button type="button" className="room-action-btn room-action-desktop" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
             <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
-          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
+          {chatView && cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
             <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
@@ -1176,7 +1289,7 @@ export function ChatApp() {
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
       </header>
-      {isGroupRoom && membersOpen && <RoomMembersPanel
+      {chatView && isGroupRoom && membersOpen && <RoomMembersPanel
         members={roomMembers}
         removed={roomBlockState && roomBlockState.roomId === activeId ? roomBlockState.blocks : []}
         viewerIsOwner={viewerIsOwner}
@@ -1190,7 +1303,21 @@ export function ChatApp() {
       />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
-      <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
+      {view === "profile" && profileOverview}
+      {view === "verify" && (canApplyForVerification
+        ? <DoctorVerificationForm
+          key={auth.email}
+          token={auth.token}
+          defaultName={auth.name ?? ""}
+          previous={verification?.status === "declined" ? verification.details : undefined}
+          onCancel={() => openView("profile")}
+          onSubmitted={(response) => { setVerification((current) => ({ ...response, isReviewer: current?.isReviewer })); setVerificationState("ready"); openView("profile"); }}
+        />
+        : profileOverview)}
+      {view === "review" && (verification?.isReviewer
+        ? <VerificationReview token={auth.token} onBack={() => openView("profile")} onDecided={() => setVerificationReload((value) => value + 1)} />
+        : profileOverview)}
+      {chatView && <><div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
         {!messages.length ? (isGroupRoom ? <div className="welcome">
           <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
           <h1>{conversation?.title || "Study group"}</h1>
@@ -1239,7 +1366,7 @@ export function ChatApp() {
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
-      </div>
+      </div></>}
     </main>
   </div>;
 }

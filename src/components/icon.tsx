@@ -9,6 +9,8 @@ const paths = {
   trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7",
   link: "M15 3h6v6M10 14 21 3M21 14v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h6",
   chevron: "m9 5 7 7-7 7",
+  chevronDown: "m6 9 6 6 6-6",
+  arrowLeft: "M19 12H5M12 19l-7-7 7-7",
   check: "m5 12 4 4L19 6",
   menu: "M4 6h16M4 12h16M4 18h16",
   close: "m6 6 12 12M6 18 18 6",
