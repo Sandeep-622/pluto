@@ -2,7 +2,7 @@
 
 ## Profile page and doctor verification (2026-12-15, branch `feature/doctor-verification`)
 - New Profile view (`/profile`) opened from the sidebar name card (no separate Profile button): identity, About you (role, age range) and a Doctor verification card. `/profile/verification` collects only full name, 10-digit phone, registration number, medical council and registration year, plus a consent checkbox. The specialty, hospital and document uploads from the mockup were left out on purpose.
-- Requests are stored in Azure Table `plutodoctorverifications` (PK `verification`, RK hashed userId) with status pending/approved/declined. Declined requests can be resubmitted; pending/approved cannot. Approved doctors are shown as **Dr. Name** with a green verified seal in the sidebar and on their profile (never before approval).
+- Requests are stored in Azure Table `plutodoctorverifications` (PK `verification`, RK hashed userId) with status pending/approved/declined. Declined requests can be resubmitted; pending/approved cannot. Approved doctors are shown as **Dr. Name**, with "Dr." in the app accent colour, in the sidebar and on their profile (never before approval).
 - Reviewers = Google emails in `VERIFICATION_ADMIN_EMAILS` (Function App setting; empty = nobody). They get a Review requests card on their profile → `/profile/review` (approve / decline / revoke with an optional note). API: `GET/POST /api/verification`, `GET/POST /api/verification/review` (not `admin/*`, which Functions reserves).
 - New `--success-*` and `--ink-button-*` tokens for light and dark. Verified with lint, typecheck, unit tests (10 new) and 5 new Chromium scenarios. Not deployed; production needs `VERIFICATION_ADMIN_EMAILS` set.
 

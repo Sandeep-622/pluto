@@ -120,15 +120,16 @@ test("a doctor opens the profile, submits the five verification details and sees
   await expect(page).toHaveURL(/\/$/);
 });
 
-test("an approved doctor gets a Dr. prefix and seal in the sidebar and the verified card on the profile", async ({ page }) => {
+test("an approved doctor gets an accent Dr. prefix in the sidebar and the verified card on the profile", async ({ page }) => {
   mockVerification(page, { status: "approved", details, submittedAt: "2026-12-01T00:00:00.000Z", reviewedAt: "2026-12-02T00:00:00.000Z" });
   await page.goto("/");
   await signIn(page);
-  // Verified doctors get a "Dr." prefix and a seal instead of a separate label.
+  // Verified doctors get a "Dr." prefix in the accent colour, with no separate label or tick badge.
   const name = page.locator(".account-card .display-name");
   await expect(name).toHaveText(/^Dr\.\s*Medeula Reader/);
-  await expect(name.getByRole("img", { name: "Verified doctor" })).toBeVisible();
-  await expect(page.locator(".account-link")).toHaveClass(/verified/);
+  await expect(name.locator(".dr-prefix")).toHaveText("Dr.");
+  expect(await name.locator(".dr-prefix").evaluate((element) => getComputedStyle(element).color)).toBe("rgb(38, 92, 224)");
+  await expect(name.locator("svg")).toHaveCount(0);
   await expect(page.getByText("Doctor", { exact: true })).toHaveCount(0);
   await page.locator(".account-link").click();
   await expect(page.getByText("VERIFIED", { exact: true })).toBeVisible();

@@ -56,8 +56,7 @@
   --ink-button-bg: #0b0d12;
   --ink-button-fg: #ffffff;
   --ink-button-hover: #2a2f3a;
-  --dr-gradient: linear-gradient(120deg, #0f6b45 0%, #16794f 45%, #1d7f86 100%);
-  --seal-glow: rgb(22 121 79 / 0.22);
+  --dr-color: #265ce0; /* brand blue, a shade deeper: 4.8:1 or better on every sidebar state */
 }
 
 html[data-theme="dark"] {
@@ -111,8 +110,7 @@ html[data-theme="dark"] {
   --ink-button-bg: #e8eaef;
   --ink-button-fg: #0b0d12;
   --ink-button-hover: #ffffff;
-  --dr-gradient: linear-gradient(120deg, #79dba6 0%, #8fe3c0 45%, #84d6e6 100%);
-  --seal-glow: rgb(121 219 166 / 0.25);
+  --dr-color: var(--accent-hi);
 }
 
 * { box-sizing: border-box; }
@@ -374,14 +372,10 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .account-link > svg:first-child { align-self: flex-start; }
 .account-link > div { flex: 1; }
 .account-link > svg:last-child { color: var(--muted); margin-top: 0; }
-/* Verified doctors: a "Dr." prefix in a green gradient, a filled seal after the name, and a soft green edge on the card. */
+/* Verified doctors: a "Dr." prefix in the app accent colour before the name. */
 .display-name { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .display-name .display-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dr-prefix { flex: 0 0 auto; font-weight: 700; letter-spacing: -0.01em; background: var(--dr-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.verified-seal { flex: 0 0 auto; color: var(--success-solid); filter: drop-shadow(0 1px 2px var(--seal-glow)); }
-.account-meta .verified-seal { margin-top: 0; color: var(--success-solid); }
-.account-link.verified { border-color: var(--success-border); background: linear-gradient(135deg, var(--success-bg) 0%, var(--surface-pill) 70%); }
-.account-link.verified.active { border-color: var(--success-solid); box-shadow: 0 0 0 3px var(--seal-glow); }
+.dr-prefix { flex: 0 0 auto; font-weight: 700; letter-spacing: -0.01em; color: var(--dr-color); }
 
 .feedback-bar { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
 .feedback-btn { display: inline-flex; align-items: center; gap: 5px; background: var(--surface-muted); border: 1px solid var(--line); color: var(--copy); font-size: 11px; padding: 5px 10px; border-radius: 6px; }
@@ -525,7 +519,7 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .profile-page { max-width: 760px; margin: 0 auto; padding: 40px 28px 48px; }
 .profile-identity { display: flex; align-items: center; gap: 16px; margin: 26px 0 34px; min-width: 0; }
 .profile-identity > div { min-width: 0; }
-.profile-identity h2 { gap: 7px; margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
+.profile-identity h2 { gap: 6px; margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: var(--ink); overflow-wrap: anywhere; }
 .profile-identity p { margin: 6px 0 0; font-size: 13px; color: var(--copy); overflow-wrap: anywhere; }
 .profile-avatar { flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--haze); border: 1px solid var(--icon-box-border); color: var(--accent-text); font-size: 18px; font-weight: 600; }
 .profile-section-label { margin: 0 0 12px 4px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; font-weight: 500; letter-spacing: 0.16em; color: var(--ink-soft); }
