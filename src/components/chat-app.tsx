@@ -41,6 +41,13 @@ const suggestions = [
   { label: "Connect the concepts", question: "How do the indexed books distinguish migraine from tension-type headache?", icon: "globe" as const }
 ];
 
+export function isNearBottom(
+  el: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
+  threshold = 80
+): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+}
+
 function applyEvent(message: Message, event: ChatEvent): Message {
   if (event.type === "done") return { ...message, status: message.sections.some((section) => section.status === "error") ? "error" : "complete" };
   return { ...message, sections: applyChatEventToSections(message.sections, event) };
@@ -181,7 +188,8 @@ export function ChatApp() {
   const sending = useRef(false);
   const historyWritable = useRef(true);
   const cloudLoadedIds = useRef<Set<string>>(new Set());
-  const bottom = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const useWeb = includeWeb && webAvailable;
 
@@ -614,7 +622,33 @@ export function ChatApp() {
     });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom, viewerIsOwner]);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
+  const lastMessage = messages[messages.length - 1];
+  const lastMessageScrollKey = lastMessage
+    ? `${lastMessage.id}:${lastMessage.status}:${lastMessage.text.length}:${lastMessage.sections.map((s) => `${s.status}:${s.text.length}:${s.sources.length}:${s.images?.length ?? 0}`).join(",")}`
+    : "";
+
+  const scrollToBottom = useCallback(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+
+  function handleChatScroll() {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    shouldAutoScrollRef.current = isNearBottom(el);
+  }
+
+  useEffect(() => {
+    shouldAutoScrollRef.current = true;
+    scrollToBottom();
+  }, [activeId, scrollToBottom]);
+
+  useEffect(() => {
+    if (!shouldAutoScrollRef.current) return;
+    scrollToBottom();
+  }, [activeId, messages.length, lastMessageScrollKey, scrollToBottom]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -863,6 +897,7 @@ export function ChatApp() {
     }
     if ((conversation?.messages.length ?? 0) >= 98) { setError("This chat has reached the demo limit. Start a new chat to continue."); return; }
     sending.current = true;
+    shouldAutoScrollRef.current = true;
     const id = activeId ?? crypto.randomUUID();
     const userMessageId = crypto.randomUUID();
     const messageId = crypto.randomUUID();
@@ -1190,7 +1225,7 @@ export function ChatApp() {
       />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
-      <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
+      <div ref={chatScrollRef} className={`chat-scroll ${messages.length ? "has-messages" : ""}`} onScroll={handleChatScroll}>
         {!messages.length ? (isGroupRoom ? <div className="welcome">
           <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
           <h1>{conversation?.title || "Study group"}</h1>
@@ -1218,7 +1253,7 @@ export function ChatApp() {
           return message.role === "user"
             ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
             : renderAnswer(message);
-        })}<div ref={bottom}/></div>}
+        })}</div>}
       </div>
 
       <div className="composer-area">
