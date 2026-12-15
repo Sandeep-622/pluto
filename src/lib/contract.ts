@@ -5,7 +5,7 @@ config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
 export const sectionSchema = z.enum(["web", "books", "combined"]);
 export type SectionKind = z.infer<typeof sectionSchema>;
 export const sourceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("books"), id: z.string(), title: z.string() }),
+  z.object({ kind: z.literal("books"), id: z.string(), title: z.string(), physicalPage: z.number().int().positive().optional(), sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
   z.object({ kind: z.literal("web"), id: z.string(), title: z.string(), url: z.string().url() })
 ]);
 export type Source = z.infer<typeof sourceSchema>;
@@ -28,6 +28,20 @@ export const webImageSchema = z.object({
 });
 export type WebImage = z.infer<typeof webImageSchema>;
 
+export const bookVisualSchema = z.object({
+  assetId: z.string().regex(/^[a-f0-9]{64}$/),
+  releaseId: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceSha256: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceId: z.string().regex(/^B[1-9]\d*$/),
+  bookId: z.string().regex(/^[a-z0-9][a-z0-9-]+$/),
+  title: z.string().min(1).max(300),
+  edition: z.string().min(1).max(100),
+  physicalPage: z.number().int().positive(),
+  kind: z.enum(["figure", "table", "flowchart", "diagram", "clinical-photo"]),
+  caption: z.string().min(1).max(1000)
+}).strict();
+export type BookVisual = z.infer<typeof bookVisualSchema>;
+
 export const sectionStateSchema = z.object({
   kind: sectionSchema,
   text: z.string(),
@@ -35,7 +49,9 @@ export const sectionStateSchema = z.object({
   status: z.enum(["loading", "complete", "error", "stopped"]),
   notice: z.string().optional(),
   images: z.array(webImageSchema).max(3).optional(),
-  imageNotice: z.string().max(300).optional()
+  imageNotice: z.string().max(300).optional(),
+  bookVisuals: z.array(bookVisualSchema).max(3).optional(),
+  bookVisualNotice: z.string().max(300).optional()
 });
 export type AnswerSection = z.infer<typeof sectionStateSchema>;
 
@@ -149,7 +165,8 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("delta"), section: sectionSchema, text: z.string() }),
   z.object({
     type: z.literal("sources"), section: sectionSchema, sources: z.array(sourceSchema),
-    images: z.array(webImageSchema).max(3).optional(), imageNotice: z.string().max(300).optional()
+    images: z.array(webImageSchema).max(3).optional(), imageNotice: z.string().max(300).optional(),
+    bookVisuals: z.array(bookVisualSchema).max(3).optional(), bookVisualNotice: z.string().max(300).optional()
   }).refine((event) => event.section !== "books" || (event.images === undefined && event.imageNotice === undefined), "Images require web findings."),
   z.object({ type: z.literal("notice"), section: sectionSchema, message: z.string() }),
   z.object({ type: z.literal("section-done"), section: sectionSchema }),
@@ -333,6 +350,8 @@ export function applyChatEventToSections(sections: AnswerSection[], event: ChatE
   if (event.type === "sources") {
     section.sources = event.sources;
     if (event.images) { section.images = event.images; section.imageNotice = event.imageNotice; }
+    if (event.bookVisuals) section.bookVisuals = event.bookVisuals;
+    if (event.bookVisualNotice) section.bookVisualNotice = event.bookVisualNotice;
   }
   if (event.type === "notice" || event.type === "error") {
     section.notice = [section.notice, event.message].filter(Boolean).join("\n");

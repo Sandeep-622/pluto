@@ -30,10 +30,12 @@ import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
 import { defaultChatStore, ForbiddenConversationError, type ChatStore } from "./server/chat-store";
 import { defaultRealtimeService, type RealtimeService } from "./server/realtime";
+import { bookAssetRequestSchema, getBookAsset } from "./server/book-assets";
 
 type Kind =
   | "chat"
   | "health"
+  | "bookAssets"
   | "feedback"
   | "profile"
   | "track"
@@ -65,6 +67,7 @@ type Dependencies = {
   chatStore?: ChatStore;
   allowRoomMessage?: (visitor: string) => boolean;
   realtime?: RealtimeService;
+  getBookAsset?: typeof getBookAsset;
 };
 
 function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
@@ -169,7 +172,7 @@ export function createHandlers(dependencies: Dependencies = {
     const result = originHeaders(request);
     if ("response" in result) return result.response;
     const { headers } = result;
-    const allowedMethods = kind === "health" || kind === "conversationMessages"
+    const allowedMethods = kind === "health" || kind === "conversationMessages" || kind === "bookAssets"
       ? ["GET"]
       : kind === "profile"
         ? ["GET", "POST"]
@@ -194,6 +197,21 @@ export function createHandlers(dependencies: Dependencies = {
       return { status: 503, headers, jsonBody: kind !== "health" ? { error: "The server is not configured. Contact the demo administrator." } : { status: "unconfigured", webAvailable: false } };
     }
     if (kind === "health") return { headers, jsonBody: { status: config.CHAT_ENABLED === "true" ? "ok" : "paused", webAvailable: config.ENABLE_WEB_SEARCH === "true" } };
+
+    if (kind === "bookAssets") {
+      const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
+      if ("response" in authResult) return authResult.response;
+      const parsed = bookAssetRequestSchema.safeParse({ id: request.params.id, releaseId: request.params.releaseId, variant: request.params.variant });
+      if (!parsed.success || new URL(request.url).search) return { status: 400, headers, jsonBody: { error: "Invalid book asset request." } };
+      try {
+        const content = await (dependencies.getBookAsset ?? getBookAsset)(parsed.data);
+        if (!content) return { status: 404, headers, jsonBody: { error: "This book visual is unavailable or retired." } };
+        return { status: 200, headers: { ...headers, "Cache-Control": "private, no-store", "Content-Type": "image/jpeg", "Content-Length": String(content.length), "Content-Disposition": "inline" }, body: content };
+      } catch (error) {
+        console.error("Book asset unavailable", { type: error instanceof Error ? error.name : "unknown" });
+        return { status: 503, headers, jsonBody: { error: "This book visual could not be loaded." } };
+      }
+    }
 
     if (kind === "profile" && request.method === "GET") {
       const authResult = await authenticate(request, config.GOOGLE_CLIENT_ID, headers);
@@ -730,6 +748,7 @@ export function createHandlers(dependencies: Dependencies = {
   return {
     chat: (request: HttpRequest) => handle(request, "chat"),
     health: (request: HttpRequest) => handle(request, "health"),
+    bookAssets: (request: HttpRequest) => handle(request, "bookAssets"),
     feedback: (request: HttpRequest) => handle(request, "feedback"),
     profile: (request: HttpRequest) => handle(request, "profile"),
     track: (request: HttpRequest) => handle(request, "track"),

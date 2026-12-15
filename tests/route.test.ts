@@ -375,13 +375,20 @@ describe("Functions request boundary", () => {
     expect(delRes.status).toBe(200);
 
     // Chat request persists user + assistant messages
+    const bookVisual = {
+      assetId: "c".repeat(64), releaseId: "a".repeat(64), sourceSha256: "b".repeat(64),
+      sourceId: "B1", bookId: "khanna-dermatology-std", title: "Book", edition: "unknown",
+      physicalPage: 25, kind: "figure", caption: "Synthetic persistence fixture"
+    };
+    const bookVisuals = [bookVisual, { ...bookVisual, assetId: "4".repeat(64), releaseId: "1".repeat(64),
+      sourceSha256: "2".repeat(64), bookId: "pathoma-pathology", title: "Other synthetic book", sourceId: "B2" }];
     model.mockImplementation(async (_req, emit) => {
       emit({ type: "start", section: "combined" });
       emit({ type: "delta", section: "combined", text: "Grounded answer. [B1] [W1]" });
       emit({ type: "sources", section: "combined", sources: [
         { kind: "books", id: "B1", title: "Book" },
         { kind: "web", id: "W1", title: "Website", url: "https://education.example.org/topic" }
-      ] });
+      ], bookVisuals });
       emit({ type: "section-done", section: "combined" });
       emit({ type: "done" });
     });
@@ -397,6 +404,8 @@ describe("Functions request boundary", () => {
     expect(mockStore.appendMessage).toHaveBeenCalledTimes(2);
     const savedAnswer = vi.mocked(mockStore.appendMessage).mock.calls[1][2];
     expect(savedAnswer).toMatchObject({ status: "complete", sections: [{ kind: "combined", status: "complete", sources: [{ kind: "books" }, { kind: "web" }] }] });
+    expect(savedAnswer.sections[0].bookVisuals).toEqual(bookVisuals);
+    expect(JSON.stringify(savedAnswer)).not.toMatch(/blob:|Bearer /);
     const savedMessages = vi.mocked(mockStore.appendMessage).mock.calls.map((call, index) => ({ ...call[2], seq: `0000000001000_000${index}_m`, createdAt: 1000 }));
     vi.mocked(mockStore.listMessages).mockResolvedValue({ messages: savedMessages, nextCursor: undefined });
 
@@ -448,6 +457,7 @@ describe("Functions request boundary", () => {
     expect(model.mock.calls.at(-1)?.[0]).toMatchObject({ answerFormat: "combined", includeWeb: true });
     expect(model.mock.calls.at(-1)?.[0].history).toContainEqual({ role: "assistant", content: "Grounded answer. [B1] [W1]", includeWeb: true });
     expect(mockStore.updateMessage).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mockStore.updateMessage).mock.calls[0][2].sections?.[0].bookVisuals).toEqual(bookVisuals);
     expect(mockStore.releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");
 
     vi.mocked(mockStore.tryAcquireBotLock).mockResolvedValueOnce(undefined);

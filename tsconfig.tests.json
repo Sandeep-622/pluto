@@ -7,6 +7,7 @@
       "@/*": ["./src/*"],
       "@api/*": ["./api/src/*"],
       "@azure/functions": ["./api/node_modules/@azure/functions"],
+      "@azure/storage-blob": ["./api/node_modules/@azure/storage-blob"],
       "google-auth-library": ["./api/node_modules/google-auth-library"]
     }
   },

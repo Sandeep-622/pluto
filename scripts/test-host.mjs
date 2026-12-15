@@ -23,6 +23,14 @@ if (process.argv.includes("--serve")) {
     assert.equal(unauthenticated.status, 401);
     const badToken = await fetch(`${base}/chat`, { method: "POST", headers: { origin, "content-type": "application/json", authorization: "Bearer invalid-token" }, body: '{"question":"hello"}' });
     assert.equal(badToken.status, 401);
+    const assetUrl = `${base}/book-assets/${"a".repeat(64)}/${"c".repeat(64)}/thumbnail`;
+    assert.equal((await fetch(assetUrl, { headers: { origin } })).status, 401);
+    const asset = await fetch(assetUrl, { headers: { origin, authorization: "Bearer test-google-token" } });
+    assert.equal(asset.status, 200);
+    assert.equal(asset.headers.get("content-type"), "image/jpeg");
+    assert.equal(asset.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await asset.arrayBuffer()), Buffer.from([255, 216, 255, 1, 255, 217]));
+    assert.equal((await fetch(`${assetUrl}?token=forbidden`, { headers: { origin, authorization: "Bearer test-google-token" } })).status, 400);
     const invalid = await fetch(`${base}/chat`, { method: "POST", headers: { origin, "content-type": "application/json", authorization: "Bearer test-google-token" }, body: '{"question":""}' });
     assert.equal(invalid.status, 400);
     const response = await fetch(`${base}/chat`, { method: "POST", headers: { origin, "content-type": "application/json", authorization: "Bearer test-google-token" }, body: '{"question":"stream"}' });
@@ -53,7 +61,7 @@ if (process.argv.includes("--serve")) {
     assert.equal(feedbackRes.status, 200);
     assert.equal((await feedbackRes.json()).feedback, "helpful");
 
-    console.log(JSON.stringify({ host: "Core Tools v4", health: "passed", cors: "passed", invalidInput: "passed", incrementalStreaming: "passed", feedback: "passed", disconnectAbortsGeneration: cancellationPropagated, azureCalls: 0 }));
+    console.log(JSON.stringify({ host: "Core Tools v4", health: "passed", cors: "passed", invalidInput: "passed", incrementalStreaming: "passed", protectedBookAssets: "passed", feedback: "passed", disconnectAbortsGeneration: cancellationPropagated, azureCalls: 0 }));
     if (!cancellationPropagated) console.warn("The local Functions transport did not propagate a client disconnect; server work remains bounded by its deadline.");
   } finally { await host.stop(); }
 }

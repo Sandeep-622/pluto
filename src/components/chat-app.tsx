@@ -1027,7 +1027,7 @@ export function ChatApp() {
   const directConversations = conversations.filter((item) => item.type !== "group");
 
   function renderAnswer(message: Message) {
-    return <Answer key={message.id} sections={message.sections} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
+    return <Answer key={message.id} sections={message.sections} authToken={auth?.token} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
   }
 
   // In a group room the @ list opens while the caret is in an @word that matches a member or Medeula.

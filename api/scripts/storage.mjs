@@ -27,7 +27,7 @@ export async function startLocalStorage(folder) {
   const exited = new Promise((resolve) => child.once("exit", resolve));
   try {
     let ready = false;
-    for (let attempt = 0; attempt < 60; attempt++) {
+    for (let attempt = 0; attempt < 240; attempt++) {
       if (failure) throw failure;
       if (child.exitCode !== null) throw new Error(`Local storage emulator exited: ${logs}`);
       const responses = await Promise.all([10010, 10011, 10012].map((port) => fetch(`http://127.0.0.1:${port}/`, { method: "HEAD", signal: AbortSignal.timeout(700) }).catch((error) => {

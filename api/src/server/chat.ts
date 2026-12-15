@@ -2,6 +2,23 @@ import type { ChatEvent, ChatRequest } from "../../../src/lib/contract";
 import { getConfig } from "./config";
 import { retrieveBooks } from "./search";
 import { streamCombinedModel, streamModel } from "./openai";
+import type { VisualCandidate } from "./book-supplements";
+import type { Evidence } from "./evidence";
+
+export function withBookVisuals(emit: (event: ChatEvent) => void, section: "books" | "combined", evidence: Evidence[], candidates: VisualCandidate[] = [], notice?: string) {
+  const visuals = candidates.slice(0, 3).map((visual, index) => ({ ...visual, sourceId: `B${evidence.length + index + 1}` }));
+  const sources = visuals.map((visual) => ({
+    kind: "books" as const, id: visual.sourceId, title: visual.title,
+    physicalPage: visual.physicalPage, sourceSha256: visual.sourceSha256
+  }));
+  const decorate = (event: ChatEvent) => {
+    if (event.type !== "sources" || event.section !== section || (!visuals.length && !notice)) { emit(event); return; }
+    emit({ ...event, sources: [...event.sources, ...sources], bookVisuals: visuals, bookVisualNotice: notice,
+      ...(event.images ? { images: event.images.slice(0, 3 - visuals.length) } : {}) });
+  };
+  if (visuals.length || notice) decorate({ type: "sources", section, sources: [] });
+  return decorate;
+}
 
 export type ChatMetrics = {
   bookHits: number;
@@ -24,9 +41,9 @@ export async function runChat(
     onMetrics?.({ inputTokens, outputTokens });
   };
   const retrieval = retrieveBooks(request, signal, addUsage).then(
-    ({ evidence, plan }) => {
-      onMetrics?.({ bookHits: evidence.length });
-      return { ok: true as const, evidence, plan };
+    (result) => {
+      onMetrics?.({ bookHits: result.evidence.length });
+      return { ok: true as const, ...result };
     },
     (error: unknown) => ({ ok: false as const, error })
   );
@@ -58,6 +75,7 @@ export async function runChat(
       const research = await web;
       signal.throwIfAborted();
       const evidence = result.ok ? result.evidence : [];
+      const answerEmit = withBookVisuals(emit, "combined", evidence, result.ok ? result.bookVisuals : [], result.ok ? result.supplementNotice : undefined);
       const warnings: string[] = [];
       if (!result.ok) {
         console.error("Book retrieval failed", { type: result.error instanceof Error ? result.error.name : "unknown" });
@@ -73,7 +91,7 @@ export async function runChat(
       }
       if (warnings.length) emit({ type: "notice", section: "combined", message: warnings.join("\n") });
       try {
-        await streamCombinedModel(request, evidence, research, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.ok ? result.plan : undefined);
+        await streamCombinedModel(request, evidence, research, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.ok ? result.plan : undefined);
         emit({ type: "section-done", section: "combined" });
       } catch (error) {
         if (signal.aborted) throw error;
@@ -88,10 +106,14 @@ export async function runChat(
     }
   }
   if (request.includeWeb) {
+    const planned = config.ENABLE_BOOK_VISUALS === "true" ? await retrieval : undefined;
+    const reserved = planned?.ok ? Math.min(3, planned.bookVisuals?.length ?? 0) : 0;
+    const webEmit = (event: ChatEvent) => emit(event.type === "sources" && event.images
+      ? { ...event, images: event.images.slice(0, 3 - reserved) } : event);
     emit({ type: "start", section: "web" });
     try {
       if (config.ENABLE_WEB_SEARCH !== "true") throw new Error("Web search is disabled by the demo administrator.");
-      await streamModel(request, [], true, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage);
+      await streamModel(request, [], true, webEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage);
       emit({ type: "section-done", section: "web" });
     } catch (error) {
       if (signal.aborted) throw error;
@@ -105,13 +127,14 @@ export async function runChat(
   try {
     const result = await retrieval;
     if (!result.ok) throw result.error;
+    const answerEmit = withBookVisuals(emit, "books", result.evidence, result.bookVisuals, result.supplementNotice);
     if (result.plan.needsClarification) {
       emit({ type: "delta", section: "books", text: result.plan.clarificationQuestion! });
     } else if (result.evidence.length === 0) {
       emit({ type: "delta", section: "books", text: "I couldn't find readable supporting passages in the indexed books. Try a more specific book-related question. No answer has been filled in from general model knowledge." });
     } else {
       stage = "generation";
-      await streamModel(request, result.evidence, false, emit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.plan);
+      await streamModel(request, result.evidence, false, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.plan);
     }
     emit({ type: "section-done", section: "books" });
   } catch (error) {
