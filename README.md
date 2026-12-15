@@ -55,6 +55,9 @@ Configure these server-only settings in `api\.env`:
 | `CHAT_ENABLED` | Set `false` to pause chat |
 | `GOOGLE_CLIENT_ID` | Google web client ID; must match the frontend's client ID |
 | `ALLOWED_ORIGINS` | Comma-separated exact frontend origins, without trailing slashes |
+| `VERIFICATION_ADMIN_EMAILS` | Optional. Comma-separated Google account emails that may approve or decline doctor verification requests at `/profile/review`. Empty means nobody can review |
+
+**Doctor verification.** Signed-in users can request verification from **Profile → Get verified**. The request holds only full name, 10-digit phone, registration number, medical council and registration year. It is stored in the `plutodoctorverifications` Azure Table (same storage account as analytics; partition `verification`, row key = hashed user ID) with status `pending`. Reviewers listed in `VERIFICATION_ADMIN_EMAILS` see a **Review requests** card on their profile, check the registration on the council register and approve or decline it. Declined requests can be resubmitted. Approved doctors are shown as **Dr. Name**, with "Dr." in the app accent colour, in the sidebar and on their profile (never before approval). API: `GET/POST /api/verification` (own status / submit) and `GET /api/verification/review?status=pending|approved|declined`, `POST /api/verification/review` with `{ userId, decision: "approve" | "decline", note? }` (reviewers only). This table holds email and phone numbers, so restrict storage access to people allowed to review.
 
 The local API launcher defaults allowed origins to `http://localhost:3201,http://127.0.0.1:3201`. The production handler requires explicit configuration and verifies Google ID tokens before running chat. CORS is not authentication. Never expose a Function key or Azure resource key in frontend code. Add the frontend origins you use to the Google client's Authorized JavaScript origins.
 

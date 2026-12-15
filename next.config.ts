@@ -7,7 +7,9 @@ const config: NextConfig = {
     async rewrites() {
       return [
         { source: "/chat/:id", destination: "/" },
-        { source: "/join", destination: "/" }
+        { source: "/join", destination: "/" },
+        { source: "/profile", destination: "/" },
+        { source: "/profile/:path*", destination: "/" }
       ];
     }
   } : {
