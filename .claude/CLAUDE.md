@@ -9,7 +9,7 @@ Medical-book RAG study assistant: static Next.js/React frontend (`src/`) + TypeS
 - `.claude/progress.md`: Current status and recent milestones (read at session start, keep short).
 
 ## Rules & Commands
-- Requires **Node.js 24**. Never commit `.env`, `.env.local`, `api/.env`, or `client_secret_*.json`.
-- Verify changes: `npm run lint && npm run typecheck && npm test && npm run build`.
-- Local preview: `npm run build:api && npm run dev` (UI `http://localhost:3201`, API `http://localhost:7071`).
+- Requires **Node.js 24** (runtime) and **Bun** (package manager/script runner). Never commit `.env`, `.env.local`, `api/.env`, or `client_secret_*.json`.
+- Verify changes: `bun run lint && bun run typecheck && bun run test && bun run build` (use `bun run test`, not `bun test`, because tests use Vitest).
+- Local preview: `bun run build:api && bun run dev` (UI `http://localhost:3201`, API `http://localhost:7071`).
 - Hosting: Azure Static Web Apps (`out/`) + Azure Functions Flex Consumption (`api/dist/`), deployed from `main` via `.github/workflows/deploy-production.yml`.

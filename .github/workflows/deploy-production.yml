@@ -32,21 +32,20 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            api/package-lock.json
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: '1.4.0'
       - name: Install build dependencies
         run: |
-          npm ci
+          bun install --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-          npm --prefix api ci
+          bun install --cwd api --frozen-lockfile
           if ($LASTEXITCODE -ne 0) { throw 'API dependency installation failed.' }
       - name: Build frontend and API
         run: |
-          npm run build:api
+          bun run build:api
           if ($LASTEXITCODE -ne 0) { throw 'API build failed.' }
-          npm run build
+          bun run build
           if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
       - name: Package release
         run: |
@@ -54,12 +53,12 @@ jobs:
           $release = Join-Path $env:RUNNER_TEMP 'pluto-release'
           New-Item -ItemType Directory -Path $stage, $release | Out-Null
           Copy-Item (Join-Path 'api' 'dist') -Destination $stage -Recurse
-          foreach ($file in @('package.json', 'package-lock.json', 'host.json')) {
+          foreach ($file in @('package.json', 'bun.lock', 'host.json')) {
             Copy-Item (Join-Path 'api' $file) -Destination (Join-Path $stage $file)
           }
           Push-Location $stage
           try {
-            npm ci --omit=dev
+            bun install --frozen-lockfile --production --linker=hoisted
             if ($LASTEXITCODE -ne 0) { throw 'Production dependency installation failed.' }
           } finally {
             Pop-Location

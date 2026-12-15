@@ -7,17 +7,17 @@
   "scripts": {
     "dev": "node scripts/local.mjs dev",
     "build": "node scripts/build-frontend.mjs",
-    "build:api": "npm --prefix api run build",
+    "build:api": "bun run --cwd api build",
     "start": "node scripts/local.mjs preview",
     "start:frontend": "serve out --listen tcp://127.0.0.1:3201 --no-clipboard",
-    "start:api": "npm --prefix api start",
+    "start:api": "bun run --cwd api start",
     "lint": "eslint .",
-    "typecheck": "next typegen && tsc --noEmit && npm --prefix api run typecheck && tsc --project tsconfig.tests.json",
+    "typecheck": "next typegen && tsc --noEmit && bun run --cwd api typecheck && tsc --project tsconfig.tests.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
-    "test:azure": "npm --prefix api run test:azure"
+    "test:azure": "bun run --cwd api test:azure"
   },
   "dependencies": {
     "next": "16.4.6",
