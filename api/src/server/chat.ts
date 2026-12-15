@@ -91,7 +91,8 @@ export async function runChat(
       }
       if (warnings.length) emit({ type: "notice", section: "combined", message: warnings.join("\n") });
       try {
-        await streamCombinedModel(request, evidence, research, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.ok ? result.plan : undefined);
+        await streamCombinedModel(request, evidence, research, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage,
+          result.ok ? result.plan : undefined, result.ok && Boolean(result.bookVisuals?.length));
         emit({ type: "section-done", section: "combined" });
       } catch (error) {
         if (signal.aborted) throw error;
@@ -134,7 +135,8 @@ export async function runChat(
       emit({ type: "delta", section: "books", text: "I couldn't find readable supporting passages in the indexed books. Try a more specific book-related question. No answer has been filled in from general model knowledge." });
     } else {
       stage = "generation";
-      await streamModel(request, result.evidence, false, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage, result.plan);
+      await streamModel(request, result.evidence, false, answerEmit, AbortSignal.any([signal, AbortSignal.timeout(90000)]), addUsage,
+        result.plan, Boolean(result.bookVisuals?.length));
     }
     emit({ type: "section-done", section: "books" });
   } catch (error) {
