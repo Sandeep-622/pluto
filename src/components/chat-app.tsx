@@ -41,6 +41,13 @@ const suggestions = [
   { label: "Connect the concepts", question: "How do the indexed books distinguish migraine from tension-type headache?", icon: "globe" as const }
 ];
 
+export function isNearBottom(
+  el: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
+  threshold = 80
+): boolean {
+  return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
+}
+
 function applyEvent(message: Message, event: ChatEvent): Message {
   if (event.type === "done") return { ...message, status: message.sections.some((section) => section.status === "error") ? "error" : "complete" };
   return { ...message, sections: applyChatEventToSections(message.sections, event) };
@@ -174,14 +181,17 @@ export function ChatApp() {
   const roomMenu = useRef<HTMLDivElement>(null);
   const roomMenuButton = useRef<HTMLButtonElement>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
-  const [wsConnected, setWsConnected] = useState(false);
   const [seenRooms, setSeenRooms] = useState<Record<string, number>>({});
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
   const abort = useRef<AbortController | null>(null);
   const sending = useRef(false);
   const historyWritable = useRef(true);
   const cloudLoadedIds = useRef<Set<string>>(new Set());
-  const bottom = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const [unseenBelowCount, setUnseenBelowCount] = useState(0);
+  const prevActiveIdRef = useRef<string | null>(null);
+  const prevMessageCountRef = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const useWeb = includeWeb && webAvailable;
 
@@ -393,22 +403,48 @@ export function ChatApp() {
   const messages = conversation?.messages ?? [];
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
   const hasLoadingMessage = messages.some((message) => message.status === "loading");
+  const lastSeqRef = useRef<string | undefined>(lastSeq);
+  const hasLoadingMessageRef = useRef(hasLoadingMessage);
+  useEffect(() => {
+    lastSeqRef.current = lastSeq;
+    hasLoadingMessageRef.current = hasLoadingMessage;
+  }, [lastSeq, hasLoadingMessage]);
 
-  // Optional Phase 4 Web PubSub WebSocket push for active group room (falls back to cursor polling when disabled).
+  const catchUpRoomMessages = useCallback(async (roomId: string, signal?: AbortSignal) => {
+    if (!authToken) return;
+    const options = hasLoadingMessageRef.current || !lastSeqRef.current
+      ? { limit: 50 }
+      : { after: lastSeqRef.current, limit: 50 };
+    const page = await fetchConversationMessages(authToken, roomId, options, signal);
+    if (signal?.aborted) return;
+    if (!page) {
+      // A failed catch-up is either a network blip or a removal. Only the room list can tell them apart.
+      const revoked = await isRoomRevoked(authToken, roomId, signal);
+      if (revoked && !signal?.aborted) endRoomAccess(roomId);
+      return;
+    }
+    if (page.messages.length === 0) return;
+    const incoming = page.messages.map(toLocalMessage);
+    setConversations((items) =>
+      items.map((item) =>
+        item.id === roomId ? { ...item, messages: mergeRoomMessages(item.messages, incoming) } : item
+      )
+    );
+  }, [authToken, endRoomAccess]);
+
+  // Web PubSub WebSocket push for active group room, with one-shot catch-up on reconnect.
   useEffect(() => {
     if (!cloudAvailable || !authToken || !activeId || !isGroupRoom) return;
     const controller = new AbortController();
     let disconnect: (() => void) | undefined;
     void negotiateRoomRealtime(authToken, activeId, controller.signal).then((negotiated) => {
-      if (controller.signal.aborted || !negotiated.enabled) {
-        setWsConnected(false);
-        return;
-      }
+      if (controller.signal.aborted || !negotiated.enabled) return;
       disconnect = connectRoomRealtime({
         url: negotiated.url,
         group: negotiated.group,
-        onConnected: () => setWsConnected(true),
-        onDisconnected: () => setWsConnected(false),
+        onConnected: () => {
+          if (lastSeqRef.current) void catchUpRoomMessages(activeId, controller.signal);
+        },
         onEvent: (event) => {
           if (event.roomId !== activeId) return;
           if (event.type === "message.created") {
@@ -466,44 +502,22 @@ export function ChatApp() {
     return () => {
       controller.abort();
       disconnect?.();
-      setWsConnected(false);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess, catchUpRoomMessages]);
 
-  // Active-tab incremental sync for group rooms (paused when tab is hidden or live WebSocket is connected).
+  // One-shot catch-up for group rooms when returning to a visible tab (no periodic polling).
   useEffect(() => {
-    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy || wsConnected) return;
-    let active = true;
-    const poll = () => {
-      if (!active || document.visibilityState !== "visible") return;
-      const options = hasLoadingMessage || !lastSeq ? { limit: 50 } : { after: lastSeq, limit: 50 };
-      void fetchConversationMessages(authToken, activeId, options).then((page) => {
-        if (!active) return;
-        if (!page) {
-          // A failed poll is either a network blip or a removal. Only the room list can tell them apart.
-          void isRoomRevoked(authToken, activeId).then((revoked) => {
-            if (revoked && active) endRoomAccess(activeId);
-          });
-          return;
-        }
-        if (page.messages.length === 0) return;
-        const incoming = page.messages.map(toLocalMessage);
-        setConversations((items) =>
-          items.map((item) =>
-            item.id === activeId ? { ...item, messages: mergeRoomMessages(item.messages, incoming) } : item
-          )
-        );
-      });
+    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy) return;
+    const controller = new AbortController();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void catchUpRoomMessages(activeId, controller.signal);
     };
-    const timer = window.setInterval(poll, 2500);
-    const onVisible = () => { if (document.visibilityState === "visible") poll(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      active = false;
-      window.clearInterval(timer);
+      controller.abort();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, wsConnected, lastSeq, hasLoadingMessage, endRoomAccess]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, catchUpRoomMessages]);
 
   // Mark active study group as read and persist seen timestamps for unread indicators.
   const activeUpdatedAt = conversation?.updatedAt;
@@ -523,7 +537,7 @@ export function ChatApp() {
     return () => { cancelled = true; };
   }, [activeId, isGroupRoom, activeUpdatedAt, messages.length]);
 
-  // Periodically refresh conversation metadata when visible so unread dots & member counts stay fresh.
+  // Refresh conversation metadata when returning to a visible tab so unread dots & member counts stay fresh.
   useEffect(() => {
     if (!cloudAvailable || !authToken || busy) return;
     let active = true;
@@ -561,8 +575,14 @@ export function ChatApp() {
         });
       });
     };
-    const timer = window.setInterval(refreshList, 15000);
-    return () => { active = false; window.clearInterval(timer); };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshList();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [cloudAvailable, authToken, busy, activeId, endRoomAccess]);
 
   // Schedule silent Google One Tap token refresh 3 minutes before the 60-minute ID token expires.
@@ -614,7 +634,52 @@ export function ChatApp() {
     });
     return () => { controller.abort(); };
   }, [membersOpen, cloudAvailable, authToken, activeId, isGroupRoom, viewerIsOwner]);
-  useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [conversations, busy]);
+  const lastMessage = messages[messages.length - 1];
+  const lastMessageScrollKey = lastMessage
+    ? `${lastMessage.id}:${lastMessage.status}:${lastMessage.text.length}:${lastMessage.sections.map((s) => `${s.status}:${s.text.length}:${s.sources.length}:${s.images?.length ?? 0}`).join(",")}`
+    : "";
+
+  const scrollToBottom = useCallback(() => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+    else el.scrollTop = el.scrollHeight;
+  }, []);
+
+  function handleChatScroll() {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    const nearBottom = isNearBottom(el);
+    shouldAutoScrollRef.current = nearBottom;
+    if (nearBottom) setUnseenBelowCount(0);
+  }
+
+  function handleScrollToBottomClick() {
+    shouldAutoScrollRef.current = true;
+    setUnseenBelowCount(0);
+    scrollToBottom();
+  }
+
+  useEffect(() => {
+    if (prevActiveIdRef.current !== activeId) {
+      prevActiveIdRef.current = activeId;
+      prevMessageCountRef.current = messages.length;
+      shouldAutoScrollRef.current = true;
+      queueMicrotask(() => setUnseenBelowCount(0));
+      scrollToBottom();
+      return;
+    }
+
+    const delta = messages.length - prevMessageCountRef.current;
+    prevMessageCountRef.current = messages.length;
+
+    if (shouldAutoScrollRef.current) {
+      if (delta > 0) queueMicrotask(() => setUnseenBelowCount(0));
+      scrollToBottom();
+    } else if (delta > 0) {
+      queueMicrotask(() => setUnseenBelowCount((count) => count + delta));
+    }
+  }, [activeId, messages.length, lastMessageScrollKey, scrollToBottom]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -863,6 +928,8 @@ export function ChatApp() {
     }
     if ((conversation?.messages.length ?? 0) >= 98) { setError("This chat has reached the demo limit. Start a new chat to continue."); return; }
     sending.current = true;
+    shouldAutoScrollRef.current = true;
+    setUnseenBelowCount(0);
     const id = activeId ?? crypto.randomUUID();
     const userMessageId = crypto.randomUUID();
     const messageId = crypto.randomUUID();
@@ -1190,35 +1257,43 @@ export function ChatApp() {
       />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
-      <div className={`chat-scroll ${messages.length ? "has-messages" : ""}`}>
-        {!messages.length ? (isGroupRoom ? <div className="welcome">
-          <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
-          <h1>{conversation?.title || "Study group"}</h1>
-          <p className="welcome-description">Discuss cases and concepts together.<br/>Tag <strong>@medeula</strong> in any message whenever you want a grounded textbook &amp; web answer.</p>
-          <div className="welcome-rule"/>
-          <p className="grounding-note"><Icon name="check" size={14}/>Share the invite link from the top bar so peers can join.</p>
-        </div> : <div className="welcome">
-          <div className="eyebrow"><span/>GROUNDED IN YOUR BOOKS</div>
-          <h1>A question is a<br/>good place to <em>start.</em></h1>
-          <p className="welcome-description">Make sense of the medicine you read.<br/>Explore concepts, connect ideas, and trace every answer<br className="desktop-break"/> back to its source.</p>
-          <div className="welcome-rule"/>
-          <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
-          <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
-          <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
-        </div>) : <div className="message-list">{messages.map((message) => {
-          if (isGroupRoom) {
-            const kind = roomMessageKind(message, viewerId);
-            // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
-            if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
-            const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
-            // Names come from the roster by ID, so a renamed member shows the current name. A member who has left is not highlighted.
-            const mentionLabels = (message.mentions ?? []).flatMap((id) => roomMembers.find((member) => member.userId === id)?.displayName ?? []);
-            return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} mentionLabels={mentionLabels} />;
-          }
-          return message.role === "user"
-            ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
-            : renderAnswer(message);
-        })}<div ref={bottom}/></div>}
+      <div className="chat-area">
+        <div ref={chatScrollRef} className={`chat-scroll ${messages.length ? "has-messages" : ""}`} onScroll={handleChatScroll}>
+          {!messages.length ? (isGroupRoom ? <div className="welcome">
+            <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
+            <h1>{conversation?.title || "Study group"}</h1>
+            <p className="welcome-description">Discuss cases and concepts together.<br/>Tag <strong>@medeula</strong> in any message whenever you want a grounded textbook &amp; web answer.</p>
+            <div className="welcome-rule"/>
+            <p className="grounding-note"><Icon name="check" size={14}/>Share the invite link from the top bar so peers can join.</p>
+          </div> : <div className="welcome">
+            <div className="eyebrow"><span/>GROUNDED IN YOUR BOOKS</div>
+            <h1>A question is a<br/>good place to <em>start.</em></h1>
+            <p className="welcome-description">Make sense of the medicine you read.<br/>Explore concepts, connect ideas, and trace every answer<br className="desktop-break"/> back to its source.</p>
+            <div className="welcome-rule"/>
+            <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
+            <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
+            <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
+          </div>) : <div className="message-list">{messages.map((message) => {
+            if (isGroupRoom) {
+              const kind = roomMessageKind(message, viewerId);
+              // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
+              if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
+              const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
+              // Names come from the roster by ID, so a renamed member shows the current name. A member who has left is not highlighted.
+              const mentionLabels = (message.mentions ?? []).flatMap((id) => roomMembers.find((member) => member.userId === id)?.displayName ?? []);
+              return <RoomMessage key={message.id} kind={kind} name={message.senderName || "Member"} picture={kind === "member" ? picture : undefined} includeWeb={message.includeWeb} text={message.text} mentionLabels={mentionLabels} />;
+            }
+            return message.role === "user"
+              ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
+              : renderAnswer(message);
+          })}</div>}
+        </div>
+        {unseenBelowCount > 0 && <div className="scroll-to-bottom-wrap">
+          <button type="button" className="scroll-to-bottom-btn" onClick={handleScrollToBottomClick}>
+            <Icon name="arrow" size={14} style={{ transform: "rotate(180deg)" }} />
+            <span>{unseenBelowCount === 1 ? "New message" : `${unseenBelowCount} new messages`}</span>
+          </button>
+        </div>}
       </div>
 
       <div className="composer-area">

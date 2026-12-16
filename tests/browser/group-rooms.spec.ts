@@ -34,7 +34,8 @@ test("the owner removes a member, the member loses the group without reloading, 
     await expect(owner.getByRole("status").filter({ hasText: "Removed Priya." })).toBeVisible();
     await expect(owner.getByRole("button", { name: "Unblock Priya so they can join again" })).toBeVisible();
 
-    // Priya's open room closes on its next poll, with an explanation, and it leaves the sidebar.
+    // Priya's open room closes when her tab returns to view (visibilitychange catch-up), with an explanation, and it leaves the sidebar.
+    await priya.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(priya.getByRole("alert").filter({ hasText: "You no longer have access to this study group." })).toBeVisible({ timeout: 15_000 });
     await expect(priya.getByRole("button", { name: ROOM_TITLE })).toHaveCount(0);
 
