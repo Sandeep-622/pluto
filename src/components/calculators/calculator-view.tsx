@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KIND_LABEL } from "@/lib/calculators/registry";
 import type { Field, Tool, ToolResult, Values } from "@/lib/calculators/types";
 import { TOOL_INFO } from "@/lib/calculators/info";
@@ -38,20 +38,26 @@ export function resultText(tool: Tool, result: ToolResult) {
   return `${tool.name}: ${result.value}${result.detail ? ` — ${shortDetail(result.detail)}` : ""}`;
 }
 
-export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, compact = false, inChat = false }: { tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string) => void; onClose?: () => void; compact?: boolean; inChat?: boolean }) {
-  const [state, setState] = useState<State>({});
+export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, initialState, onStateChange, compact = false, inChat = false }: { onStateChange?: (state: State, result: string | null) => void; tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string, state: State) => void; onClose?: (state: State, text: string | null) => void; initialState?: State; compact?: boolean; inChat?: boolean }) {
+  const [state, setState] = useState<State>(initialState ?? {});
   const fields = useMemo(() => tool.fields ?? [], [tool]);
   const result = useMemo(() => {
     if (!tool.compute) return null;
     try { return tool.compute(makeValues(fields, state)); } catch { return null; }
   }, [tool, fields, state]);
   const info = TOOL_INFO[tool.id];
+  // Lets the chat keep this calculator's inputs and know when it has produced a result.
+  const report = useRef(onStateChange);
+  useEffect(() => { report.current = onStateChange; });
+  const resultLine = result ? resultText(tool, result) : null;
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } report.current?.(state, resultLine); }, [state, resultLine]);
   const set = (key: string, value: string) => setState((prev) => ({ ...prev, [key]: value }));
 
   return <article className={`calc-view${compact ? " compact" : ""}${inChat ? " in-chat" : ""}`} aria-label={tool.name}>
     {(onBack || onClose) && <div className="calc-topbar">
       {onBack && <button type="button" className="calc-back" onClick={onBack}><Icon name="chevron" size={13} style={{ transform: "rotate(180deg)" }}/>{backLabel ?? tool.specialty}</button>}
-      {onClose && <button type="button" className="calc-close" aria-label="Close calculator" onClick={onClose}><Icon name="close" size={14}/></button>}
+      {onClose && <button type="button" className="calc-close" aria-label="Close calculator" onClick={() => onClose(state, result ? resultText(tool, result) : null)}><Icon name="close" size={14}/></button>}
     </div>}
     <div className="calc-body">
     <div className="calc-main">
@@ -105,7 +111,7 @@ export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, com
 
     {(fields.length > 0 || onInsert) && <div className="calc-actions">
       {fields.length > 0 && <button type="button" className="calc-reset" onClick={() => setState({})}>Reset</button>}
-      {onInsert && <button type="button" className="calc-insert" disabled={!result && !tool.summary} onClick={() => onInsert(result ? resultText(tool, result) : `Explain ${tool.name}`)}>{result ? "Insert result" : "Ask about this"}</button>}
+      {onInsert && <button type="button" className="calc-insert" disabled={!result && !tool.summary} onClick={() => onInsert(result ? resultText(tool, result) : `Explain ${tool.name}`, state)}>{result ? "Insert result" : "Ask about this"}</button>}
     </div>}
     </div>
     {info && <aside className="calc-info" aria-label={`About ${tool.name}`}>
