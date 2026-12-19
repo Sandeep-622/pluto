@@ -1291,7 +1291,7 @@ export function ChatApp() {
           const [specId, kindPart] = calcView.slice(1).split(":");
           const spec = findSpecialty(specId) ?? SPECIALTIES[0];
           const kind = kindPart === "calculator" || kindPart === "score" ? kindPart : "all";
-          return <CalculatorList key={calcView} initialKind={kind} initialQuery={calcReturn?.view === calcView ? calcReturn.query : ""} specialty={spec.name} placeholder={spec.placeholder} onOpen={(id, from) => { setCalcReturn({ view: `@${spec.id}${from.kind === "all" ? "" : `:${from.kind}`}`, query: from.query }); setCalcView(id); }}/>; })()}
+          return <CalculatorList key={calcView} initialKind={kind} initialQuery={calcReturn?.view === calcView ? calcReturn.query : ""} specialty={spec.name} placeholder={spec.placeholder} onSpecialtyChange={(id, k) => { setCalcReturn(null); setCalcView(`@${id}${k === "all" ? "" : `:${k}`}`); }} onOpen={(id, from) => { setCalcReturn({ view: `@${spec.id}${from.kind === "all" ? "" : `:${from.kind}`}`, query: from.query }); setCalcView(id); }}/>; })()}
       </div>}
       {calcView === null && <><div className="chat-area">
         <div ref={chatScrollRef} className={`chat-scroll ${messages.length ? "has-messages" : ""}`} onScroll={handleChatScroll}>

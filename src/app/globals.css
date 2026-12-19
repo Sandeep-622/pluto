@@ -685,3 +685,28 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .calc-view.in-chat .calc-body { grid-template-columns: 1fr; gap: 14px; }
 .calc-view.in-chat .calc-info { position: static; }
 .calc-view.in-chat .calc-view-title h2 { font-size: 16px; }
+
+/* Department list: type filters on the left, Speciality dropdown on the right */
+.calc-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+.calc-toolbar .calc-filters { margin: 0; }
+.spec-picker { position: relative; display: grid; gap: 6px; margin-left: auto; }
+.spec-picker-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.spec-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 230px; box-sizing: border-box; height: 36px; padding: 0 12px 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.spec-picker-trigger svg { color: var(--faint); transform: rotate(90deg); transition: transform .15s; }
+.spec-picker-trigger:hover { border-color: var(--chip-active-border); }
+.spec-picker-trigger.open { border-color: var(--chip-active-border); box-shadow: 0 0 0 3px var(--surface-active); }
+.spec-picker-trigger.open svg { transform: rotate(-90deg); }
+.spec-picker-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 40; box-sizing: border-box; padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.spec-picker-panel .calc-search { margin: 0 0 6px; }
+.spec-picker-panel ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.spec-picker-panel li button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--copy); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.spec-picker-panel li button span { flex: 1; }
+.spec-picker-panel li button small { color: var(--faint); font-size: 11px; }
+.spec-picker-panel li button:hover { background: var(--surface-pill); }
+.spec-picker-panel li button.selected { background: var(--surface-active); color: var(--accent-text); }
+.spec-picker-panel li button svg { color: var(--accent-text); }
+.spec-picker-empty { padding: 10px; color: var(--faint); font-size: 12px; }
+@media (max-width: 600px) { .spec-picker { margin-left: 0; width: 100%; } .spec-picker-trigger { width: 100%; } }
+
+/* Reserve the scrollbar space so the page width does not shift between short and long lists */
+.calc-area { scrollbar-gutter: stable; }

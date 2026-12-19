@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { KIND_LABEL, groupAlphabetically, searchTools, toolsIn } from "@/lib/calculators/registry";
 import type { Specialty, ToolKind } from "@/lib/calculators/types";
 import { Icon } from "../icon";
+import { SpecialtyPicker } from "./specialty-picker";
 
 const filters: { id: ToolKind | "all"; label: string }[] = [
   { id: "all", label: "All" },
@@ -11,7 +12,7 @@ const filters: { id: ToolKind | "all"; label: string }[] = [
   { id: "score", label: "Scores & criteria" }
 ];
 
-export function CalculatorList({ specialty, placeholder, onOpen, initialQuery = "", initialKind = "all" }: { specialty: Specialty; placeholder: string; onOpen: (id: string, from: { kind: ToolKind | "all"; query: string }) => void; initialQuery?: string; initialKind?: ToolKind | "all" }) {
+export function CalculatorList({ specialty, placeholder, onOpen, initialQuery = "", initialKind = "all", onSpecialtyChange }: { onSpecialtyChange?: (id: string, kind: ToolKind | "all") => void; specialty: Specialty; placeholder: string; onOpen: (id: string, from: { kind: ToolKind | "all"; query: string }) => void; initialQuery?: string; initialKind?: ToolKind | "all" }) {
   const [query, setQuery] = useState(initialQuery);
   const [kind, setKind] = useState<ToolKind | "all">(initialKind);
   const groups = useMemo(() => {
@@ -31,8 +32,11 @@ export function CalculatorList({ specialty, placeholder, onOpen, initialQuery = 
       <span className="sr-only">Search {specialty} calculators</span>
       <input type="search" value={query} placeholder={placeholder} onChange={(event) => setQuery(event.target.value)} autoFocus/>
     </label>
-    <div className="calc-filters" role="tablist" aria-label="Tool type">
-      {filters.map((f) => <button key={f.id} type="button" role="tab" aria-selected={kind === f.id} className={kind === f.id ? "active" : ""} onClick={() => setKind(f.id)}>{f.label}</button>)}
+    <div className="calc-toolbar">
+      <div className="calc-filters" role="tablist" aria-label="Tool type">
+        {filters.map((f) => <button key={f.id} type="button" role="tab" aria-selected={kind === f.id} className={kind === f.id ? "active" : ""} onClick={() => setKind(f.id)}>{f.label}</button>)}
+      </div>
+      {onSpecialtyChange && <SpecialtyPicker value={specialty} onChange={(id) => onSpecialtyChange(id, kind)}/>}
     </div>
     <div className="calc-groups">
       {count === 0 && <p className="calc-empty">No calculators match “{query}”.</p>}
