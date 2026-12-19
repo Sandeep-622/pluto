@@ -745,6 +745,16 @@ export function ChatApp() {
   const [calcForId, setCalcForId] = useState(activeId);
   if (calcForId !== activeId) { setCalcForId(activeId); setCalcView(null); }
 
+  // A calculator picked from the composer Tools menu opens as a card in the chat.
+  const [chatTool, setChatTool] = useState<string | null>(null);
+  const [chatToolForId, setChatToolForId] = useState(activeId);
+  if (chatToolForId !== activeId) { setChatToolForId(activeId); setChatTool(null); }
+  const chatToolCard = useRef<HTMLDivElement>(null);
+  // A newly opened calculator or list page starts at the top.
+  const calcAreaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { calcAreaRef.current?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); }, [calcView]);
+  useEffect(() => { if (chatTool) chatToolCard.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [chatTool]);
+
   function insertToolText(text: string) {
     setQuestion((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text).slice(0, 2000));
     requestAnimationFrame(() => textarea.current?.focus());
@@ -1276,7 +1286,7 @@ export function ChatApp() {
       />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
-      {calcView !== null && <div className="calc-area">
+      {calcView !== null && <div className="calc-area" ref={calcAreaRef}>
         {(() => { const tool = findTool(calcView); if (tool) return <CalculatorView key={tool.id} tool={tool} backLabel="Back" onBack={() => setCalcView(calcReturn?.view ?? `@${specialtyOf(tool).id}`)} onInsert={(text) => { insertToolText(text); setCalcView(null); }}/>;
           const [specId, kindPart] = calcView.slice(1).split(":");
           const spec = findSpecialty(specId) ?? SPECIALTIES[0];
@@ -1313,6 +1323,9 @@ export function ChatApp() {
               ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
               : renderAnswer(message);
           })}</div>}
+          {(() => { const tool = chatTool ? findTool(chatTool) : undefined; return tool && <div className="chat-tool-card" ref={chatToolCard}>
+            <CalculatorView key={tool.id} tool={tool} compact inChat onClose={() => setChatTool(null)} onInsert={(text) => { insertToolText(text); setChatTool(null); }}/>
+          </div>; })()}
         </div>
         {unseenBelowCount > 0 && <div className="scroll-to-bottom-wrap">
           <button type="button" className="scroll-to-bottom-btn" onClick={handleScrollToBottomClick}>
@@ -1336,7 +1349,7 @@ export function ChatApp() {
           </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
           <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={2} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
-          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onInsert={insertToolText}/><span className="tool-separator"/><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={setChatTool}/><span className="tool-separator"/><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>

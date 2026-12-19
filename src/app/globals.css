@@ -676,3 +676,12 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 
 /* Department name above the calculator title */
 .calc-dept { margin-bottom: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+/* Calculator opened from the composer Tools menu, shown as a card in the chat */
+.chat-tool-card { width: min(100%, 760px); margin: 18px auto 8px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface, var(--bg)); }
+.calc-topbar { display: flex; align-items: center; justify-content: space-between; }
+.calc-close { margin-left: auto; display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.calc-close:hover { background: var(--surface-muted); color: var(--copy); }
+.calc-view.in-chat .calc-body { grid-template-columns: 1fr; gap: 14px; }
+.calc-view.in-chat .calc-info { position: static; }
+.calc-view.in-chat .calc-view-title h2 { font-size: 16px; }

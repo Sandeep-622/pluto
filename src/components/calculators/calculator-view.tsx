@@ -38,7 +38,7 @@ export function resultText(tool: Tool, result: ToolResult) {
   return `${tool.name}: ${result.value}${result.detail ? ` — ${shortDetail(result.detail)}` : ""}`;
 }
 
-export function CalculatorView({ tool, onBack, backLabel, onInsert, compact = false }: { tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string) => void; compact?: boolean }) {
+export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, compact = false, inChat = false }: { tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string) => void; onClose?: () => void; compact?: boolean; inChat?: boolean }) {
   const [state, setState] = useState<State>({});
   const fields = useMemo(() => tool.fields ?? [], [tool]);
   const result = useMemo(() => {
@@ -48,12 +48,15 @@ export function CalculatorView({ tool, onBack, backLabel, onInsert, compact = fa
   const info = TOOL_INFO[tool.id];
   const set = (key: string, value: string) => setState((prev) => ({ ...prev, [key]: value }));
 
-  return <article className={`calc-view${compact ? " compact" : ""}`} aria-label={tool.name}>
-    {onBack && <button type="button" className="calc-back" onClick={onBack}><Icon name="chevron" size={13} style={{ transform: "rotate(180deg)" }}/>{backLabel ?? tool.specialty}</button>}
+  return <article className={`calc-view${compact ? " compact" : ""}${inChat ? " in-chat" : ""}`} aria-label={tool.name}>
+    {(onBack || onClose) && <div className="calc-topbar">
+      {onBack && <button type="button" className="calc-back" onClick={onBack}><Icon name="chevron" size={13} style={{ transform: "rotate(180deg)" }}/>{backLabel ?? tool.specialty}</button>}
+      {onClose && <button type="button" className="calc-close" aria-label="Close calculator" onClick={onClose}><Icon name="close" size={14}/></button>}
+    </div>}
     <div className="calc-body">
     <div className="calc-main">
     <header className="calc-view-head">
-      {!compact && <div className="calc-dept">{tool.specialty}</div>}
+      {(!compact || inChat) && <div className="calc-dept">{tool.specialty}</div>}
       <div className="calc-view-title">
         <h2>{tool.name}</h2>
         <span className={`calc-kind ${tool.kind}`}>{KIND_LABEL[tool.kind]}</span>
