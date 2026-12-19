@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@/lib/contract";
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
@@ -28,6 +28,13 @@ import { apiUrl } from "@/lib/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
 import { useSessionTracking } from "@/lib/tracking";
 import { Answer } from "./answer";
+import { CalculatorList } from "./calculators/calculator-list";
+import { CalculatorView } from "./calculators/calculator-view";
+import { SidebarCalculate } from "./calculators/sidebar-calculate";
+import { ToolsMenu } from "./calculators/tools-menu";
+import { CalcHistoryMenu } from "./calculators/calc-history-menu";
+import { addCalcItem, loadCalcHistory, moveCalcItems, removeCalcItem, saveCalcHistory, updateCalcItem, type CalcHistory, type CalcItem } from "@/lib/calculators/history";
+import { SPECIALTIES, findSpecialty, findTool, specialtyOf } from "@/lib/calculators/registry";
 import { Icon, MedeulaMark } from "./icon";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
@@ -119,6 +126,7 @@ function mergeRoomMessages(existing: Message[], incoming: Message[]): Message[] 
 export function ChatApp() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [calcHistory, setCalcHistory] = useState<CalcHistory>({});
   const [ready, setReady] = useState(false);
   // layout.tsx marks a signed-in visitor before hydration so the landing stays hidden. Clear the mark in the
   // commit that shows the restored view, before the browser paints it.
@@ -137,6 +145,10 @@ export function ChatApp() {
   const [includeWeb, setIncludeWeb] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  /** null = chat; "@<specialty id>" = specialty list; otherwise an open calculator id. */
+  const [calcView, setCalcView] = useState<string | null>(null);
+  /** Department list state to return to from a calculator (filter + search). */
+  const [calcReturn, setCalcReturn] = useState<{ view: string; query: string } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState("");
@@ -214,6 +226,7 @@ export function ChatApp() {
     } catch { /* Ignore sessionStorage failures. */ }
     if (effectiveJoinCode) setPendingJoinCode(effectiveJoinCode);
     setSeenRooms(readSeenRooms());
+    setCalcHistory(loadCalcHistory());
     try {
       if (localStorage.getItem(sidebarCollapsedStorageKey) === "1") setSidebarCollapsed(true);
     } catch { /* Ignore storage failures. */ }
@@ -727,9 +740,56 @@ export function ChatApp() {
   function newChat() {
     if (sending.current) return;
     track("new_chat");
-    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false);
+    setActiveId(null); setQuestion(""); setIncludeWeb(true); setError(""); setSidebarOpen(false); setGroupPanelOpen(false); setCalcView(null);
     syncChatUrl(null);
     textarea.current?.focus();
+  }
+
+  // Opening any conversation leaves the calculator view.
+  const [calcForId, setCalcForId] = useState(activeId);
+  if (calcForId !== activeId) { setCalcForId(activeId); setCalcView(null); }
+
+  // Calculators picked from the composer Tools menu become items in the chat, placed after the last message at that moment.
+  // Several can be open; each keeps its inputs and counts as a finished calculation once it shows a result.
+  const calcKey = activeId ?? "new";
+  const [calcForChatId, setCalcForChatId] = useState(activeId);
+  if (calcForChatId !== activeId) {
+    setCalcForChatId(activeId);
+    // The first message gives a new conversation its id: keep its calculators.
+    if (calcForChatId === null && activeId !== null) setCalcHistory((h) => moveCalcItems(h, "new", activeId));
+  }
+  const calcItems = calcHistory[calcKey] ?? [];
+  // One top-bar popover at a time: Calculations and Study group close each other.
+  const [calcMenuOpen, setCalcMenuOpen] = useState(false);
+  const scrollToCalc = useRef<string | null>(null);
+  const showCalc = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function changeCalcs(update: (h: CalcHistory) => CalcHistory) {
+    setCalcHistory((h) => { const next = update(h); if (next !== h) saveCalcHistory(next); return next; });
+  }
+  function openChatCalc(toolId: string) {
+    const id = `calc-${Date.now().toString(36)}`;
+    changeCalcs((h) => addCalcItem(h, calcKey, { id, toolId, afterId: messages.at(-1)?.id ?? null, at: Date.now() }));
+    scrollToCalc.current = id;
+  }
+  useEffect(() => { if (scrollToCalc.current) { showCalc(scrollToCalc.current); scrollToCalc.current = null; } });
+  function renderCalc(item: CalcItem) {
+    const tool = findTool(item.toolId);
+    if (!tool) return null;
+    return <div className="chat-tool-card" id={item.id} key={item.id}>
+      <CalculatorView tool={tool} compact inChat initialState={item.state}
+        onStateChange={(state, result) => changeCalcs((h) => updateCalcItem(h, calcKey, item.id, { state, result }))}
+        onClose={() => changeCalcs((h) => removeCalcItem(h, calcKey, item.id))}
+        onInsert={(text) => insertToolText(text)}/>
+    </div>;
+  }
+  const messageIds = new Set(messages.map((m) => m.id));
+  // A newly opened calculator or list page starts at the top.
+  const calcAreaRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { calcAreaRef.current?.scrollTo({ top: 0 }); window.scrollTo({ top: 0 }); }, [calcView]);
+
+  function insertToolText(text: string) {
+    setQuestion((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text).slice(0, 2000));
+    requestAnimationFrame(() => textarea.current?.focus());
   }
 
   function updateAnswer(id: string, messageId: string, update: (message: Message) => Message) {
@@ -1166,6 +1226,7 @@ export function ChatApp() {
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
       <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
+      <SidebarCalculate active={calcView !== null} onOpenSpecialty={(id, kind) => { setCalcReturn(null); setCalcView(`@${id}:${kind}`); setSidebarOpen(false); }} onOpenTool={(id) => { setCalcReturn(null); setCalcView(id); setSidebarOpen(false); }}/>
       <div className="sidebar-scroll">
         {cloudAvailable && groupConversations.length > 0 && <div className="sidebar-section">
           <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
@@ -1226,7 +1287,7 @@ export function ChatApp() {
             <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
           </>}
           {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
-            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => setGroupPanelOpen((open) => !open)} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
+            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>
@@ -1239,6 +1300,7 @@ export function ChatApp() {
               <p className="group-popover-hint">Share the invite link from the top bar so peers open the group chat directly.</p>
             </div>}
           </div>}
+          {calcView === null && <CalcHistoryMenu items={calcItems} onOpen={(item) => showCalc(item.id)} open={calcMenuOpen} setOpen={(open) => { setCalcMenuOpen(open); if (open) setGroupPanelOpen(false); }}/>}
           <ThemeToggle />
           <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
@@ -1257,9 +1319,16 @@ export function ChatApp() {
       />}
 
       {storageError && <div className="global-warning" role="alert">{storageError}</div>}
-      <div className="chat-area">
+      {calcView !== null && <div className="calc-area" ref={calcAreaRef}>
+        {(() => { const tool = findTool(calcView); if (tool) return <CalculatorView key={tool.id} tool={tool} backLabel="Back" onBack={() => setCalcView(calcReturn?.view ?? `@${specialtyOf(tool).id}`)} onInsert={(text) => { insertToolText(text); setCalcView(null); }}/>;
+          const [specId, kindPart] = calcView.slice(1).split(":");
+          const spec = findSpecialty(specId) ?? SPECIALTIES[0];
+          const kind = kindPart === "calculator" || kindPart === "score" ? kindPart : "all";
+          return <CalculatorList key={calcView} initialKind={kind} initialQuery={calcReturn?.view === calcView ? calcReturn.query : ""} specialty={spec.name} placeholder={spec.placeholder} onSpecialtyChange={(id, k) => { setCalcReturn(null); setCalcView(`@${id}${k === "all" ? "" : `:${k}`}`); }} onOpen={(id, from) => { setCalcReturn({ view: `@${spec.id}${from.kind === "all" ? "" : `:${from.kind}`}`, query: from.query }); setCalcView(id); }}/>; })()}
+      </div>}
+      {calcView === null && <><div className="chat-area">
         <div ref={chatScrollRef} className={`chat-scroll ${messages.length ? "has-messages" : ""}`} onScroll={handleChatScroll}>
-          {!messages.length ? (isGroupRoom ? <div className="welcome">
+          {!messages.length && !calcItems.length ? (isGroupRoom ? <div className="welcome">
             <div className="eyebrow"><span/>STUDY GROUP ROOM</div>
             <h1>{conversation?.title || "Study group"}</h1>
             <p className="welcome-description">Discuss cases and concepts together.<br/>Tag <strong>@medeula</strong> in any message whenever you want a grounded textbook &amp; web answer.</p>
@@ -1273,7 +1342,7 @@ export function ChatApp() {
             <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
             <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
             <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
-          </div>) : <div className="message-list">{messages.map((message) => {
+          </div>) : <div className="message-list">{calcItems.filter((i) => i.afterId === null).map(renderCalc)}{messages.map((message) => <Fragment key={message.id}>{(() => {
             if (isGroupRoom) {
               const kind = roomMessageKind(message, viewerId);
               // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
@@ -1286,7 +1355,7 @@ export function ChatApp() {
             return message.role === "user"
               ? <div className="user-message" key={message.id}><div className="user-label">YOU<span>{message.includeWeb ? "Books + web" : "Book only"}</span></div><p>{message.text}</p></div>
               : renderAnswer(message);
-          })}</div>}
+          })()}{calcItems.filter((i) => i.afterId === message.id).map(renderCalc)}</Fragment>)}{calcItems.filter((i) => i.afterId !== null && !messageIds.has(i.afterId)).map(renderCalc)}</div>}
         </div>
         {unseenBelowCount > 0 && <div className="scroll-to-bottom-wrap">
           <button type="button" className="scroll-to-bottom-btn" onClick={handleScrollToBottomClick}>
@@ -1310,11 +1379,11 @@ export function ChatApp() {
           </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
           <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={2} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
-          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
         <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
         <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
-      </div>
+      </div></>}
     </main>
   </div>;
 }
