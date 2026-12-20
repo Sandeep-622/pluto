@@ -670,3 +670,32 @@ describe("orthopedics calculators", () => {
     expect(run("pittsburgh-knee", { mech: "1", o: "1" })!.value).toBe("Knee X-ray recommended");
   });
 });
+
+describe("cardiothoracic surgery calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has the 36 Sure tools in PDF order with unique IDs", () => {
+    const list = toolsIn("Cardiothoracic Surgery");
+    expect(list).toHaveLength(36);
+    expect(new Set(list.map((t) => t.number)).size).toBe(36);
+    for (const n of [23, 26, 28, 29, 30, 33, 38, 41, 42, 43, 45, 47, 48, 50]) expect(list.some((t) => t.number === n)).toBe(false);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("cts-apfel")!.fields).toEqual(findTool("apfel")!.fields);
+  });
+  it("formulas", () => {
+    expect(run("papi", { pasp: "40", padp: "20", rap: "10" })!.value).toBe("2");
+    expect(run("fick-cardiac-output", { hb: "10", sao2: "98", svo2: "68", ht: "180", wt: "80", vo2: "250" })!.value).toBe("CO 6.22 L/min · CI 3.11 L/min/m²");
+    expect(run("stumbl", { age: "72", ribs: "3", lung: "1", spo2: "1" })!.value).toBe("23 points");
+    expect(run("murray-lung", { cxr: "4", pf: "3", peep: "3", comp: "2" })!.value).toBe("2.5");
+    expect(run("gupta-mica", { age: "60", fs: "0", asa: "2", proc: "0" })!.value).toBe("0.25%");
+  });
+  it("scores", () => {
+    expect(run("caprini", { age: "2", surg: "2", mob: "0", ca: "1" })!.detail).toContain("High");
+    expect(run("add-rs", { c2: "1", c3: "1" })!.detail).toContain("High risk");
+    expect(run("duke-iscvid", { mmic: "1", n1: "1", n2: "1", n3: "1" })!.value).toBe("Definite IE");
+    expect(run("duke-iscvid", { mmic: "1", n2: "1" })!.value).toBe("Possible IE");
+    expect(run("hestia", {})!.value).toBe("Eligible for outpatient treatment");
+    expect(run("save-ecmo", { dx: "1", age: "0", wt: "1", int: "0", dbp: "1" })!.value).toBe("9 points");
+    expect(run("resp-ecmo", { age: "0", mv: "0", dx: "2", dx2: "0" })!.detail).toContain("Class I");
+    expect(run("euromacs-rhf", { ino: "1", im: "1" })!.detail).toContain("high");
+  });
+});
