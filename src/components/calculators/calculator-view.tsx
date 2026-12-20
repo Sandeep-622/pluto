@@ -106,7 +106,7 @@ export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, ini
       {result ? <>
         <strong>{result.value}</strong>
         {result.detail && <p>{shortDetail(result.detail)}</p>}
-      </> : <p>Fill in the fields to see the result.</p>}
+      </> : <p>Need additional information to generate a result.</p>}
     </div>}
 
     {(fields.length > 0 || onInsert) && <div className="calc-actions">

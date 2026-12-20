@@ -20,6 +20,9 @@ describe("score range lines", () => {
     expect(splitRange("0–1: low risk, ≈ 0%")).toEqual({ score: "0–1", dx: "low risk", note: ", ≈ 0%" });
     expect(splitRange("≤ 3: low risk — consider discharge")).toEqual({ score: "≤ 3", dx: "low risk", note: " — consider discharge" });
     expect(splitRange("13–18: unstable")).toEqual({ score: "13–18", dx: "unstable", note: "" });
-    expect(splitRange("Typical BSA: newborn ≈ 0.25 m²")).toEqual({ dx: "", note: "Typical BSA: newborn ≈ 0.25 m²" });
+    expect(splitRange("Typical BSA: newborn ≈ 0.25 m²")).toEqual({ score: "Typical BSA", dx: "newborn ≈ 0.25 m²", note: "" });
+    expect(splitRange("Anti-SSA/Ro positive: 3 points")).toEqual({ score: "Anti-SSA/Ro positive", dx: "3 points", note: "" });
+    expect(splitRange("Ocular Staining Score ≥ 5 (or van Bijsterveld ≥ 4): 1 point").score).toBe("Ocular Staining Score ≥ 5 (or van Bijsterveld ≥ 4)");
+    expect(splitRange("Sensitivity 96%, specificity 95%")).toEqual({ dx: "", note: "Sensitivity 96%, specificity 95%" });
   });
 });

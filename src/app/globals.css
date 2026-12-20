@@ -666,7 +666,8 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .calc-ranges .r-dx { font-weight: 600; color: var(--ink); }
 
 /* Score range box: plain text, columns never overlap */
-.calc-ranges li { grid-template-columns: minmax(0, 36%) minmax(0, 1fr); align-items: start; }
+.calc-ranges li { grid-template-columns: minmax(0, 42%) minmax(0, 1fr); align-items: baseline; column-gap: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.calc-ranges li:not(:has(.r-score)) { color: var(--ink-soft); }
 .calc-ranges li > * { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
 .calc-ranges .r-score { font-style: normal; white-space: normal; color: var(--ink-soft); }
 .calc-ranges .r-dx { font-weight: inherit; color: inherit; }

@@ -237,7 +237,7 @@ const tools: Omit<Tool, "specialty">[] = [
     reference: "Andersson M, World J Surg 2008"
   },
   {
-    id: "bedside-schwartz", number: 21, name: "Revised Schwartz Equation for Glomerular Filtration Rate (GFR) (2009)", purpose: "Pediatric GFR estimate", kind: "calculator",
+    id: "bedside-schwartz", number: 21, name: "Revised Schwartz Equation for Glomerular Filtration Rate (GFR)", purpose: "Pediatric GFR estimate", kind: "calculator",
     keywords: ["egfr", "gfr", "schwartz", "creatinine", "kidney", "renal", "bedside"],
     fields: [num("h", "Height", "cm"), num("scr", "Serum creatinine (enzymatic)", "mg/dL")],
     compute: (v) => {
@@ -394,7 +394,7 @@ const tools: Omit<Tool, "specialty">[] = [
     reference: "McGrath PJ, Adv Pain Res Ther 1985"
   },
   {
-    id: "acep-fever-under-2", number: 38, name: "Clinical Policy for Well-Appearing Infants and Children Younger Than 2 Years of Age Presenting to the Emergency Department With Fever", purpose: "ACEP 2016 fever guideline", kind: "score",
+    id: "acep-fever-under-2", number: 38, name: "Clinical Policy for Well-Appearing Infants and Children Younger Than 2 Years of Age Presenting to the Emergency Department With Fever", purpose: "ACEP fever guideline", kind: "score",
     keywords: ["fever", "infant", "acep", "uti", "pneumonia", "bacteremia"],
     fields: [sel("age", "Age band (well-appearing, fever ≥ 38.0 °C)", [["1–28 days", 0], ["29–90 days", 1], ["3–36 months", 2]]), chk("imm", "Fully immunised (Hib/PCV complete)", 0), chk("viral", "Positive viral test (e.g. influenza/RSV)", 0), chk("uti", "UTI risk factors (female, uncircumcised male, fever > 2 d, temp ≥ 39 °C, no other source)", 0)],
     compute: (v) => {
@@ -1463,7 +1463,7 @@ const ophthalmology: Omit<Tool, "specialty">[] = [
     reference: "Marmor MF et al; AAO. Ophthalmology 2016;123(6):1386-1394; Melles RB, Marmor MF. JAMA Ophthalmol 2014;132(12):1453-1460"
   },
   {
-    id: "sjogren-acr-eular", number: 5, name: "2016 ACR/EULAR Classification Criteria for Primary Sjogren's Syndrome", purpose: "Classifies primary Sjogren's disease", kind: "score",
+    id: "sjogren-acr-eular", number: 5, name: "ACR/EULAR Classification Criteria for Primary Sjogren's Syndrome", purpose: "Classifies primary Sjogren's disease", kind: "score",
     keywords: ["sjogren", "sjögren", "sicca", "dry eye", "dry mouth", "acr", "eular", "anti-ro", "ssa", "schirmer", "ocular staining", "salivary gland biopsy", "focus score"],
     fields: [chk("entry", "Entry: ≥ 1 dryness symptom (dry eyes or mouth > 3 months, gritty eyes, tear substitutes > 3×/day, drinks to swallow dry food) or ESSDAI-based suspicion", 0),
       chk("excl", "Exclusion present: prior head/neck radiation, active hepatitis C (PCR+), AIDS, sarcoidosis, amyloidosis, GVHD, IgG4-related disease", 0),
@@ -1613,7 +1613,7 @@ const urology: Omit<Tool, "specialty">[] = [
     reference: "Batlle DC et al. N Engl J Med 1988;318(10):594-599"
   },
   {
-    id: "leibovich-2018", number: 9, name: "2018 Leibovich Model for Renal Cell Carcinoma (RCC)", purpose: "Progression-free and cancer-specific survival in RCC", kind: "score",
+    id: "leibovich-2018", number: 9, name: "Leibovich Model for Renal Cell Carcinoma (RCC)", purpose: "Progression-free and cancer-specific survival in RCC", kind: "score",
     keywords: ["leibovich", "rcc", "renal cell carcinoma", "clear cell", "papillary", "chromophobe", "nephrectomy", "progression-free survival", "cancer-specific survival"],
     fields: [sel("type", "RCC type (from the surgical specimen)", [["Clear cell (ccRCC)", 0], ["Papillary (papRCC)", 1], ["Chromophobe (chrRCC)", 2]]),
       sel("grade", "Tumour grade (cc, pap)", [["1", 1], ["2", 2], ["3", 3], ["4", 4]]), sel("size", "Tumour size (cc)", [["≤ 4 cm", 0], ["> 4–7 cm", 1], ["> 7–10 cm", 2], ["> 10 cm", 3]]),
@@ -1936,7 +1936,7 @@ const urology: Omit<Tool, "specialty">[] = [
     reference: "Mekhail TM et al. J Clin Oncol 2005;23(4):832-841"
   },
   {
-    id: "eau-mibc-metastatic", number: 35, name: "Muscle-Invasive and Metastatic Bladder Cancer", purpose: "EAU 2023 guideline", kind: "score",
+    id: "eau-mibc-metastatic", number: 35, name: "Muscle-Invasive and Metastatic Bladder Cancer", purpose: "EAU guideline", kind: "score",
     keywords: ["bladder cancer", "muscle-invasive", "metastatic", "eau", "cystectomy", "avelumab", "enfortumab", "nivolumab", "guideline"],
     summary: ["Staging: CT chest / abdomen / pelvis (or MRI); bladder MRI (VI-RADS) optional.", "Non-metastatic (cT2–T4a N0 M0): cisplatin-based neoadjuvant chemotherapy if eligible, then radical cystectomy with extended lymphadenectomy; trimodality therapy for selected bladder-preservation candidates.", "Adjuvant: cisplatin chemotherapy for pT3–4 / pN+ without neoadjuvant therapy; adjuvant nivolumab for selected high-risk patients (CheckMate 274).", "Metastatic first line: gemcitabine-cisplatin or ddMVAC; carboplatin-gemcitabine if cisplatin-ineligible; then avelumab maintenance if no progression. Platinum-ineligible and PD-L1 positive: atezolizumab or pembrolizumab.", "Later lines: pembrolizumab after platinum; enfortumab vedotin; erdafitinib if FGFR3 alteration. EAU 2024+ adds enfortumab vedotin + pembrolizumab as preferred first line."],
     reference: "Witjes JA et al. EAU Guidelines on Muscle-invasive and Metastatic Bladder Cancer, 2023"
@@ -2151,7 +2151,7 @@ const radiology: Omit<Tool, "specialty">[] = [
     reference: "Clive AO et al. Thorax 2014;69(12):1098-1104"
   },
   {
-    id: "mcdonald-2010", number: 22, name: "Revised McDonald Criteria for Multiple Sclerosis Diagnosis", purpose: "MS diagnosis using MRI (2010 revision)", kind: "score",
+    id: "mcdonald-2010", number: 22, name: "Revised McDonald Criteria for Multiple Sclerosis Diagnosis", purpose: "MS diagnosis using MRI", kind: "score",
     keywords: ["mcdonald 2010", "multiple sclerosis", "ms", "mri", "dissemination in space", "dissemination in time", "ppms", "cis"],
     fields: msFields(2010), compute: (v) => msLogic(v, 2010),
     reference: "Polman CH et al. Ann Neurol 2011;69(2):292-302"
@@ -2190,7 +2190,7 @@ const radiology: Omit<Tool, "specialty">[] = [
     reference: "Smits M et al. Ann Intern Med 2007;146(6):397-405"
   },
   {
-    id: "figo-ovarian", number: 28, name: "FIGO Staging for Ovarian Cancer (2014)", purpose: "Stages ovarian, tubal and peritoneal cancer", kind: "score",
+    id: "figo-ovarian", number: 28, name: "FIGO Staging for Ovarian Cancer", purpose: "Stages ovarian, tubal and peritoneal cancer", kind: "score",
     keywords: ["figo", "ovarian cancer", "fallopian tube", "peritoneal cancer", "staging", "gynaecological oncology"],
     fields: [sel("st", "Extent of disease", FIGO.map(([s, l], i) => [`${s}: ${l}`, i]))],
     compute: (v) => {
@@ -2214,7 +2214,7 @@ const radiology: Omit<Tool, "specialty">[] = [
     reference: "Lou M et al. Neurology 2008;71(18):1417-1423"
   },
   {
-    id: "mcdonald-2017", number: 31, name: "McDonald Criteria for Multiple Sclerosis (2017 Revision)", purpose: "Diagnoses multiple sclerosis", kind: "score",
+    id: "mcdonald-2017", number: 31, name: "McDonald Criteria for Multiple Sclerosis", purpose: "Diagnoses multiple sclerosis", kind: "score",
     keywords: ["mcdonald 2017", "multiple sclerosis", "ms", "oligoclonal bands", "mri", "dissemination in space", "dissemination in time", "ppms"],
     fields: msFields(2017), compute: (v) => msLogic(v, 2017),
     reference: "Thompson AJ et al. Lancet Neurol 2018;17(2):162-173"
@@ -2462,7 +2462,7 @@ const palliative: Omit<Tool, "specialty">[] = [
     reference: "Watanabe SM et al. J Pain Symptom Manage 2011;41(2):456-468; Bruera E et al. J Palliat Care 1991;7(2):6-9"
   },
   {
-    id: "pmr-acr-eular", number: 23, name: "2012 ACR/EULAR Classification Criteria for Polymyalgia Rheumatica (PMR)", purpose: "Classifies polymyalgia rheumatica", kind: "score",
+    id: "pmr-acr-eular", number: 23, name: "ACR/EULAR Classification Criteria for Polymyalgia Rheumatica (PMR)", purpose: "Classifies polymyalgia rheumatica", kind: "score",
     keywords: ["polymyalgia rheumatica", "pmr", "acr", "eular", "shoulder pain", "hip pain", "esr", "crp"],
     fields: [chk("entry", "Entry: age ≥ 50, new bilateral shoulder aching, and abnormal CRP and/or ESR", 0), chk("stiff", "Morning stiffness > 45 min", 2), chk("hip", "Hip pain or limited hip range of motion", 1), chk("rf", "RF and ACPA both absent", 2), chk("other", "Absence of other joint pain", 1),
       chk("us", "Ultrasound done", 0), chk("us1", "US: ≥ 1 shoulder (subdeltoid bursitis, biceps tenosynovitis or glenohumeral synovitis) and ≥ 1 hip (synovitis or trochanteric bursitis)", 1), chk("us2", "US: both shoulders with subdeltoid bursitis, biceps tenosynovitis or glenohumeral synovitis", 1)],
@@ -2645,7 +2645,7 @@ const allergy: Omit<Tool, "specialty">[] = [
     reference: "Fardet L et al. Arthritis Rheumatol 2014;66(9):2613-2620"
   },
   {
-    id: "sledai-2k", number: 3, name: "Systemic Lupus Erythematosus Disease Activity Index 2000 (SLEDAI-2K)", purpose: "Stratifies SLE severity", kind: "score",
+    id: "sledai-2k", number: 3, name: "Systemic Lupus Erythematosus Disease Activity Index (SLEDAI-2K)", purpose: "Stratifies SLE severity", kind: "score",
     keywords: ["sledai", "sledai-2k", "lupus", "sle", "disease activity", "flare"],
     fields: SLEDAI.map(([k, l, p]) => chk(k, `${l} (${p})`, p)),
     compute: (v) => { const s = v.total(); return { value: `${s} ${s === 1 ? "point" : "points"}`, detail: s >= 3 ? "At or above the 3–4 cut-off for active disease (linked to the need to increase therapy). Track the trend over time." : "Below the 3–4 cut-off for active disease. Track the trend over time.", tone: s >= 3 ? "warn" : "ok" }; },
@@ -2693,7 +2693,7 @@ const allergy: Omit<Tool, "specialty">[] = [
   },
   reuse(tools, "pram", "all-pram", 8),
   {
-    id: "slicc-2012", number: 9, name: "SLICC Criteria for Systemic Lupus Erythematosus (SLE) 2012", purpose: "SLE diagnostic criteria", kind: "score",
+    id: "slicc-2012", number: 9, name: "SLICC Criteria for Systemic Lupus Erythematosus (SLE)", purpose: "SLE diagnostic criteria", kind: "score",
     keywords: ["slicc", "lupus", "sle", "classification", "criteria", "ana", "anti-dsdna"],
     fields: [chk("nephritis", "Route A: biopsy-proven lupus nephritis"), chk("anaA", "Route A: ANA or anti-dsDNA positive"), ...SLICC_CLIN.map(([k, l]) => chk(k, `Clinical: ${l}`)), ...SLICC_IMM.map(([k, l]) => chk(k, `Immunological: ${l}`))],
     compute: (v) => {
@@ -3073,7 +3073,7 @@ const obgyn: Omit<Tool, "specialty">[] = [
   },
   reuse(palliative, "asco-her2-negative", "ob-asco-her2-negative", 27),
   {
-    id: "acep-early-pregnancy", number: 28, name: "ED Evaluation and Management in Early Pregnancy", purpose: "ACEP 2016 guideline", kind: "score",
+    id: "acep-early-pregnancy", number: 28, name: "ED Evaluation and Management in Early Pregnancy", purpose: "ACEP guideline", kind: "score",
     keywords: ["early pregnancy", "ectopic", "ectopic pregnancy", "beta-hcg", "hcg", "pelvic ultrasound", "vaginal bleeding", "acep", "guideline"],
     summary: ["Symptomatic pregnant patient (abdominal pain and/or vaginal bleeding), any β-hCG level: perform or obtain a pelvic ultrasound (Level B).", "Indeterminate ultrasound: do not use the β-hCG value to exclude ectopic pregnancy (Level B).", "Indeterminate ultrasound: obtain specialty consultation or arrange close outpatient follow-up (Level C)."],
     reference: "Hahn SA et al. Ann Emerg Med 2017;69(2):241-250"
@@ -3124,7 +3124,7 @@ const obgyn: Omit<Tool, "specialty">[] = [
     reference: "Harkenrider MM et al. Pract Radiat Oncol 2023;13(1):41-65"
   },
   {
-    id: "acp-breast-screening", number: 39, name: "Screening for Breast Cancer in Average-Risk Women", purpose: "ACP 2019 guideline", kind: "score",
+    id: "acp-breast-screening", number: 39, name: "Screening for Breast Cancer in Average-Risk Women", purpose: "ACP guideline", kind: "score",
     keywords: ["breast cancer screening", "mammography", "mammogram", "average risk", "acp", "guideline"],
     fields: [num("age", "Age", "years"), yesNo("avg", "Average risk (no prior breast cancer or high-risk lesion, no BRCA or other high-risk mutation, no chest radiation at a young age)"), yesNo("le", "Life expectancy ≤ 10 years")],
     compute: (v) => {
@@ -4167,37 +4167,37 @@ const neurology: Omit<Tool, "specialty">[] = [
     reference: "Powers WJ et al. Stroke 2019;50(12):e344-e418, and the 2026 AHA/ASA acute ischemic stroke guideline update"
   },
   reuse(tools, "capd", "neuro-capd", 54),
-  guide("acep-psych", 55, "Critical Issues in the Diagnosis and Management of the Adult Psychiatric Patient in the Emergency Department", "ACEP 2017 guideline", ["acep", "psychiatric", "suicidal ideation", "medical clearance", "agitation", "ketamine", "psychosis"], [
+  guide("acep-psych", 55, "Critical Issues in the Diagnosis and Management of the Adult Psychiatric Patient in the Emergency Department", "ACEP guideline", ["acep", "psychiatric", "suicidal ideation", "medical clearance", "agitation", "ketamine", "psychosis"], [
     "Suicidal ideation: do not use current risk-assessment tools alone to identify low-risk patients safe for discharge; rely on psychiatric assessment and judgement (Level C).",
     "Laboratory testing: not routinely needed in alert, cooperative patients with normal vital signs and non-contributory history and exam (Level C).",
     "New-onset psychosis without focal deficit: use individual risk factors to decide on brain imaging; no routine CT (Level C).",
     "Severe agitation with violence or aggression: ketamine is one option for immediate sedation (Level C)."
   ], "Nazarian DJ et al. Ann Emerg Med 2017;69(4):480-498"),
-  guide("acep-asymptomatic-bp", 56, "Critical Issues in the Evaluation and Management of Adult Patients in the Emergency Department With Asymptomatic Elevated Blood Pressure", "ACEP 2013 guideline", ["acep", "asymptomatic hypertension", "elevated blood pressure", "hypertensive urgency", "blood pressure"], [
+  guide("acep-asymptomatic-bp", 56, "Critical Issues in the Evaluation and Management of Adult Patients in the Emergency Department With Asymptomatic Elevated Blood Pressure", "ACEP guideline", ["acep", "asymptomatic hypertension", "elevated blood pressure", "hypertensive urgency", "blood pressure"], [
     "Screening: routine tests for acute target organ injury (creatinine, urinalysis, ECG) are not required (Level C); with poor follow-up, a serum creatinine may change disposition.",
     "Treatment: routine ED medical intervention is not required (Level C); with poor follow-up, the emergency physician may treat in the ED and/or start long-term therapy (consensus).",
     "All patients: refer for outpatient follow-up (consensus).",
     "Avoid rapid BP lowering in the ED, which may be harmful."
   ], "Wolf SJ et al. Ann Emerg Med 2013;62(1):59-68"),
-  guide("acep-headache", 57, "Critical Issues in the Evaluation and Management of Adult Patients Presenting to the Emergency Department With Acute Headache", "ACEP 2019 guideline", ["acep", "headache", "subarachnoid haemorrhage", "subarachnoid hemorrhage", "sah", "ottawa sah", "lumbar puncture"], [
+  guide("acep-headache", 57, "Critical Issues in the Evaluation and Management of Adult Patients Presenting to the Emergency Department With Acute Headache", "ACEP guideline", ["acep", "headache", "subarachnoid haemorrhage", "subarachnoid hemorrhage", "sah", "ottawa sah", "lumbar puncture"], [
     "Use the Ottawa SAH Rule to rule out SAH (high sensitivity, low specificity) (Level B); do not use a single sign such as neck stiffness to rule it out (Level C).",
     "A normal non-contrast head CT on a ≥ 3rd-generation scanner within 6 h of onset, with a normal neuro exam, rules out non-traumatic SAH (Level B).",
     "After a negative CT, if still at risk: LP or CT angiography can safely rule out SAH (Level C); choose by shared decision making.",
     "Prefer non-opioid medications for acute primary headache (Level C)."
   ], "Godwin SA et al. Ann Emerg Med 2019;74(4):e41-e74"),
-  guide("acep-tia", 58, "Critical Issues in the Evaluation of Adult Patients With Suspected Transient Ischemic Attack in the Emergency Department", "ACEP 2016 guideline", ["acep", "tia", "transient ischaemic attack", "transient ischemic attack", "abcd2", "carotid"], [
+  guide("acep-tia", 58, "Critical Issues in the Evaluation of Adult Patients With Suspected Transient Ischemic Attack in the Emergency Department", "ACEP guideline", ["acep", "tia", "transient ischaemic attack", "transient ischemic attack", "abcd2", "carotid"], [
     "Do not rely on risk scores (e.g. ABCD²) alone to identify patients safe for discharge (Level B).",
     "If MRI is not readily available, non-contrast head CT is reasonable initially; when feasible obtain MRI with DWI and cervical vascular imaging (carotid US, CTA or MRA) (Level C).",
     "Patients without high-risk conditions may be evaluated with a rapid ED-based diagnostic protocol (Level C).",
     "High-risk conditions (abnormal CT, embolic source, hypercoagulable state, crescendo TIA, significant carotid stenosis): admit or expedited specialist evaluation."
   ], "Lo BM et al. Ann Emerg Med 2016;68(3):354-370"),
-  guide("acep-mild-tbi", 59, "Critical Issues in the Management of Adult Patients Presenting to the Emergency Department With Mild Traumatic Brain Injury", "ACEP 2023 guideline", ["acep", "mild tbi", "concussion", "head injury", "anticoagulant", "canadian ct head", "postconcussive"], [
+  guide("acep-mild-tbi", 59, "Critical Issues in the Management of Adult Patients Presenting to the Emergency Department With Mild Traumatic Brain Injury", "ACEP guideline", ["acep", "mild tbi", "concussion", "head injury", "anticoagulant", "canadian ct head", "postconcussive"], [
     "Use the Canadian CT Head Rule (Level B); NEXUS Head CT or New Orleans Criteria may be used but are less specific (Level B).",
     "Do not use decision tools to exclude CT in patients on anticoagulants or antiplatelets other than aspirin (Level C).",
     "Anticoagulated/antiplatelet patients with a negative initial CT and normal exam: no routine repeat CT or admission (Level C); give delayed-bleeding instructions and consider fall-risk and anticoagulation review (consensus).",
     "Postconcussive syndrome: consider referral when risk factors are present; no tool or biomarker reliably predicts it; give concussion-specific discharge instructions."
   ], "Valente JH et al. Ann Emerg Med 2023;81(5):e63-e105"),
-  guide("acep-seizure", 60, "Critical Issues in the Management of Adult Patients Presenting to the Emergency Department With Seizures", "ACEP 2024 guideline", ["acep", "seizure", "first seizure", "status epilepticus", "levetiracetam", "fosphenytoin", "valproate", "antiseizure"], [
+  guide("acep-seizure", 60, "Critical Issues in the Management of Adult Patients Presenting to the Emergency Department With Seizures", "ACEP guideline", ["acep", "seizure", "first seizure", "status epilepticus", "levetiracetam", "fosphenytoin", "valproate", "antiseizure"], [
     "First provoked seizure: need not start antiseizure medication in the ED; treat the precipitant (Level C).",
     "First unprovoked seizure without brain disease or injury: need not start antiseizure medication in the ED (Level C).",
     "First unprovoked seizure with remote brain disease or injury: may start in the ED or defer in coordination with other providers (Level C).",
@@ -4897,7 +4897,7 @@ const anesthesiology: Omit<Tool, "specialty">[] = [
     reference: "MDCalc Opiate Conversion Calculator. McPherson ML. Demystifying Opioid Conversion Calculations, 2010"
   },
   {
-    id: "sofa-2", number: 9, name: "SOFA-2 Score", purpose: "ICU organ dysfunction (2025 update of SOFA)", kind: "score",
+    id: "sofa-2", number: 9, name: "SOFA-2 Score", purpose: "ICU organ dysfunction (updated SOFA)", kind: "score",
     keywords: ["sofa-2", "sofa 2", "sofa", "organ dysfunction", "icu", "sepsis", "2025"],
     fields: [sel("brain", "Brain (GCS)", [["15, or thumbs-up/fist/peace sign", 0], ["13–14, localising, or drugs for delirium", 1], ["9–12, or withdrawal to pain", 2], ["6–8, or flexion to pain", 3], ["3–5, extension, no response or generalised myoclonus", 4]]),
       sel("resp", "Respiratory (PaO₂:FiO₂, mm Hg)", [["> 300", 0], ["≤ 300", 1], ["≤ 225", 2], ["≤ 150 with advanced ventilatory support", 3], ["≤ 75 with advanced support, or ECMO", 4]]),
@@ -5079,7 +5079,7 @@ const anesthesiology: Omit<Tool, "specialty">[] = [
   },
   reuse(neurology, "neuropathic-pain-scale", "anes-neuropathic-pain-scale", 37),
   reuse(palliative, "nvps", "anes-nvps", 38),
-  guide("procedural-sedation-guideline", 39, "Procedural Sedation and Analgesia in the ED", "ACEP 2014 clinical policy", ["procedural sedation", "psa", "acep", "ketamine", "propofol", "etomidate", "capnography", "fasting"], [
+  guide("procedural-sedation-guideline", 39, "Procedural Sedation and Analgesia in the ED", "ACEP clinical policy", ["procedural sedation", "psa", "acep", "ketamine", "propofol", "etomidate", "capnography", "fasting"], [
     "Fasting (Level B): do not delay ED procedural sedation based on fasting time; fasting has not been shown to reduce emesis or aspiration.",
     "Capnography (Level B): may be used with pulse oximetry and clinical assessment to detect hypoventilation and apnoea earlier.",
     "Personnel (Level C): a nurse or other qualified person should continuously monitor the patient, besides the clinician doing the procedure.",
@@ -5268,7 +5268,7 @@ const orthopedics: Omit<Tool, "specialty">[] = ([
   },
   reuse(rehab, "berg-balance", "ortho-berg-balance", 9),
   {
-    id: "acr-eular-ra", number: 10, name: "2010 ACR/EULAR Classification Criteria for Rheumatoid Arthritis (RA)", purpose: "Classifies rheumatoid arthritis", kind: "score",
+    id: "acr-eular-ra", number: 10, name: "ACR/EULAR Classification Criteria for Rheumatoid Arthritis (RA)", purpose: "Classifies rheumatoid arthritis", kind: "score",
     keywords: ["acr eular", "rheumatoid arthritis", "ra classification", "2010 criteria", "acpa", "rf"],
     fields: [sel("joints", "Joint involvement", [["1 large joint", 0], ["2–10 large joints", 1], ["1–3 small joints (± large)", 2], ["4–10 small joints (± large)", 3], ["> 10 joints (≥ 1 small)", 5]]), sel("ser", "Serology", [["RF and ACPA negative", 0], ["Low-positive RF or ACPA (≤ 3× ULN)", 2], ["High-positive RF or ACPA (> 3× ULN)", 3]]), sel("apr", "Acute-phase reactants", [["CRP and ESR normal", 0], ["CRP or ESR abnormal", 1]]), sel("dur", "Symptom duration", [["< 6 weeks", 0], ["≥ 6 weeks", 1]])],
     compute: points([[5, "< 6: not classifiable as RA now; reassess (may meet criteria later).", "ok"], [10, "≥ 6: classified as definite RA.", "danger"]]),
@@ -5339,7 +5339,7 @@ const orthopedics: Omit<Tool, "specialty">[] = ([
     reference: "Nemeth B et al. EClinicalMedicine 2020;20:100270"
   },
   {
-    id: "acr-eular-gout", number: 19, name: "2015 ACR/EULAR Classification Criteria for Gout", purpose: "Classifies gout", kind: "score",
+    id: "acr-eular-gout", number: 19, name: "ACR/EULAR Classification Criteria for Gout", purpose: "Classifies gout", kind: "score",
     keywords: ["gout", "acr eular", "classification criteria", "urate", "tophus", "msu crystals"],
     fields: [chk("entry", "Entry: ≥ 1 episode of peripheral joint or bursa swelling, pain or tenderness", 0), chk("msu", "Sufficient: MSU crystals in a symptomatic joint, bursa or tophus", 0),
       sel("pat", "Joint pattern", [["Other joint or polyarticular", 0], ["Ankle or midfoot (no 1st MTP)", 1], ["1st MTP", 2]]), sel("char", "Characteristics (erythema, can't bear touch, difficulty walking)", steps(["None", "One", "Two", "Three"])), sel("time", "Time course (typical episodes)", [["None", 0], ["One typical episode", 1], ["Recurrent typical episodes", 2]]), chk("toph", "Tophus present", 4),
@@ -5532,7 +5532,7 @@ const orthopedics: Omit<Tool, "specialty">[] = ([
     "Stable disease: on-demand NSAIDs; continue TNFi alone; do not taper or stop biologics routinely.",
     "All: physical therapy (active, land-based); no spinal manipulation with fusion or advanced osteoporosis; monitor ASDAS/BASDAI and CRP/ESR; DXA screening; ophthalmology for uveitis."
   ], "Ward MM et al. Arthritis Rheumatol 2016;68(2):282-298. Ward MM et al. Arthritis Rheumatol 2019;71(10):1599-1613"),
-  guide("psa-treatment", 48, "Treatment of Psoriatic Arthritis", "Treatment pathway for psoriatic arthritis (2018 ACR/NPF)", ["psoriatic arthritis", "psa", "tnf inhibitor", "il-17", "methotrexate", "apremilast", "acr"], [
+  guide("psa-treatment", 48, "Treatment of Psoriatic Arthritis", "Treatment pathway for psoriatic arthritis (ACR/NPF)", ["psoriatic arthritis", "psa", "tnf inhibitor", "il-17", "methotrexate", "apremilast", "acr"], [
     "Treatment-naive, active: TNFi biologic first. OSM (methotrexate preferred) instead if no severe PsA/psoriasis, oral preference, or TNFi contraindicated (CHF, recurrent infections, demyelination).",
     "Non-TNF biologic: IL-17i over IL-12/23i; IL-17i or IL-12/23i if severe psoriasis.",
     "Active despite OSM: switch to TNFi > IL-17i > IL-12/23i; biologic monotherapy preferred over adding MTX. Abatacept or tofacitinib if these are unsuitable; add apremilast rather than switch to it.",
@@ -5540,7 +5540,7 @@ const orthopedics: Omit<Tool, "specialty">[] = ([
     "Predominant enthesitis: TNFi over OSM; axial disease: TNFi or IL-17i. IBD: monoclonal TNFi, avoid IL-17i.",
     "No long-term systemic glucocorticoids. Low activity/remission: do not stop all therapy. All: treat to target, PT/OT, exercise, weight loss, smoking cessation."
   ], "Singh JA et al. Arthritis Rheumatol 2019;71(1):5-32"),
-  guide("ra-treatment", 49, "Treatment of Rheumatoid Arthritis", "Treatment pathway for rheumatoid arthritis (ACR 2015/2021)", ["rheumatoid arthritis", "ra treatment", "methotrexate", "dmard", "biologic", "jak inhibitor", "acr"], [
+  guide("ra-treatment", 49, "Treatment of Rheumatoid Arthritis", "Treatment pathway for rheumatoid arthritis (ACR)", ["rheumatoid arthritis", "ra treatment", "methotrexate", "dmard", "biologic", "jak inhibitor", "acr"], [
     "All patients: treat to target (remission or low disease activity) (strong).",
     "DMARD-naive, low activity: csDMARD, methotrexate preferred (HCQ or SSZ acceptable, 2021). Moderate/high: methotrexate monotherapy (strong, 2021).",
     "Moderate/high despite csDMARD: add a biologic (TNFi or non-TNF) or JAK inhibitor, or triple therapy (MTX + SSZ + HCQ); 2021 prefers adding a bDMARD or tsDMARD. TNFi preferred over tofacitinib (2015).",
@@ -5557,7 +5557,7 @@ const pctBand = (p: number, cuts: [number, number], extra = ""): ToolResult => (
 /** Cardiothoracic surgery tools; shared tools are reused under a cts- prefix. */
 const cardiothoracic: Omit<Tool, "specialty">[] = ([
   {
-    id: "caprini", number: 1, name: "Caprini Score for Venous Thromboembolism (2005)", purpose: "Risk of postoperative venous thromboembolism (VTE) in surgical patients", kind: "score",
+    id: "caprini", number: 1, name: "Caprini Score for Venous Thromboembolism", purpose: "Risk of postoperative venous thromboembolism (VTE) in surgical patients", kind: "score",
     keywords: ["caprini", "vte", "dvt", "thromboprophylaxis", "venous thromboembolism", "surgery"],
     fields: [sel("age", "Age", [["≤ 40", 0], ["41–60", 1], ["61–74", 2], ["≥ 75", 3]]), sel("surg", "Type of surgery (highest)", [["None", 0], ["Minor", 1], ["Major open > 45 min", 2], ["Laparoscopic > 45 min", 2], ["Arthroscopic", 2], ["Elective major lower-limb arthroplasty", 5]]), sel("mob", "Mobility", [["Normal / ambulatory", 0], ["Medical patient at bed rest", 1], ["Confined to bed > 72 h", 2]]),
       chk("majs", "Recent (< 1 month): major surgery"), chk("chf", "Recent: congestive heart failure"), chk("sep", "Recent: sepsis"), chk("pna", "Recent: pneumonia"), chk("cast", "Recent: immobilising plaster cast", 2), chk("fx", "Recent: hip, pelvis or leg fracture", 5), chk("cva", "Recent: stroke", 5), chk("mt", "Recent: multiple trauma", 5), chk("sci", "Recent: acute spinal cord injury with paralysis", 5),
@@ -5662,7 +5662,7 @@ const cardiothoracic: Omit<Tool, "specialty">[] = ([
   },
   reuse(anesthesiology, "possum", "cts-possum", 17),
   {
-    id: "duke-iscvid", number: 18, name: "2023 Duke-International Society for Cardiovascular Infectious Diseases (ISCVID) Criteria", purpose: "Diagnosis of infective endocarditis (IE)", kind: "score",
+    id: "duke-iscvid", number: 18, name: "Duke-International Society for Cardiovascular Infectious Diseases (ISCVID) Criteria", purpose: "Diagnosis of infective endocarditis (IE)", kind: "score",
     keywords: ["duke", "iscvid", "infective endocarditis", "endocarditis", "blood cultures", "vegetation"],
     fields: [chk("path", "Pathologic: organism in vegetation/cardiac tissue/device/embolus, or active endocarditis on histology", 0), chk("rej", "Rejected: firm alternative diagnosis, or resolution / no IE at surgery with ≤ 4 days of antibiotics", 0),
       chk("mmic", "Major: microbiologic (typical organism ≥ 2 sets, non-typical ≥ 3 sets, Coxiella/Bartonella/T. whipplei tests)", 0), chk("mimg", "Major: imaging (vegetation, perforation, abscess, fistula, new regurgitation or dehiscence, FDG PET/CT)", 0), chk("msurg", "Major: surgical inspection evidence of IE", 0),
@@ -5740,7 +5740,7 @@ const cardiothoracic: Omit<Tool, "specialty">[] = ([
     reference: "Soliman OII et al. Circulation 2018;137(9):891-906"
   },
   {
-    id: "itas2010", number: 32, name: "Indian Takayasu Clinical Activity Score (ITAS2010)", purpose: "Disease activity in Takayasu arteritis", kind: "score",
+    id: "itas2010", number: 32, name: "Indian Takayasu Clinical Activity Score (ITAS)", purpose: "Disease activity in Takayasu arteritis", kind: "score",
     keywords: ["itas2010", "itas", "takayasu", "arteritis", "vasculitis", "disease activity"],
     fields: [chk("mal", "Malaise or weight loss > 2 kg"), chk("my", "Myalgia/arthralgia/arthritis"), chk("ha", "Headache"), chk("abd", "Severe abdominal pain (bowel ischaemia)"), chk("ab", "Recent spontaneous abortion"), chk("sbp", "SBP > 140 mm Hg"), chk("dbp", "DBP > 90 mm Hg", 2), chk("str", "Stroke", 2), chk("sz", "Seizures (non-hypertensive)"), chk("syn", "Syncope"), chk("ver", "Vertigo/dizziness"), chk("bru", "Bruits", 2), chk("pi", "Pulse inequality", 2), chk("pl", "New loss of pulses", 2), chk("cl", "Claudication", 2), chk("car", "Carotidodynia", 2), chk("ai", "Aortic incompetence"), chk("mi", "MI/angina"), chk("cm", "Cardiomyopathy/cardiac failure")],
     compute: tally([[1, "< 2: inactive disease. Score only features new or worse in 3 months due to active vasculitis.", "ok"], [26, "≥ 2: active disease; consider intensifying immunosuppression, check adherence and mimics.", "danger"]]),
@@ -5852,7 +5852,7 @@ const radiationOncology: Omit<Tool, "specialty">[] = ([
     chk("pa", "Previous anthracycline exposure", HI), chk("rt", "Prior RT to left chest or mediastinum", HI), chk("chemo", "Previous non-anthracycline chemotherapy"), ...ICOS_LIFE]),
   reuse(toxicology, "crash", "ro-crash", 17),
   {
-    id: "mm-diagnostic", number: 18, name: "Multiple Myeloma Diagnostic Criteria", purpose: "IMWG 2014 diagnosis of multiple myeloma", kind: "score",
+    id: "mm-diagnostic", number: 18, name: "Multiple Myeloma Diagnostic Criteria", purpose: "IMWG diagnosis of multiple myeloma", kind: "score",
     keywords: ["multiple myeloma", "imwg", "crab", "slim", "plasma cell", "diagnostic criteria"],
     fields: [chk("a", "Clonal bone marrow plasma cells ≥ 10%", 0), chk("b", "Biopsy-proven bony or extramedullary plasmacytoma", 0), chk("ca", "C: hypercalcaemia (> 1 mg/dL above ULN or > 11 mg/dL)", 0), chk("r", "R: CrCl < 40 mL/min or creatinine > 2 mg/dL", 0), chk("an", "A: Hb > 2 g/dL below LLN or < 10 g/dL", 0), chk("bone", "B: ≥ 1 osteolytic lesion on X-ray, CT or PET-CT", 0), chk("s60", "Clonal marrow plasma cells ≥ 60%", 0), chk("flc", "Involved:uninvolved FLC ratio ≥ 100", 0), chk("mri", "> 1 focal lesion (≥ 5 mm) on MRI", 0)],
     compute: (v) => {
@@ -5862,7 +5862,7 @@ const radiationOncology: Omit<Tool, "specialty">[] = ([
     reference: "Rajkumar SV et al. Lancet Oncol 2014;15(12):e538-e548"
   },
   {
-    id: "crs-grading", number: 19, name: "Cytokine Release Syndrome (CRS) Grading", purpose: "Grades CRS after CAR-T or other immunotherapy (Lee 2014)", kind: "score",
+    id: "crs-grading", number: 19, name: "Cytokine Release Syndrome (CRS) Grading", purpose: "Grades CRS after CAR-T or other immunotherapy (Lee)", kind: "score",
     keywords: ["crs", "cytokine release syndrome", "car-t", "tocilizumab", "immunotherapy", "lee"],
     fields: [sel("g", "Toxicity", [["Grade 1: not life-threatening, symptomatic treatment only", 1], ["Grade 2: O₂ < 40%, fluid- or low-dose pressor-responsive hypotension, or grade 2 organ toxicity", 2], ["Grade 3: O₂ ≥ 40%, high-dose or multiple pressors, grade 3 organ toxicity or grade 4 transaminitis", 3], ["Grade 4: ventilator, or grade 4 organ toxicity", 4], ["Grade 5: death", 5]]), chk("com", "Extensive comorbidity or older age (grade 2)", 0)],
     compute: (v) => {
@@ -5874,7 +5874,7 @@ const radiationOncology: Omit<Tool, "specialty">[] = ([
   },
   reuse(urology, "prostate-cancer-roach", "ro-prostate-cancer-roach", 20),
   {
-    id: "mm-response", number: 21, name: "Multiple Myeloma Response Criteria", purpose: "IMWG uniform response category in myeloma (2006)", kind: "score",
+    id: "mm-response", number: 21, name: "Multiple Myeloma Response Criteria", purpose: "IMWG uniform response category in myeloma", kind: "score",
     keywords: ["multiple myeloma", "imwg", "response criteria", "complete response", "vgpr", "progressive disease"],
     fields: [chk("pd", "Progressive disease: ≥ 25% rise in M-protein / FLC / marrow, new or growing lesions, or hypercalcaemia", 0), chk("cr", "CR: negative serum and urine immunofixation, no plasmacytomas, < 5% marrow plasma cells", 0), chk("scr", "Plus normal FLC ratio and no clonal marrow cells (sCR)", 0), chk("vgpr", "VGPR: M-protein by immunofixation only, or ≥ 90% serum reduction with urine < 100 mg/24 h", 0), chk("pr", "PR: ≥ 50% serum M reduction and urine ≥ 90% or < 200 mg/24 h", 0)],
     compute: (v) => {
@@ -6069,7 +6069,7 @@ const otolaryngology: Omit<Tool, "specialty">[] = [
   reuse(ophthalmology, "sjogren-acr-eular", "ent-sjogren-acr-eular", 3),
   reuse(tools, "paradise", "ent-paradise", 4),
   reuse(radiationOncology, "neck-oral-oropharynx", "ent-neck-oral-oropharynx", 7),
-  guide("opscc-rt", 8, "Radiation Therapy for Oropharyngeal Squamous Cell Carcinoma (OPSCC)", "Systemic therapy with definitive or postoperative RT in OPSCC (ASTRO 2017)", ["opscc", "oropharyngeal cancer", "oropharynx", "radiotherapy", "cisplatin", "port", "astro"], [
+  guide("opscc-rt", 8, "Radiation Therapy for Oropharyngeal Squamous Cell Carcinoma (OPSCC)", "Systemic therapy with definitive or postoperative RT in OPSCC (ASTRO)", ["opscc", "oropharyngeal cancer", "oropharynx", "radiotherapy", "cisplatin", "port", "astro"], [
     "Definitive RT, stage IVA–IVB: concurrent high-dose cisplatin (strong). Cisplatin-unfit: cetuximab or carboplatin-5FU, or weekly cisplatin (conditional). Never cetuximab plus chemotherapy; never intra-arterial chemotherapy.",
     "Definitive RT, T3 N0–1: concurrent systemic therapy (strong). T1–2 N1: only if particularly high locoregional risk (conditional). Stage I–II: no concurrent systemic therapy (strong).",
     "Postoperative, positive margin and/or extracapsular extension: high-dose cisplatin with PORT (strong); weekly cisplatin if high-dose unsuitable; RT alone if no cisplatin possible.",
@@ -6227,7 +6227,7 @@ const dermatology: Omit<Tool, "specialty">[] = [
   },
   reuse(allergy, "sm-icc", "derm-sm-icc", 21),
   reuse(tools, "scorma", "derm-scorma", 22),
-  guide("slnb-melanoma", 23, "Sentinel Lymph Node Biopsy for Melanoma", "When to offer SLNB in melanoma, and next steps after a positive node (ASCO/SSO 2017)", ["slnb", "sentinel lymph node", "melanoma", "breslow", "clnd", "asco"], [
+  guide("slnb-melanoma", 23, "Sentinel Lymph Node Biopsy for Melanoma", "When to offer SLNB in melanoma, and next steps after a positive node (ASCO/SSO)", ["slnb", "sentinel lymph node", "melanoma", "breslow", "clnd", "asco"], [
     "T category (AJCC 8th): T1a < 0.8 mm without ulceration; T1b 0.8–1.0 mm, or < 0.8 mm with ulceration; T2 > 1.0–2.0 mm; T3 > 2.0–4.0 mm; T4 > 4.0 mm.",
     "T1a: routine SLNB not recommended. T1b: SLNB may be considered after discussing benefits and harms (moderate).",
     "T2–T3 (> 1.0–4.0 mm): SLNB recommended (moderate). T4 (> 4.0 mm): SLNB may be recommended after discussion (moderate).",
@@ -6357,7 +6357,7 @@ const pathology: Omit<Tool, "specialty">[] = [
   reuse(neurology, "gi-gpa", "path-gi-gpa", 26),
   reuse(radiationOncology, "acute-leukemia-workup", "path-acute-leukemia-workup", 27),
   {
-    id: "icc-pmf", number: 28, name: "International Consensus Classification (ICC) Diagnostic Criteria for Primary Myelofibrosis (PMF)", purpose: "Whether ICC 2022 criteria for prefibrotic or overt PMF are met", kind: "score",
+    id: "icc-pmf", number: 28, name: "International Consensus Classification (ICC) Diagnostic Criteria for Primary Myelofibrosis (PMF)", purpose: "Whether ICC criteria for prefibrotic or overt PMF are met", kind: "score",
     keywords: ["icc", "primary myelofibrosis", "pmf", "prefibrotic", "overt", "myelofibrosis criteria"],
     fields: [sel("fib", "Marrow fibrosis grade", [["< 2 (prefibrotic)", 0], ["2–3 (overt)", 1]]), chk("M1", "M1: megakaryocytic proliferation and atypia (with the marrow features for that fibrosis grade)"), chk("M2", "M2: JAK2, CALR or MPL mutation, other clonal marker, or no reactive fibrosis"), chk("M3", "M3: criteria for CML, PV, ET, MDS or other myeloid neoplasm not met"),
       chk("m1", "Minor: anemia not due to a comorbid condition"), chk("m2", "Minor: leukocytosis ≥ 11 × 10⁹/L"), chk("m3", "Minor: palpable splenomegaly"), chk("m4", "Minor: LDH above reference range"), chk("m5", "Minor: leukoerythroblastosis (overt only)")],
@@ -6375,7 +6375,7 @@ const pathology: Omit<Tool, "specialty">[] = [
   reuse(urology, "small-renal-masses", "path-small-renal-masses", 29),
   reuse(allergy, "mars", "path-mars", 30),
   reuse(dermatology, "slnb-melanoma", "path-slnb-melanoma", 31),
-  guide("mesothelioma-treatment", 32, "Treatment of Malignant Pleural Mesothelioma", "ASCO 2018 guideline for diagnosis, staging and treatment of pleural mesothelioma", ["mesothelioma", "pleural mesothelioma", "pemetrexed", "pleurectomy", "asco", "asbestos"], [
+  guide("mesothelioma-treatment", 32, "Treatment of Malignant Pleural Mesothelioma", "ASCO guideline for diagnosis, staging and treatment of pleural mesothelioma", ["mesothelioma", "pleural mesothelioma", "pemetrexed", "pleurectomy", "asco", "asbestos"], [
     "Diagnosis: thoracentesis cytology for symptomatic effusion (screening only). If treatment planned, thoracoscopic biopsy (≤ 2 incisions in future resection lines); open or core biopsy if not possible. IHC: calretinin, CK5/6, nuclear WT1 positive; CEA, EPCAM, claudin 4, TTF-1 negative. Report epithelioid, sarcomatoid or biphasic. No routine serum biomarkers or genomic sequencing.",
     "Staging: contrast CT chest/upper abdomen; FDG PET/CT if surgery considered; MRI for diaphragm/chest wall invasion; mediastinoscopy/EBUS for enlarged or PET-avid nodes before surgery; laparoscopy if abdominal disease suspected; modified RECIST.",
     "PS 0–1: pemetrexed + cisplatin (carboplatin if unsuitable) for 4–6 cycles; add bevacizumab if no contraindication. No pemetrexed maintenance; offer trials. Asymptomatic low-burden epithelioid non-surgical disease may be observed first. PS 2: single agent or palliative care; PS ≥ 3: palliative care.",
@@ -6385,6 +6385,2344 @@ const pathology: Omit<Tool, "specialty">[] = [
     "Update (not in the 2018 guideline): first-line nivolumab + ipilimumab (CheckMate 743) is now standard in NCCN."
   ], "Kindler HL et al. J Clin Oncol 2018;36(13):1343-1373")
 ];
+
+/** Pharmacy tools; shared tools are reused under a pharm- prefix. */
+const kdigo = (g: number): [string, Tone] => (g >= 90 ? ["G1 normal or high", "ok"] : g >= 60 ? ["G2 mildly decreased", "ok"] : g >= 45 ? ["G3a mildly to moderately decreased", "warn"] : g >= 30 ? ["G3b moderately to severely decreased", "warn"] : g >= 15 ? ["G4 severely decreased", "danger"] : ["G5 kidney failure", "danger"]);
+/** Pooled Cohort Equations: 10-year hard ASCVD risk as a fraction. */
+const pce = (age: number, male: boolean, black: boolean, tc: number, hdl: number, sbp: number, treated: boolean, smoker: boolean, dm: boolean) => {
+  const [la, lt, lh, ls, s, d] = [Math.log(age), Math.log(tc), Math.log(hdl), Math.log(sbp), smoker ? 1 : 0, dm ? 1 : 0];
+  let sum: number, s10: number, mean: number;
+  if (!male && !black) { sum = -29.799 * la + 4.884 * la * la + 13.54 * lt - 3.114 * la * lt - 13.578 * lh + 3.149 * la * lh + (treated ? 2.019 : 1.957) * ls + 7.574 * s - 1.665 * la * s + 0.661 * d; s10 = 0.9665; mean = -29.18; }
+  else if (!male) { sum = 17.114 * la + 0.94 * lt - 18.92 * lh + 4.475 * la * lh + (treated ? 29.291 * ls - 6.432 * la * ls : 27.82 * ls - 6.087 * la * ls) + 0.691 * s + 0.874 * d; s10 = 0.9533; mean = 86.61; }
+  else if (!black) { sum = 12.344 * la + 11.853 * lt - 2.664 * la * lt - 7.99 * lh + 1.769 * la * lh + (treated ? 1.797 : 1.764) * ls + 7.837 * s - 1.795 * la * s + 0.658 * d; s10 = 0.9144; mean = 61.18; }
+  else { sum = 2.469 * la + 0.302 * lt - 0.307 * lh + (treated ? 1.916 : 1.809) * ls + 0.549 * s + 0.645 * d; s10 = 0.8954; mean = 19.54; }
+  return 1 - Math.pow(s10, Math.exp(sum - mean));
+};
+const LEVO_TABS = [25, 50, 75, 88, 100, 112, 125, 137, 150, 175, 200, 300];
+const pharmacy: Omit<Tool, "specialty">[] = [
+  reuse(rehab, "cockcroft-gault", "pharm-cockcroft-gault", 1),
+  {
+    id: "ckd-epi", number: 2, name: "CKD-EPI Equations for Glomerular Filtration Rate (GFR)", purpose: "eGFR from creatinine and/or cystatin C (race-free equations)", kind: "calculator",
+    keywords: ["ckd-epi", "egfr", "gfr", "creatinine", "cystatin c", "kidney function", "ckd", "renal dosing", "kdigo"],
+    fields: [sex, num("age", "Age (≥ 18)", "years"),
+      sel("eq", "Equation", [["Creatinine only", 0], ["Cystatin C only", 1], ["Creatinine + cystatin C", 2]]),
+      num("scr", "Serum creatinine (IDMS)", "mg/dL"), num("cys", "Serum cystatin C", "mg/L")],
+    compute: (v) => {
+      const eq = v.s("eq"), age = v.n("age");
+      if (Number.isNaN(v.s("sex")) || !Number.isFinite(eq) || !ok(age)) return null;
+      const female = v.s("sex") === 0, scr = v.n("scr"), cys = v.n("cys");
+      let g: number, label: string;
+      if (eq === 0) {
+        if (!ok(scr)) return null;
+        const k = female ? 0.7 : 0.9, a = female ? -0.241 : -0.302;
+        g = 142 * Math.pow(Math.min(scr / k, 1), a) * Math.pow(Math.max(scr / k, 1), -1.2) * Math.pow(0.9938, age) * (female ? 1.012 : 1);
+        label = "CKD-EPI creatinine";
+      } else if (eq === 1) {
+        if (!ok(cys)) return null;
+        g = 133 * Math.pow(Math.min(cys / 0.8, 1), -0.499) * Math.pow(Math.max(cys / 0.8, 1), -1.328) * Math.pow(0.996, age) * (female ? 0.932 : 1);
+        label = "CKD-EPI cystatin C";
+      } else {
+        if (!ok(scr, cys)) return null;
+        const k = female ? 0.7 : 0.9, a = female ? -0.219 : -0.144;
+        g = 135 * Math.pow(Math.min(scr / k, 1), a) * Math.pow(Math.max(scr / k, 1), -0.544) * Math.pow(Math.min(cys / 0.8, 1), -0.323) * Math.pow(Math.max(cys / 0.8, 1), -0.778) * Math.pow(0.9961, age) * (female ? 0.963 : 1);
+        label = "CKD-EPI creatinine-cystatin C";
+      }
+      const e = Math.round(g);
+      const [cat, tone] = kdigo(e);
+      return { value: `eGFR ${e} mL/min/1.73 m²`, detail: `${cat} (${label}). CKD needs GFR < 60 for > 3 months or markers of kidney damage.`, tone };
+    },
+    reference: "Inker LA et al. N Engl J Med 2021;385:1737-1749; Inker LA et al. N Engl J Med 2012;367:20-29"
+  },
+  reuse(tools, "bmi-bsa", "pharm-bmi-bsa", 3),
+  reuse(radiology, "mdrd-gfr", "pharm-mdrd-gfr", 4),
+  {
+    id: "ascvd-pce", number: 5, name: "ASCVD (Atherosclerotic Cardiovascular Disease) Risk Calculator from AHA/ACC", purpose: "10-year risk of hard ASCVD (Pooled Cohort Equations)", kind: "calculator",
+    keywords: ["ascvd", "pooled cohort equations", "pce", "cardiovascular risk", "statin", "10-year risk", "aha", "acc", "cholesterol"],
+    fields: [sex, num("age", "Age (40–79)", "years"), sel("race", "Race", [["White or other", 0], ["African American", 1]]),
+      num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("sbp", "Systolic BP", "mmHg"),
+      chk("trt", "On blood pressure treatment"), chk("dm", "Diabetes"), chk("smk", "Current smoker")],
+    compute: (v) => {
+      const age = v.n("age");
+      if (Number.isNaN(v.s("sex")) || Number.isNaN(v.s("race")) || !ok(age, v.n("tc"), v.n("hdl"), v.n("sbp"))) return null;
+      if (age < 40 || age > 79) return { value: "Age out of range", detail: "The Pooled Cohort Equations are valid only for age 40–79.", tone: "info" };
+      const p = r(pce(age, v.s("sex") === 1, v.s("race") === 1, v.n("tc"), v.n("hdl"), v.n("sbp"), v.c("trt"), v.c("smk"), v.c("dm")) * 100, 1);
+      const [lab, tone, note]: [string, Tone, string] = p < 5 ? ["Low", "ok", "Lifestyle; no statin routinely."] : p < 7.5 ? ["Borderline", "warn", "Moderate-intensity statin reasonable if risk enhancers are present."] : p < 20 ? ["Intermediate", "warn", "Moderate-intensity statin reasonable; risk enhancers or CAC score can refine."] : ["High", "danger", "High-intensity statin (aim LDL-C reduction ≥ 50%)."];
+      return { value: `${p}% · ${lab}`, detail: `10-year hard ASCVD risk. ${note} Not for known ASCVD or LDL ≥ 190 mg/dL.`, tone };
+    },
+    reference: "Goff DC Jr et al. Circulation 2014;129(25 Suppl 2):S49-73"
+  },
+  reuse(tools, "ideal-body-weight", "pharm-ideal-body-weight", 6),
+  reuse(toxicology, "mme", "pharm-mme", 7),
+  reuse(tools, "steroid-conversion", "pharm-steroid-conversion", 8),
+  {
+    id: "ascvd-statin", number: 9, name: "ASCVD (Atherosclerotic Cardiovascular Disease) Risk Algorithm including Known ASCVD from AHA/ACC", purpose: "Statin recommendation for all adults, with or without known ASCVD", kind: "score",
+    keywords: ["ascvd", "statin", "statin intensity", "secondary prevention", "ldl", "cholesterol", "aha", "acc", "algorithm"],
+    fields: [chk("known", "Known clinical ASCVD (ACS, MI, angina, revascularization, stroke, TIA, PAD)"), num("age", "Age", "years"), num("ldl", "LDL-C", "mg/dL"), chk("dm", "Diabetes"),
+      num("risk", "10-year ASCVD risk from the Pooled Cohort Equations (if needed)", "%")],
+    compute: (v) => {
+      const age = v.n("age"), ldl = v.n("ldl"), risk = v.n("risk");
+      if (!ok(age, ldl)) return null;
+      if (v.c("known")) return age <= 75
+        ? { value: "High-intensity statin", detail: "Known clinical ASCVD, age ≤ 75. High intensity = atorvastatin 40–80 mg or rosuvastatin 20–40 mg.", tone: "danger" }
+        : { value: "Moderate- or high-intensity statin", detail: "Known clinical ASCVD, age > 75: weigh safety, interactions and preference.", tone: "danger" };
+      if (ldl >= 190 && age >= 21 && age <= 75) return { value: "High-intensity statin", detail: "LDL-C ≥ 190 mg/dL: no risk calculation needed.", tone: "danger" };
+      if (age >= 40 && age <= 75 && ldl >= 70 && ldl < 190) {
+        if (v.c("dm")) return { value: "Moderate-intensity statin", detail: "Diabetes, age 40–75. High-intensity if 10-year risk ≥ 7.5% or multiple risk factors.", tone: "warn" };
+        if (!Number.isFinite(risk) || risk < 0) return { value: "Enter 10-year risk", detail: "Age 40–75, LDL-C 70–189 without diabetes: calculate risk with the Pooled Cohort Equations.", tone: "info" };
+        if (risk >= 7.5) return { value: "Moderate- to high-intensity statin", detail: `10-year risk ${risk}% (≥ 7.5%).`, tone: "danger" };
+        if (risk >= 5) return { value: "Moderate-intensity statin reasonable", detail: `10-year risk ${risk}% (5–7.4%): consider risk enhancers.`, tone: "warn" };
+        return { value: "Lifestyle, no routine statin", detail: `10-year risk ${risk}% (< 5%).`, tone: "ok" };
+      }
+      return { value: "No routine statin", detail: "Outside the statin benefit groups (age < 40 or > 75 without ASCVD, or LDL-C < 70): individualize.", tone: "ok" };
+    },
+    reference: "Stone NJ et al. Circulation 2014;129(25 Suppl 2):S1-45; Grundy SM et al. Circulation 2019;139:e1082-e1143"
+  },
+  reuse(tools, "sodium-correction-rate", "pharm-sodium-correction-rate", 10),
+  reuse(anesthesiology, "opiate-conversion", "pharm-opiate-conversion", 11),
+  {
+    id: "levothyroxine-dose", number: 13, name: "Weight-based Levothyroxine Dose Calculator for Hypothyroidism in Adults", purpose: "Full replacement levothyroxine dose from body weight", kind: "calculator",
+    keywords: ["levothyroxine", "thyroxine", "t4", "synthroid", "hypothyroidism", "thyroid", "replacement dose"],
+    fields: [num("w", "Weight", "kg")],
+    compute: (v) => {
+      const w = v.n("w");
+      if (!ok(w)) return null;
+      const d = 1.6 * w;
+      const tab = LEVO_TABS.reduce((b, t) => (Math.abs(t - d) < Math.abs(b - d) ? t : b));
+      return { value: `${tab} mcg/day`, detail: `1.6 × ${w} kg = ${r(d, 1)} mcg, rounded to the closest tablet. Older adults or coronary disease: start 12.5–50 mcg/day. Recheck TSH in 6–8 weeks.`, tone: "info" };
+    },
+    reference: "Jonklaas J et al. Thyroid 2014;24(12):1670-1751"
+  },
+  reuse(anesthesiology, "local-anesthetic-dose", "pharm-local-anesthetic-dose", 14),
+  {
+    id: "gir", number: 15, name: "Glucose Infusion Rate (GIR)", purpose: "IV glucose delivery rate in mg/kg/min", kind: "calculator",
+    keywords: ["gir", "glucose infusion rate", "dextrose", "d10", "hypoglycemia", "neonate", "hyperinsulinism", "tpn"],
+    fields: [num("dex", "Dextrose concentration", "%"), num("rate", "Infusion rate", "mL/h"), num("w", "Weight", "kg")],
+    compute: (v) => {
+      if (!ok(v.n("dex"), v.n("rate"), v.n("w"))) return null;
+      const g = r((v.n("dex") * v.n("rate")) / (6 * v.n("w")), 1);
+      const [note, tone]: [string, Tone] = g > 10 ? ["Above 8–10 mg/kg/min: work up hyperinsulinism or other persistent hypoglycemia.", "danger"] : g > 8 ? ["Above 8 mg/kg/min: consider hyperinsulinism work-up.", "warn"] : ["Targets: term 4–6, preterm 6–8 mg/kg/min.", "ok"];
+      return { value: `${g} mg/kg/min`, detail: `${note} Peripheral IV dextrose is generally limited to ≤ 12.5%.`, tone };
+    },
+    reference: "Adamkin DH. Pediatrics 2011;127(3):575-579"
+  },
+  reuse(tools, "bedside-schwartz", "pharm-bedside-schwartz", 16),
+  reuse(ophthalmology, "hydroxychloroquine-dose", "pharm-hydroxychloroquine-dose", 17),
+  reuse(tools, "basal-energy", "pharm-basal-energy", 18),
+  reuse(toxicology, "ciwa-b", "pharm-ciwa-b", 19),
+  reuse(tools, "acetaminophen-nac", "pharm-acetaminophen-nac", 20),
+  reuse(toxicology, "phenytoin-correction", "pharm-phenytoin-correction", 21),
+  reuse(radiationOncology, "hfa-icos-her2", "pharm-hfa-icos-her2", 22),
+  reuse(anesthesiology, "intraop-fluids", "pharm-intraop-fluids", 24),
+  reuse(tools, "insulin-sensitivity", "pharm-insulin-sensitivity", 25),
+  reuse(toxicology, "antivenom-crofab", "pharm-antivenom-crofab", 26),
+  reuse(toxicology, "atropine-dosing", "pharm-atropine-dosing", 27),
+  reuse(urology, "body-fluid-balance", "pharm-body-fluid-balance", 28),
+  reuse(transfusion, "cryo-fibrinogen", "pharm-cryo-fibrinogen", 30),
+  reuse(toxicology, "digifab", "pharm-digifab", 31),
+  reuse(transfusion, "dli-volume", "pharm-dli-volume", 32),
+  reuse(toxicology, "ethanol-estimate", "pharm-ethanol-estimate", 33),
+  reuse(toxicology, "fomepizole", "pharm-fomepizole", 35),
+  reuse(radiationOncology, "hfa-icos-anthracycline", "pharm-hfa-icos-anthracycline", 36),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "pharm-hfa-icos-raf-mek", 37),
+  reuse(radiationOncology, "hfa-icos-cml", "pharm-hfa-icos-cml", 38),
+  reuse(radiationOncology, "hfa-icos-myeloma", "pharm-hfa-icos-myeloma", 39),
+  reuse(radiationOncology, "hfa-icos-vegf", "pharm-hfa-icos-vegf", 40),
+  reuse(toxicology, "hiet", "pharm-hiet", 41),
+  reuse(tools, "paxlovid", "pharm-paxlovid", 42),
+  reuse(transfusion, "iut-volume", "pharm-iut-volume", 43),
+  guide("cholesterol-management", 44, "Management of Blood Cholesterol", "AHA/ACC multisociety cholesterol guideline, as a decision algorithm", ["cholesterol", "statin", "ldl", "ezetimibe", "pcsk9", "risk enhancers", "cac", "lipids", "aha", "acc"], [
+    "Clinical ASCVD, age ≤ 75: high-intensity statin (goal LDL-C reduction ≥ 50%). Very high risk with LDL-C ≥ 70 on maximal statin: add ezetimibe, then a PCSK9 inhibitor. Age > 75: moderate- or high-intensity statin after risk discussion.",
+    "LDL-C ≥ 190 mg/dL: high-intensity statin without risk calculation; add ezetimibe if LDL-C ≥ 100 on statin.",
+    "Diabetes, age 40–75: moderate-intensity statin; high-intensity if multiple risk factors or age 50–75.",
+    "Age 40–75, LDL-C 70–189, no diabetes, by 10-year risk: < 5% lifestyle; 5–7.4% moderate statin if risk enhancers; 7.5–19.9% moderate statin (CAC 0 may defer, CAC ≥ 100 favours statin); ≥ 20% high-intensity statin.",
+    "Risk enhancers: family history of premature ASCVD, LDL-C ≥ 160, CKD, metabolic syndrome, preeclampsia or premature menopause, inflammatory disease, high-risk ethnicity, TG ≥ 175, Lp(a) ≥ 50 mg/dL, apoB ≥ 130, ABI < 0.9.",
+    "Age 20–39: lifestyle; consider statin if family history of premature ASCVD and LDL-C ≥ 160.",
+    "Follow-up: repeat lipids 4–12 weeks after starting, then every 3–12 months.",
+  ], "Grundy SM et al. Circulation 2019;139:e1082-e1143"),
+  reuse(transfusion, "rhig-dose", "pharm-rhig-dose", 45),
+  reuse(toxicology, "naloxone-drip", "pharm-naloxone-drip", 46),
+  reuse(transfusion, "neonatal-partial-exchange", "pharm-neonatal-partial-exchange", 47),
+  reuse(urology, "periop-anticoagulation", "pharm-periop-anticoagulation", 48),
+  reuse(transfusion, "pbsc-collection", "pharm-pbsc-collection", 49),
+  reuse(transfusion, "plasma-dose", "pharm-plasma-dose", 50),
+  guide("cvd-primary-prevention", 51, "Primary Prevention of Cardiovascular Disease (CVD)", "ACC/AHA primary prevention guideline, as a decision algorithm", ["primary prevention", "cardiovascular disease", "cvd", "blood pressure", "aspirin", "statin", "lifestyle", "aha", "acc"], [
+    "Risk assessment: age 40–75, 10-year ASCVD risk with the Pooled Cohort Equations; age 20–39, estimate lifetime risk every 4–6 years.",
+    "Lipids: follow Management of Blood Cholesterol for age 40–75 without ASCVD.",
+    "Blood pressure: stage 1 (130–139/80–89) with 10-year risk ≥ 10%, or any stage 2 (≥ 140/90): start medicine, goal < 130/80. Stage 1 with risk < 10%: lifestyle, recheck in 3–6 months.",
+    "Type 2 diabetes: lifestyle; metformin first line; SGLT2 inhibitor or GLP-1 RA if more risk factors.",
+    "Aspirin: low dose may be considered at age 40–70 with higher ASCVD risk and low bleeding risk; not routinely at age > 70 or with high bleeding risk.",
+    "Lifestyle: ≥ 150 min/week moderate (or 75 min vigorous) activity; diet of vegetables, fruit, legumes, nuts, whole grains and fish; weight loss if BMI ≥ 25; tobacco cessation at every visit.",
+  ], "Arnett DK et al. Circulation 2019;140:e596-e646"),
+  reuse(radiationOncology, "myeloma-bone-agents", "pharm-myeloma-bone-agents", 52),
+  reuse(neurology, "tnk-dosing", "pharm-tnk-dosing", 53),
+  reuse(neurology, "tpa-dosing", "pharm-tpa-dosing", 54),
+  reuse(radiationOncology, "myeloma-treatment", "pharm-myeloma-treatment", 55),
+];
+
+/** Psychiatry tools; shared tools are reused under a psych- prefix. */
+const lik = (opts: string[]) => (key: string, label: string) => sel(key, label, opts.map((o, i) => [o, i] as [string, number]));
+const FREQ4 = lik(["Not at all (0)", "Several days (1)", "More than half the days (2)", "Nearly every day (3)"]);
+const SEV5 = lik(["Not present (0)", "Mild (1)", "Moderate (2)", "Severe (3)", "Very severe (4)"]);
+const QIDS4 = lik(["0", "1", "2", "3"]);
+const MDI6 = lik(["At no time (0)", "Some of the time (1)", "Slightly less than half the time (2)", "Slightly more than half the time (3)", "Most of the time (4)", "All the time (5)"]);
+const ASRS5 = lik(["Never", "Rarely", "Sometimes", "Often", "Very often"]);
+const madrs = (key: string, label: string, a0: string, a2: string, a4: string, a6: string) => sel(key, label, [[`0 – ${a0}`, 0], ["1", 1], [`2 – ${a2}`, 2], ["3", 3], [`4 – ${a4}`, 4], ["5", 5], [`6 – ${a6}`, 6]]);
+const dds = (key: string, label: string) => sel(key, label, [["Not a problem (1)", 1], ["Slight problem (2)", 2], ["Moderate problem (3)", 3], ["Somewhat serious (4)", 4], ["Serious problem (5)", 5], ["Very serious problem (6)", 6]]);
+const SAFETY = "Self-harm item positive: assess suicide risk now, whatever the total.";
+const psychiatry: Omit<Tool, "specialty">[] = [
+  {
+    id: "phq-9", number: 1, name: "PHQ-9 (Patient Health Questionnaire-9)", purpose: "Grades depression severity", kind: "score",
+    keywords: ["phq-9", "phq9", "patient health questionnaire", "depression", "depression screening", "mood"],
+    fields: [FREQ4("p1", "1. Little interest or pleasure in doing things"), FREQ4("p2", "2. Feeling down, depressed or hopeless"), FREQ4("p3", "3. Trouble falling or staying asleep, or sleeping too much"), FREQ4("p4", "4. Feeling tired or having little energy"), FREQ4("p5", "5. Poor appetite or overeating"), FREQ4("p6", "6. Feeling bad about yourself, or that you are a failure"), FREQ4("p7", "7. Trouble concentrating"), FREQ4("p8", "8. Moving or speaking slowly, or being fidgety or restless"), FREQ4("p9", "9. Thoughts that you would be better off dead, or of hurting yourself")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const b = band(v.total(), [[4, "0–4: minimal or none; monitor.", "ok"], [9, "5–9: mild; clinical judgement.", "info"], [14, "10–14: moderate; consider treatment.", "warn"], [19, "15–19: moderately severe; active treatment.", "danger"], [27, "20–27: severe; active treatment.", "danger"]]);
+      return v.s("p9") > 0 ? { ...b, detail: `${b.detail} ${SAFETY}`, tone: "danger" } : b;
+    },
+    reference: "Kroenke K, Spitzer RL, Williams JB. J Gen Intern Med 2001;16(9):606-613"
+  },
+  {
+    id: "gad-7", number: 2, name: "GAD-7 (General Anxiety Disorder-7)", purpose: "Grades anxiety severity", kind: "score",
+    keywords: ["gad-7", "gad7", "generalized anxiety disorder", "anxiety", "anxiety screening", "worry"],
+    fields: [FREQ4("g1", "1. Feeling nervous, anxious or on edge"), FREQ4("g2", "2. Not being able to stop or control worrying"), FREQ4("g3", "3. Worrying too much about different things"), FREQ4("g4", "4. Trouble relaxing"), FREQ4("g5", "5. Being so restless that it is hard to sit still"), FREQ4("g6", "6. Becoming easily annoyed or irritable"), FREQ4("g7", "7. Feeling afraid as if something awful might happen")],
+    compute: points([[4, "0–4: minimal anxiety.", "ok"], [9, "5–9: mild; monitor.", "info"], [14, "10–14: moderate; further assessment or referral.", "warn"], [21, "15–21: severe; active treatment probably warranted.", "danger"]]),
+    reference: "Spitzer RL, Kroenke K, Williams JB, Lowe B. Arch Intern Med 2006;166(10):1092-1097"
+  },
+  reuse(anesthesiology, "ciwa-ar", "psych-ciwa-ar", 3),
+  reuse(palliative, "cows", "psych-cows", 4),
+  reuse(neurology, "bfcrs", "psych-bfcrs", 6),
+  {
+    id: "audit-c", number: 7, name: "AUDIT-C for Alcohol Use", purpose: "Screens for unhealthy alcohol use", kind: "score",
+    keywords: ["audit-c", "audit", "alcohol", "alcohol use disorder", "drinking", "alcohol screening"],
+    fields: [sex,
+      sel("q1", "How often a drink containing alcohol (past year)", [["Never (0)", 0], ["Monthly or less (1)", 1], ["2–4 times a month (2)", 2], ["2–3 times a week (3)", 3], ["≥ 4 times a week (4)", 4]]),
+      sel("q2", "Drinks on a typical drinking day", [["1–2 (0)", 0], ["3–4 (1)", 1], ["5–6 (2)", 2], ["7–9 (3)", 3], ["≥ 10 (4)", 4]]),
+      sel("q3", "How often ≥ 6 drinks on one occasion", [["Never (0)", 0], ["Less than monthly (1)", 1], ["Monthly (2)", 2], ["Weekly (3)", 3], ["Daily or almost daily (4)", 4]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.s("q1") + v.s("q2") + v.s("q3"), cut = v.s("sex") === 1 ? 4 : 3;
+      const onlyQ1 = v.s("q2") === 0 && v.s("q3") === 0 && t > 0;
+      if (t < cut) return { value: `${t} points · Negative`, detail: `Below the cut-off (≥ ${cut}).`, tone: "ok" };
+      return { value: `${t} points · Positive`, detail: `${t >= 7 ? "≥ 7 suggests possible alcohol use disorder. " : ""}Further evaluation (full AUDIT, interview).${onlyQ1 ? " Points from Q1 only: likely drinking below limits; review recent intake." : ""}`, tone: t >= 7 ? "danger" : "warn" };
+    },
+    reference: "Bush K et al. Arch Intern Med 1998;158(16):1789-1795; Bradley KA et al. Alcohol Clin Exp Res 2007;31(7):1208-1217"
+  },
+  {
+    id: "asrs", number: 8, name: "Adult Self-Report Scale (ASRS v1.1) for ADHD", purpose: "Screens for adult ADHD", kind: "score",
+    keywords: ["asrs", "adhd", "attention deficit", "hyperactivity", "adult adhd", "screening"],
+    fields: [ASRS5("a1", "1. Trouble wrapping up the final details of a project"), ASRS5("a2", "2. Difficulty getting things in order"), ASRS5("a3", "3. Problems remembering appointments or obligations"), ASRS5("a4", "4. Avoids or delays starting tasks that need a lot of thought"), ASRS5("a5", "5. Fidgets or squirms when sitting for a long time"), ASRS5("a6", "6. Feels overly active, as if driven by a motor")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const n = ["a1", "a2", "a3"].filter((k) => v.s(k) >= 2).length + ["a4", "a5", "a6"].filter((k) => v.s(k) >= 3).length;
+      return n >= 4
+        ? { value: `${n} of 6 · Positive`, detail: "Symptoms highly consistent with adult ADHD: further clinical assessment.", tone: "warn" }
+        : { value: `${n} of 6 · Negative`, detail: "Negative screen (< 4 items in the shaded range).", tone: "ok" };
+    },
+    reference: "Kessler RC et al. Psychol Med 2005;35(2):245-256"
+  },
+  {
+    id: "c-ssrs", number: 9, name: "Columbia Suicide Severity Rating Scale (C-SSRS)", purpose: "Screens for suicidal ideation and behaviour", kind: "score",
+    keywords: ["c-ssrs", "columbia", "suicide", "suicidal ideation", "suicide risk", "self-harm"],
+    fields: [chk("q1", "1. Wished you were dead or could go to sleep and not wake up (past month)"), chk("q2", "2. Actual thoughts of killing yourself (past month)"), chk("q3", "3. Thought about how you might do this (if Q2 yes)"), chk("q4", "4. Had some intention of acting on these thoughts (if Q2 yes)"), chk("q5", "5. Worked out details of a plan and intend to carry it out (if Q2 yes)"), chk("q6", "6. Ever done, started or prepared anything to end your life"), chk("q6b", "6b. Was this within the past 3 months?")],
+    compute: (v) => {
+      const recent = v.c("q6") && v.c("q6b");
+      if (v.c("q4") || v.c("q5") || recent) return { value: "High risk", detail: "Immediately notify the physician and/or behavioural health; safety precautions (1:1 observation, remove means).", tone: "danger" };
+      if (v.c("q3") || v.c("q6")) return { value: "Moderate risk", detail: "Behavioural health referral; consider safety precautions.", tone: "warn" };
+      if (v.c("q1") || v.c("q2")) return { value: "Low risk", detail: "Behavioural health referral at discharge.", tone: "info" };
+      return { value: "No risk identified", detail: "No risk identified on screen.", tone: "ok" };
+    },
+    reference: "Posner K et al. Am J Psychiatry 2011;168(12):1266-1277"
+  },
+  {
+    id: "amt-10", number: 10, name: "Abbreviated Mental Test (AMT-10)", purpose: "Assesses cognitive impairment in the elderly", kind: "score",
+    keywords: ["amt", "amt-10", "amts", "abbreviated mental test", "cognition", "dementia", "delirium", "elderly"],
+    fields: [chk("age", "1. Age"), chk("time", "2. Time (nearest hour)"), chk("year", "3. Current year"), chk("addr", "4. Home address or name of place"), chk("people", "5. Recognises two people"), chk("dob", "6. Date of birth"), chk("ww1", "7. Year World War I started"), chk("head", "8. Current head of state"), chk("count", "9. Counts backwards 20 to 1"), chk("recall", "10. Recalls the address (42 West Street)")],
+    compute: tally([[3, "0–3: severe cognitive impairment.", "danger"], [6, "4–6: moderate cognitive impairment.", "warn"], [10, "7–10: normal (many sources use < 8 as abnormal).", "ok"]]),
+    reference: "Hodkinson HM. Age Ageing 1972;1(4):233-238"
+  },
+  reuse(tools, "dsm5-mdd", "psych-dsm5-mdd", 11),
+  reuse(neurology, "moca", "psych-moca", 12),
+  {
+    id: "mdq", number: 13, name: "Mood Disorder Questionnaire (MDQ)", purpose: "Screens for bipolar spectrum disorder", kind: "score",
+    keywords: ["mdq", "mood disorder questionnaire", "bipolar", "mania", "hypomania", "bipolar screening"],
+    fields: [chk("a", "a. Felt so good or hyper that others thought you were not your normal self"), chk("b", "b. So irritable you shouted or started fights"), chk("c", "c. Much more self-confident than usual"), chk("d", "d. Much less sleep and did not miss it"), chk("e", "e. Much more talkative or spoke faster"), chk("f", "f. Racing thoughts"), chk("g", "g. Easily distracted"), chk("h", "h. Much more energy"), chk("i", "i. Much more active"), chk("j", "j. Much more social or outgoing"), chk("k", "k. Much more interested in sex"), chk("l", "l. Unusual, excessive, foolish or risky behaviour"), chk("m", "m. Spending money got you or your family into trouble"),
+      sel("same", "Several of these happened during the same period", [["No", 0], ["Yes", 1]]),
+      sel("prob", "How much of a problem did these cause", [["No problem", 0], ["Minor problem", 1], ["Moderate problem", 2], ["Serious problem", 3]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const n = cnt(v, ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"]);
+      return n >= 7 && v.s("same") === 1 && v.s("prob") >= 2
+        ? { value: `${n} of 13 · Positive`, detail: "Positive screen for bipolar spectrum disorder: formal clinical assessment needed.", tone: "warn" }
+        : { value: `${n} of 13 · Negative`, detail: "Needs ≥ 7 items, same period and a moderate or serious problem. A negative screen does not rule out bipolar II.", tone: "ok" };
+    },
+    reference: "Hirschfeld RM et al. Am J Psychiatry 2000;157(11):1873-1875"
+  },
+  {
+    id: "madrs", number: 14, name: "Montgomery-Asberg Depression Rating Scale (MADRS)", purpose: "Grades depressive episode severity in adults", kind: "score",
+    keywords: ["madrs", "montgomery asberg", "depression", "depression severity", "remission", "response"],
+    fields: [madrs("m1", "1. Apparent sadness", "no sadness", "dispirited but brightens", "sad most of the time", "miserable all the time"), madrs("m2", "2. Reported sadness", "occasional", "sad but brightens", "pervasive", "continuous despondency"), madrs("m3", "3. Inner tension", "placid", "occasional edginess", "continuous tension", "unrelenting dread"), madrs("m4", "4. Reduced sleep", "as usual", "slight difficulty", "reduced by ≥ 2 h", "< 2–3 h"), madrs("m5", "5. Reduced appetite", "normal", "slightly reduced", "no appetite", "needs persuasion to eat"), madrs("m6", "6. Concentration difficulties", "none", "occasional", "reduces reading or conversation", "unable without great difficulty"), madrs("m7", "7. Lassitude", "hardly any", "difficulty starting", "difficulty with simple routine", "complete lassitude"), madrs("m8", "8. Inability to feel", "normal interest", "reduced enjoyment", "loss of interest", "emotionally paralysed"), madrs("m9", "9. Pessimistic thoughts", "none", "fluctuating self-reproach", "persistent self-accusation", "delusions of ruin"), madrs("m10", "10. Suicidal thoughts", "enjoys life", "weary of life", "better off dead, no plan", "explicit plans")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const b = band(v.total(), [[6, "0–6: normal / symptom absent.", "ok"], [19, "7–19: mild depression.", "info"], [34, "20–34: moderate depression.", "warn"], [60, "35–60: severe depression.", "danger"]]);
+      return v.s("m10") >= 4 ? { ...b, detail: `${b.detail} Suicidal thoughts ≥ 4: assess suicide risk now.`, tone: "danger" } : b;
+    },
+    reference: "Montgomery SA, Asberg M. Br J Psychiatry 1979;134:382-389; Snaith RP et al. Br J Psychiatry 1986;148:599-601"
+  },
+  reuse(rehab, "pawss", "psych-pawss", 15),
+  reuse(obgyn, "epds", "psych-epds", 17),
+  reuse(neurology, "rass", "psych-rass", 18),
+  {
+    id: "dsm5-bipolar", number: 19, name: "DSM-5 Criteria for Bipolar Disorder", purpose: "Diagnostic criteria for bipolar disorder", kind: "score",
+    keywords: ["dsm-5", "bipolar", "bipolar i", "bipolar ii", "mania", "hypomania", "manic episode"],
+    fields: [chk("A", "A. Elevated, expansive or irritable mood AND increased activity or energy"), chk("irr", "Mood is irritable only"),
+      sel("dur", "Duration", [["≥ 7 days (or any duration if hospitalised)", 2], ["4–6 consecutive days", 1], ["< 4 days", 0]]),
+      chk("b1", "B1. Inflated self-esteem or grandiosity"), chk("b2", "B2. Decreased need for sleep"), chk("b3", "B3. More talkative or pressured speech"), chk("b4", "B4. Flight of ideas or racing thoughts"), chk("b5", "B5. Distractibility"), chk("b6", "B6. Increased goal-directed activity or agitation"), chk("b7", "B7. Excessive risky activities"),
+      chk("sev", "Marked impairment, hospitalisation or psychotic features"), chk("obs", "Change in functioning observable by others"), chk("ns", "Not attributable to a substance or medical condition"), chk("mde", "History of a major depressive episode"), chk("nx", "Not better explained by a schizophrenia spectrum disorder")],
+    compute: (v) => {
+      const dur = v.s("dur");
+      if (!Number.isFinite(dur)) return null;
+      const b = cnt(v, ["b1", "b2", "b3", "b4", "b5", "b6", "b7"]), bok = b >= (v.c("irr") ? 4 : 3);
+      const base = v.c("A") && bok && v.c("ns");
+      if (base && dur === 2 && v.c("sev") && v.c("nx")) return { value: "Meets criteria for Bipolar I disorder", detail: `Manic episode (${b} B symptoms). Depression is not required.`, tone: "danger" };
+      if (base && dur >= 1 && v.c("obs") && !v.c("sev") && v.c("mde") && v.c("nx")) return { value: "Meets criteria for Bipolar II disorder", detail: `Hypomanic episode (${b} B symptoms) plus a major depressive episode, never manic.`, tone: "warn" };
+      return { value: "Criteria not met", detail: `${b} B symptoms (need ${v.c("irr") ? 4 : 3}). Consider cyclothymic or other specified bipolar disorder.`, tone: "ok" };
+    },
+    reference: "American Psychiatric Association. DSM-5, 2013"
+  },
+  {
+    id: "ace-score", number: 20, name: "Adverse Childhood Experiences (ACE) Score", purpose: "Screens for adverse childhood experiences", kind: "score",
+    keywords: ["ace", "adverse childhood experiences", "trauma", "childhood abuse", "neglect", "household dysfunction"],
+    fields: [chk("e1", "1. Emotional abuse"), chk("e2", "2. Physical abuse"), chk("e3", "3. Sexual abuse"), chk("e4", "4. Emotional neglect"), chk("e5", "5. Physical neglect"), chk("e6", "6. Parental separation or divorce"), chk("e7", "7. Mother or stepmother treated violently"), chk("e8", "8. Household substance abuse"), chk("e9", "9. Household mental illness or suicide attempt"), chk("e10", "10. Household member incarcerated")],
+    compute: tally([[0, "No adverse childhood experiences reported.", "ok"], [3, "1–3: graded rise in health risk; offer trauma-informed support.", "info"], [10, "≥ 4: high risk (≈ 4–12× for alcoholism, drug use, depression, suicide attempt).", "danger"]]),
+    reference: "Felitti VJ et al. Am J Prev Med 1998;14(4):245-258"
+  },
+  reuse(neurology, "cam-icu", "psych-cam-icu", 21),
+  reuse(neurology, "aims", "psych-aims", 22),
+  {
+    id: "gds-15", number: 23, name: "Geriatric Depression Scale (GDS-15)", purpose: "Screens for depression in older adults", kind: "score",
+    keywords: ["gds", "gds-15", "geriatric depression scale", "depression", "elderly", "older adults"],
+    fields: [chk("d1", "1. Not basically satisfied with life"), chk("d2", "2. Dropped many activities and interests"), chk("d3", "3. Feels life is empty"), chk("d4", "4. Often gets bored"), chk("d5", "5. Not in good spirits most of the time"), chk("d6", "6. Afraid something bad is going to happen"), chk("d7", "7. Does not feel happy most of the time"), chk("d8", "8. Often feels helpless"), chk("d9", "9. Prefers to stay at home"), chk("d10", "10. More problems with memory than most"), chk("d11", "11. Does not think it is wonderful to be alive"), chk("d12", "12. Feels pretty worthless"), chk("d13", "13. Does not feel full of energy"), chk("d14", "14. Feels the situation is hopeless"), chk("d15", "15. Thinks most people are better off")],
+    compute: tally([[4, "0–4: no clinically significant depressive symptoms.", "ok"], [7, "5–7: suggests mild depression; follow up.", "info"], [9, "8–9: suggests moderate depression.", "warn"], [15, "10–15: suggests severe depression.", "danger"]]),
+    reference: "Sheikh JI, Yesavage JA. Clin Gerontol 1986;5(1-2):165-173"
+  },
+  {
+    id: "ham-a", number: 24, name: "Hamilton Anxiety Scale (HAM-A)", purpose: "Rates anxiety level", kind: "score",
+    keywords: ["ham-a", "hama", "hamilton anxiety", "anxiety", "anxiety severity"],
+    fields: [SEV5("h1", "1. Anxious mood"), SEV5("h2", "2. Tension"), SEV5("h3", "3. Fears"), SEV5("h4", "4. Insomnia"), SEV5("h5", "5. Intellectual (concentration, memory)"), SEV5("h6", "6. Depressed mood"), SEV5("h7", "7. Somatic (muscular)"), SEV5("h8", "8. Somatic (sensory)"), SEV5("h9", "9. Cardiovascular"), SEV5("h10", "10. Respiratory"), SEV5("h11", "11. Gastrointestinal"), SEV5("h12", "12. Genitourinary"), SEV5("h13", "13. Autonomic"), SEV5("h14", "14. Behaviour at interview")],
+    compute: points([[17, "≤ 17: mild anxiety.", "ok"], [24, "18–24: mild to moderate anxiety.", "info"], [30, "25–30: moderate to severe anxiety.", "warn"], [56, "> 30: severe anxiety.", "danger"]]),
+    reference: "Hamilton M. Br J Med Psychol 1959;32(1):50-55"
+  },
+  reuse(toxicology, "ciwa-b", "psych-ciwa-b", 25),
+  reuse(palliative, "abbey-pain", "psych-abbey-pain", 26),
+  {
+    id: "amt-4", number: 27, name: "Abbreviated Mental Test 4 (AMT-4)", purpose: "Brief cognitive screen in the elderly", kind: "score",
+    keywords: ["amt-4", "amt4", "abbreviated mental test", "cognition", "delirium", "dementia", "elderly"],
+    fields: [chk("age", "1. Age"), chk("dob", "2. Date of birth"), chk("place", "3. Place (name of hospital or building)"), chk("year", "4. Current year")],
+    compute: tally([[3, "< 4: abnormal cognition; fuller assessment (AMT-10, 4AT, MoCA); consider delirium or dementia.", "warn"], [4, "4: normal cognition.", "ok"]]),
+    reference: "Swain DG, Nightingale PG. Clin Rehabil 1997;11(3):243-248; Schofield I et al. Age Ageing 2010;39(3):324-326"
+  },
+  reuse(neurology, "awol", "psych-awol", 28),
+  {
+    id: "bars", number: 29, name: "Behavioral Activity Rating Scale (BARS)", purpose: "Grades agitation in ED and psychiatric settings", kind: "score",
+    keywords: ["bars", "behavioral activity rating scale", "agitation", "sedation", "emergency psychiatry", "restraint"],
+    fields: [sel("b", "Observed behaviour", [["1 – Difficult or unable to rouse", 1], ["2 – Asleep, responds normally to contact", 2], ["3 – Drowsy, appears sedated", 3], ["4 – Quiet and awake (normal activity)", 4], ["5 – Overt activity, calms with instructions", 5], ["6 – Extremely or continuously active, no restraint needed", 6], ["7 – Violent, requires restraint", 7]])],
+    compute: (v) => {
+      const b = v.s("b");
+      if (!Number.isFinite(b)) return null;
+      const [d, tone]: [string, Tone] = b <= 3 ? ["1–3: sedated; additional medical work-up may be needed.", "warn"] : b === 4 ? ["4: normal activity; no intervention needed.", "ok"] : b <= 6 ? ["5–6: agitation; verbal de-escalation or behavioural interventions.", "warn"] : ["7: likely needs physical restraint and/or medication.", "danger"];
+      return { value: `BARS ${b}`, detail: d, tone };
+    },
+    reference: "Swift RH et al. J Clin Psychiatry 2002;63(11):1018-1023"
+  },
+  reuse(rehab, "bam", "psych-bam", 30),
+  reuse(anesthesiology, "baws", "psych-baws", 31),
+  reuse(sleep, "cage", "psych-cage", 32),
+  reuse(tools, "capd", "psych-capd", 33),
+  reuse(neurology, "acep-psych", "psych-acep-psych", 34),
+  {
+    id: "dds-17", number: 35, name: "Diabetes Distress Scale (DDS17)", purpose: "Measures diabetes-related emotional distress", kind: "score",
+    keywords: ["dds", "dds17", "diabetes distress", "diabetes", "emotional burden", "regimen distress"],
+    fields: [dds("eb1", "EB. Diabetes takes too much mental and physical energy"), dds("eb2", "EB. Angry, scared or depressed about living with diabetes"), dds("eb3", "EB. Diabetes controls my life"), dds("eb4", "EB. Will end up with complications whatever I do"), dds("eb5", "EB. Overwhelmed by the demands of diabetes"),
+      dds("pd1", "PD. Doctor does not know enough about diabetes"), dds("pd2", "PD. Doctor does not give clear directions"), dds("pd3", "PD. Doctor does not take concerns seriously"), dds("pd4", "PD. No doctor to see regularly"),
+      dds("rd1", "RD. Not testing blood sugar often enough"), dds("rd2", "RD. Often failing with my regimen"), dds("rd3", "RD. Not confident in day-to-day management"), dds("rd4", "RD. Not sticking to my meal plan"), dds("rd5", "RD. Not motivated to keep up self-management"),
+      dds("id1", "ID. Friends or family not supportive of self-care"), dds("id2", "ID. Friends or family do not appreciate how hard it is"), dds("id3", "ID. Friends or family do not give emotional support")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const m = (p: string, n: number) => r(Array.from({ length: n }, (_, i) => v.s(`${p}${i + 1}`)).reduce((a, b) => a + b, 0) / n, 1);
+      const total = r(v.total() / 17, 1);
+      const lvl = (x: number) => (x < 2 ? "little or none" : x < 3 ? "moderate" : "high");
+      const tone: Tone = total < 2 ? "ok" : total < 3 ? "warn" : "danger";
+      return { value: `${total} · ${lvl(total)[0].toUpperCase()}${lvl(total).slice(1)} distress`, detail: `Emotional burden ${m("eb", 5)} · Physician ${m("pd", 4)} · Regimen ${m("rd", 5)} · Interpersonal ${m("id", 3)}. ≥ 2.0 is worth clinical attention.`, tone };
+    },
+    reference: "Polonsky WH et al. Diabetes Care 2005;28(3):626-631; Fisher L et al. Diabetes Care 2012;35(2):259-264"
+  },
+  reuse(toxicology, "dire", "psych-dire", 36),
+  reuse(rehab, "dast-10", "psych-dast-10", 37),
+  {
+    id: "dsm5-bed", number: 38, name: "DSM-5 Criteria for Binge Eating Disorder", purpose: "Diagnostic criteria for binge eating disorder", kind: "score",
+    keywords: ["dsm-5", "binge eating disorder", "bed", "eating disorder", "binge"],
+    fields: [chk("a1", "A1. Eats a definitely larger amount in a discrete period"), chk("a2", "A2. Lack of control over eating during the episode"),
+      chk("b1", "B1. Eating much more rapidly than normal"), chk("b2", "B2. Eating until uncomfortably full"), chk("b3", "B3. Eating large amounts when not hungry"), chk("b4", "B4. Eating alone from embarrassment"), chk("b5", "B5. Disgusted, depressed or guilty afterwards"),
+      chk("C", "C. Marked distress about binge eating"), chk("D", "D. On average ≥ 1 per week for 3 months"), chk("E", "E. No recurrent compensatory behaviour; not only during bulimia or anorexia"), num("n", "Binge episodes per week", "/week")],
+    compute: (v) => {
+      const b = cnt(v, ["b1", "b2", "b3", "b4", "b5"]);
+      const miss = [!(v.c("a1") && v.c("a2")) && "A", b < 3 && "B (≥ 3)", !v.c("C") && "C", !v.c("D") && "D", !v.c("E") && "E"].filter(Boolean);
+      if (miss.length) return { value: "Criteria not met", detail: `Missing: ${miss.join(", ")}.`, tone: "ok" };
+      const n = v.n("n");
+      const sev = !Number.isFinite(n) ? "" : n >= 14 ? " · Extreme" : n >= 8 ? " · Severe" : n >= 4 ? " · Moderate" : " · Mild";
+      return { value: `Meets DSM-5 criteria for binge eating disorder${sev}`, detail: "Severity: 1–3 episodes/week mild, 4–7 moderate, 8–13 severe, ≥ 14 extreme.", tone: "warn" };
+    },
+    reference: "American Psychiatric Association. DSM-5, 2013"
+  },
+  {
+    id: "dsm5-ptsd", number: 39, name: "DSM-5 Criteria for Posttraumatic Stress Disorder", purpose: "Diagnostic criteria for PTSD", kind: "score",
+    keywords: ["dsm-5", "ptsd", "posttraumatic stress disorder", "trauma", "intrusion", "avoidance"],
+    fields: [chk("a1", "A. Directly experienced the event"), chk("a2", "A. Witnessed it in person"), chk("a3", "A. Learned it happened to a close family member or friend"), chk("a4", "A. Repeated or extreme exposure to aversive details"),
+      chk("b1", "B. Intrusive memories"), chk("b2", "B. Distressing dreams"), chk("b3", "B. Flashbacks or dissociative reactions"), chk("b4", "B. Intense distress at cues"), chk("b5", "B. Marked physiological reactions to cues"),
+      chk("c1", "C. Avoids memories, thoughts or feelings"), chk("c2", "C. Avoids external reminders"),
+      chk("d1", "D. Cannot remember an important aspect"), chk("d2", "D. Persistent negative beliefs"), chk("d3", "D. Distorted blame of self or others"), chk("d4", "D. Persistent negative emotional state"), chk("d5", "D. Diminished interest in activities"), chk("d6", "D. Detachment from others"), chk("d7", "D. Inability to feel positive emotions"),
+      chk("e1", "E. Irritability or angry outbursts"), chk("e2", "E. Reckless or self-destructive behaviour"), chk("e3", "E. Hypervigilance"), chk("e4", "E. Exaggerated startle"), chk("e5", "E. Poor concentration"), chk("e6", "E. Sleep disturbance"),
+      chk("F", "F. Duration > 1 month"), chk("G", "G. Clinically significant distress or impairment"), chk("H", "H. Not attributable to a substance or medical condition")],
+    compute: (v) => {
+      const k = (p: string, n: number) => cnt(v, Array.from({ length: n }, (_, i) => `${p}${i + 1}`));
+      const miss = [k("a", 4) < 1 && "A", k("b", 5) < 1 && "B", k("c", 2) < 1 && "C", k("d", 7) < 2 && "D (≥ 2)", k("e", 6) < 2 && "E (≥ 2)", !v.c("F") && "F", !v.c("G") && "G", !v.c("H") && "H"].filter(Boolean);
+      return miss.length
+        ? { value: "Criteria not met", detail: `Falls short on: ${miss.join(", ")}.`, tone: "ok" }
+        : { value: "Meets DSM-5 criteria for PTSD", detail: "Add specifiers: with dissociative symptoms; with delayed expression (≥ 6 months). For adults and children > 6 years.", tone: "warn" };
+    },
+    reference: "American Psychiatric Association. DSM-5, 2013"
+  },
+  reuse(tools, "eat-sleep-console", "psych-eat-sleep-console", 40),
+  {
+    id: "pss-3", number: 41, name: "ED-SAFE Patient Safety Screener 3 (PSS-3)", purpose: "Screens ED patients for suicidality", kind: "score",
+    keywords: ["pss-3", "ed-safe", "patient safety screener", "suicide", "suicidality", "emergency department"],
+    fields: [chk("q1", "1. Felt down, depressed or hopeless (past 2 weeks)"), chk("q2", "2. Thoughts of killing yourself (past 2 weeks)"), chk("q3", "3. Ever attempted to kill yourself"),
+      sel("q3b", "If yes: when was the last attempt?", [["Not applicable", 0], ["Today", 3], ["Within 30 days", 2], ["1–6 months ago", 1], ["More than 6 months ago", 0]])],
+    compute: (v) => {
+      const recent = v.c("q3") && v.s("q3b") > 0;
+      if (v.c("q2") || v.c("q3")) return { value: "Positive screen", detail: `Further suicide risk assessment (e.g. C-SSRS) and consider mental health consult.${recent ? " Attempt within 6 months: higher risk." : ""}`, tone: "danger" };
+      return { value: "Negative screen", detail: v.c("q1") ? "No further suicide screening this visit; depressed mood: consider depression evaluation." : "No further suicide screening required this visit.", tone: v.c("q1") ? "info" : "ok" };
+    },
+    reference: "Boudreaux ED et al. Am J Prev Med 2015;49(4):e61-e71"
+  },
+  reuse(toxicology, "gmaws", "psych-gmaws", 43),
+  reuse(tools, "heads-ed", "psych-heads-ed", 44),
+  reuse(palliative, "iwg2-alzheimer", "psych-iwg2-alzheimer", 45),
+  reuse(rehab, "katz-adl", "psych-katz-adl", 46),
+  {
+    id: "mdi", number: 47, name: "Major Depression Index (MDI)", purpose: "Screens for depression", kind: "score",
+    keywords: ["mdi", "major depression index", "depression", "who", "dsm-iv", "icd-10"],
+    fields: [MDI6("m1", "1. Low in spirits or sad"), MDI6("m2", "2. Lost interest in daily activities"), MDI6("m3", "3. Lacking energy and strength"), MDI6("m4", "4. Less self-confident"), MDI6("m5", "5. Bad conscience or guilt"), MDI6("m6", "6. Life not worth living"), MDI6("m7", "7. Difficulty concentrating"), MDI6("m8a", "8a. Very restless"), MDI6("m8b", "8b. Subdued or slowed down"), MDI6("m9", "9. Trouble sleeping"), MDI6("m10a", "10a. Reduced appetite"), MDI6("m10b", "10b. Increased appetite")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = (k: string) => v.s(k), i8 = Math.max(s("m8a"), s("m8b")), i10 = Math.max(s("m10a"), s("m10b"));
+      const total = s("m1") + s("m2") + s("m3") + s("m4") + s("m5") + s("m6") + s("m7") + i8 + s("m9") + i10;
+      const core = [s("m1") >= 4, s("m2") >= 4];
+      const present = core.filter(Boolean).length + (s("m3") >= 4 ? 1 : 0) + [Math.max(s("m4"), s("m5")), s("m6"), s("m7"), i8, s("m9"), i10].filter((x) => x >= 3).length;
+      const md = present >= 5 && (core[0] || core[1]);
+      const [lab, tone]: [string, Tone] = total < 20 ? ["No depression", "ok"] : total < 25 ? ["Mild", "info"] : total < 30 ? ["Moderate", "warn"] : ["Severe", "danger"];
+      return { value: `${total} points · ${lab}`, detail: `DSM-IV algorithm for major depression: ${md ? "met" : "not met"} (${present} of 9 symptoms).${s("m6") > 0 ? ` ${SAFETY}` : ""}`, tone: s("m6") > 0 ? "danger" : tone };
+    },
+    reference: "Bech P et al. J Affect Disord 2001;66(2-3):159-164"
+  },
+  guide("dyspepsia-management", 48, "Management of Dyspepsia", "ACG/CAG dyspepsia guideline", ["dyspepsia", "h. pylori", "helicobacter", "ppi", "endoscopy", "functional dyspepsia", "acg"], [
+    "Age ≥ 60: upper endoscopy to exclude upper GI neoplasia.",
+    "Age < 60: routine endoscopy not recommended, even with alarm features alone; consider case by case (e.g. significant weight loss or several alarm features).",
+    "Age < 60: non-invasive H. pylori test; if positive, eradicate and confirm eradication.",
+    "H. pylori negative, or symptoms persist after eradication: empirical PPI for 4–8 weeks.",
+    "No response to PPI: tricyclic antidepressant (e.g. low-dose amitriptyline); then prokinetic therapy.",
+    "Persisting functional dyspepsia: psychological therapies.",
+    "Routine motility studies not recommended; gastric emptying test only if gastroparesis is strongly suspected.",
+  ], "Moayyedi PM et al. Am J Gastroenterol 2017;112(7):988-1013"),
+  reuse(palliative, "nincds-adrda", "psych-nincds-adrda", 49),
+  reuse(toxicology, "ort", "psych-ort", 50),
+  {
+    id: "pc-ptsd-5", number: 51, name: "Primary Care PTSD Screen for DSM-5 (PC-PTSD-5)", purpose: "Screens for PTSD in primary care", kind: "score",
+    keywords: ["pc-ptsd-5", "ptsd", "posttraumatic stress", "trauma", "primary care", "screening"],
+    fields: [chk("tr", "Ever experienced a traumatic event", 0), chk("p1", "1. Nightmares or unwanted thoughts about the event"), chk("p2", "2. Tried hard not to think about it or avoided reminders"), chk("p3", "3. Constantly on guard, watchful or easily startled"), chk("p4", "4. Felt numb or detached"), chk("p5", "5. Felt guilty or unable to stop blaming yourself or others")],
+    compute: (v) => {
+      if (!v.c("tr")) return { value: "0 points", detail: "No trauma exposure: screen ends.", tone: "ok" };
+      return band(v.total(), [[3, "< 4: negative screen (some settings use ≥ 3).", "ok"], [5, "≥ 4: positive; structured assessment (e.g. CAPS-5, PCL-5).", "warn"]]);
+    },
+    reference: "Prins A et al. J Gen Intern Med 2016;31(10):1206-1211"
+  },
+  {
+    id: "qids-sr16", number: 52, name: "Quick Inventory of Depressive Symptomatology (QIDS)", purpose: "Self-rated depression symptom scale", kind: "score",
+    keywords: ["qids", "qids-sr16", "quick inventory of depressive symptomatology", "depression", "self-rated"],
+    fields: [QIDS4("q1", "1. Falling asleep"), QIDS4("q2", "2. Sleep during the night"), QIDS4("q3", "3. Waking up too early"), QIDS4("q4", "4. Sleeping too much"), QIDS4("q5", "5. Feeling sad"), QIDS4("q6", "6. Decreased appetite"), QIDS4("q7", "7. Increased appetite"), QIDS4("q8", "8. Decreased weight"), QIDS4("q9", "9. Increased weight"), QIDS4("q10", "10. Concentration and decision making"), QIDS4("q11", "11. View of myself"), QIDS4("q12", "12. Thoughts of death or suicide"), QIDS4("q13", "13. General interest"), QIDS4("q14", "14. Energy level"), QIDS4("q15", "15. Feeling slowed down"), QIDS4("q16", "16. Feeling restless")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = (k: string) => v.s(k), mx = (...k: string[]) => Math.max(...k.map(s));
+      const t = mx("q1", "q2", "q3", "q4") + s("q5") + mx("q6", "q7", "q8", "q9") + s("q10") + s("q11") + s("q12") + s("q13") + s("q14") + mx("q15", "q16");
+      const b = band(t, [[5, "0–5: no depression.", "ok"], [10, "6–10: mild.", "info"], [15, "11–15: moderate.", "warn"], [20, "16–20: severe.", "danger"], [27, "21–27: very severe.", "danger"]]);
+      return s("q12") >= 1 ? { ...b, detail: `${b.detail} ${SAFETY}`, tone: "danger" } : b;
+    },
+    reference: "Rush AJ et al. Biol Psychiatry 2003;54(5):573-583"
+  },
+  reuse(toxicology, "ort-oud", "psych-ort-oud", 53),
+  {
+    id: "rome-iv-ibs", number: 54, name: "Rome IV Diagnostic Criteria for Irritable Bowel Syndrome (IBS)", purpose: "Rome IV criteria for IBS", kind: "score",
+    keywords: ["rome iv", "ibs", "irritable bowel syndrome", "bristol stool", "functional bowel", "abdominal pain"],
+    fields: [chk("pain", "Recurrent abdominal pain ≥ 1 day/week in the last 3 months"), chk("r1", "Related to defecation"), chk("r2", "Change in stool frequency"), chk("r3", "Change in stool form"), chk("on", "Symptom onset ≥ 6 months before diagnosis"),
+      num("hard", "Bowel movements Bristol 1–2 (hard)", "%"), num("loose", "Bowel movements Bristol 6–7 (loose)", "%")],
+    compute: (v) => {
+      const n = cnt(v, ["r1", "r2", "r3"]);
+      if (!(v.c("pain") && n >= 2 && v.c("on"))) return { value: "Criteria not met", detail: "Needs recurrent pain, ≥ 2 associated features and onset ≥ 6 months.", tone: "ok" };
+      const h = v.n("hard"), l = v.n("loose");
+      const sub = !Number.isFinite(h) || !Number.isFinite(l) ? "" : h > 25 && l > 25 ? " (IBS-M)" : h > 25 && l < 25 ? " (IBS-C)" : l > 25 && h < 25 ? " (IBS-D)" : " (IBS-U)";
+      return { value: `Meets Rome IV criteria for IBS${sub}`, detail: "Check alarm features (age > 50 unscreened, bleeding, weight loss, nocturnal symptoms, anaemia, family history) before labelling IBS.", tone: "warn" };
+    },
+    reference: "Lacy BE et al. Gastroenterology 2016;150(6):1393-1407"
+  },
+  {
+    id: "smast", number: 55, name: "Short Michigan Alcoholism Screening Test (SMAST)", purpose: "Screens for alcohol abuse", kind: "score",
+    keywords: ["smast", "michigan alcoholism screening test", "mast", "alcohol", "alcohol abuse"],
+    fields: [chk("s1", "1. Does not feel a normal drinker"), chk("s2", "2. Spouse or relative worried or complained"), chk("s3", "3. Ever felt guilty about drinking"), chk("s4", "4. Friends or relatives do not think a normal drinker"), chk("s5", "5. Not able to stop drinking when wanted"), chk("s6", "6. Ever attended Alcoholics Anonymous"), chk("s7", "7. Drinking created problems with spouse or relative"), chk("s8", "8. Trouble at work because of drinking"), chk("s9", "9. Neglected obligations ≥ 2 days in a row"), chk("s10", "10. Ever sought help for drinking"), chk("s11", "11. Ever in hospital because of drinking"), chk("s12", "12. Ever arrested for drunk driving"), chk("s13", "13. Ever arrested for other drunken behaviour")],
+    compute: tally([[2, "0–2: low risk; repeat screening as needed.", "ok"], [3, "3: borderline; possible early alcohol problem.", "warn"], [13, "≥ 4: high risk, likely alcohol abuse; full assessment.", "danger"]]),
+    reference: "Selzer ML, Vinokur A, van Rooijen L. J Stud Alcohol 1975;36(1):117-126"
+  },
+  {
+    id: "smast-g", number: 56, name: "Short Michigan Alcoholism Screening Test-Geriatric Version (SMAST-G)", purpose: "Screens for alcohol abuse in the elderly", kind: "score",
+    keywords: ["smast-g", "geriatric", "elderly", "alcohol", "alcohol abuse", "michigan"],
+    fields: [chk("g1", "1. Underestimates how much they drink"), chk("g2", "2. Skipped a meal after a few drinks"), chk("g3", "3. Drinks decrease shakiness or tremors"), chk("g4", "4. Alcohol makes it hard to remember parts of the day"), chk("g5", "5. Drinks to relax or calm nerves"), chk("g6", "6. Drinks to take mind off problems"), chk("g7", "7. Increased drinking after a loss"), chk("g8", "8. Doctor or nurse worried about drinking"), chk("g9", "9. Made rules to manage drinking"), chk("g10", "10. When lonely, a drink helps")],
+    compute: tally([[1, "0–1: negative screen.", "ok"], [10, "≥ 2: suggests an alcohol problem; further assessment.", "warn"]]),
+    reference: "Blow FC et al. Alcohol Clin Exp Res 1998;22(Suppl):131A"
+  },
+  reuse(sleep, "stanford-sleepiness", "psych-stanford-sleepiness", 57),
+  reuse(tools, "crafft", "psych-crafft", 58),
+  {
+    id: "scoff", number: 59, name: "The Sick, Control, One, Fat, Food (SCOFF) Questionnaire", purpose: "Screens for eating disorders", kind: "score",
+    keywords: ["scoff", "eating disorder", "anorexia nervosa", "bulimia nervosa", "screening"],
+    fields: [chk("s", "Makes self Sick because uncomfortably full"), chk("c", "Worries about lost Control over eating"), chk("o", "Lost more than One stone (6.35 kg) in 3 months"), chk("f1", "Believes self Fat when others say too thin"), chk("f2", "Food dominates life")],
+    compute: tally([[1, "0–1: negative screen.", "ok"], [5, "≥ 2: positive screen for anorexia or bulimia nervosa; further evaluation.", "warn"]]),
+    reference: "Morgan JF, Reid F, Lacey JH. BMJ 1999;319(7223):1467-1468"
+  },
+];
+
+/** Pulmonology tools; shared tools are reused under a pulm- prefix. */
+/** Points from ascending cut-offs: x below edges[0] gets pts[0], at or above edges[i] gets pts[i + 1]. */
+const tier = (x: number, edges: number[], pts: number[]) => { let i = 0; while (i < edges.length && x >= edges[i]) i++; return pts[i]; };
+const fio2 = (x: number) => (x > 1 ? x / 100 : x);
+const opt = (v: Values, k: string) => { const x = v.n(k); return Number.isFinite(x) ? x : NaN; };
+const pulmonology: Omit<Tool, "specialty">[] = [
+  {
+    id: "wells-pe", number: 1, name: "Wells' Criteria for Pulmonary Embolism", purpose: "Pre-test probability of PE", kind: "score",
+    keywords: ["wells", "pulmonary embolism", "pe", "pre-test probability", "ctpa", "d-dimer"],
+    fields: [chk("dvt", "Clinical signs and symptoms of DVT", 3), chk("likely", "PE is the #1 diagnosis or equally likely", 3), chk("hr", "Heart rate > 100", 1.5), chk("imm", "Immobilisation ≥ 3 days or surgery in previous 4 weeks", 1.5), chk("prior", "Previous PE or DVT", 1.5), chk("hem", "Haemoptysis", 1), chk("ca", "Malignancy (treatment within 6 months or palliative)", 1)],
+    compute: (v) => {
+      const t = v.total();
+      const [lab, d, tone]: [string, string, Tone] = t <= 1 ? ["Low risk", "PE ~1.3%: consider PERC; if not met, D-dimer.", "ok"] : t <= 6 ? ["Moderate risk", "PE ~16.2%: high-sensitivity D-dimer; CTPA if positive.", "warn"] : ["High risk", "PE ~40.6%: CTPA (or V/Q) directly.", "danger"];
+      return { value: `${t} ${t === 1 ? "point" : "points"} · ${lab}`, detail: `${d} Two-tier: ${t <= 4 ? "PE unlikely (≤ 4)" : "PE likely (> 4)"}.`, tone };
+    },
+    reference: "Wells PS et al. Thromb Haemost 2000;83(3):416-420; Wells PS et al. Ann Intern Med 2001;135(2):98-107"
+  },
+  reuse(tools, "ideal-body-weight", "pulm-ideal-body-weight", 2),
+  reuse(anesthesiology, "stop-bang", "pulm-stop-bang", 3),
+  {
+    id: "perc", number: 4, name: "PERC Rule for Pulmonary Embolism", purpose: "Rules out PE in low pre-test probability", kind: "score",
+    keywords: ["perc", "pulmonary embolism rule-out criteria", "pe", "rule out", "d-dimer"],
+    fields: [chk("age", "Age ≥ 50"), chk("hr", "Heart rate ≥ 100"), chk("sat", "SaO2 on room air < 95%"), chk("leg", "Unilateral leg swelling"), chk("hem", "Haemoptysis"), chk("surg", "Recent surgery or trauma (≤ 4 weeks, general anaesthesia)"), chk("prior", "Prior PE or DVT"), chk("horm", "Hormone use")],
+    compute: (v) => {
+      const n = v.total();
+      return n === 0
+        ? { value: "PERC negative", detail: "With low gestalt (< 15%), PE ruled out without D-dimer (risk < 2%).", tone: "ok" }
+        : { value: `PERC positive (${n} of 8)`, detail: "Cannot rule out PE: proceed to D-dimer or Wells/Geneva pathway. Not validated in pregnancy.", tone: "warn" };
+    },
+    reference: "Kline JA et al. J Thromb Haemost 2004;2(8):1247-1255; J Thromb Haemost 2008;6(5):772-780"
+  },
+  reuse(anesthesiology, "ariscat", "pulm-ariscat", 5),
+  reuse(tools, "steroid-conversion", "pulm-steroid-conversion", 6),
+  reuse(rehab, "curb-65", "pulm-curb-65", 7),
+  {
+    id: "psi-port", number: 8, name: "PSI/PORT Score: Pneumonia Severity Index for CAP", purpose: "CAP mortality in adults", kind: "score",
+    keywords: ["psi", "port", "pneumonia severity index", "community-acquired pneumonia", "cap", "pneumonia"],
+    fields: [sex, num("age", "Age", "years"), chk("nh", "Nursing home resident", 10),
+      chk("neo", "Neoplastic disease", 30), chk("liv", "Liver disease", 20), chk("chf", "Congestive heart failure", 10), chk("cvd", "Cerebrovascular disease", 10), chk("ren", "Renal disease", 10),
+      chk("ams", "Altered mental status", 20), chk("rr", "Respiratory rate ≥ 30", 20), chk("sbp", "Systolic BP < 90", 20), chk("temp", "Temperature < 35 °C or ≥ 40 °C", 15), chk("hr", "Pulse ≥ 125", 10),
+      chk("ph", "Arterial pH < 7.35", 30), chk("bun", "BUN ≥ 30 mg/dL", 20), chk("na", "Sodium < 130", 20), chk("glu", "Glucose ≥ 250 mg/dL", 10), chk("hct", "Haematocrit < 30%", 10), chk("o2", "PaO2 < 60 mmHg or SaO2 < 90%", 10), chk("eff", "Pleural effusion on X-ray", 10)],
+    compute: (v) => {
+      const age = v.n("age");
+      if (Number.isNaN(v.s("sex")) || !ok(age)) return null;
+      const t = age - (v.s("sex") === 0 ? 10 : 0) + v.total() - v.s("sex");
+      const none = !["nh", "neo", "liv", "chf", "cvd", "ren", "ams", "rr", "sbp", "temp", "hr"].some((k) => v.c(k));
+      const [cls, mort, d, tone]: [string, string, string, Tone] = age <= 50 && none ? ["I", "0.1%", "outpatient", "ok"] : t <= 70 ? ["II", "0.6%", "outpatient", "ok"] : t <= 90 ? ["III", "0.9–2.8%", "outpatient or brief observation", "info"] : t <= 130 ? ["IV", "8.2–9.3%", "inpatient", "warn"] : ["V", "27–31%", "inpatient (consider ICU)", "danger"];
+      return { value: `${t} points · Class ${cls}`, detail: `30-day mortality ${mort}: ${d}.`, tone };
+    },
+    reference: "Fine MJ et al. N Engl J Med 1997;336(4):243-250"
+  },
+  {
+    id: "pesi", number: 9, name: "Pulmonary Embolism Severity Index (PESI)", purpose: "30-day outcome in PE", kind: "score",
+    keywords: ["pesi", "pulmonary embolism severity index", "pe", "mortality", "outpatient pe"],
+    fields: [num("age", "Age", "years"), chk("male", "Male sex", 10), chk("ca", "History of cancer", 30), chk("hf", "History of heart failure", 10), chk("lung", "History of chronic lung disease", 10), chk("hr", "Heart rate ≥ 110", 20), chk("sbp", "Systolic BP < 100", 30), chk("rr", "Respiratory rate ≥ 30", 20), chk("temp", "Temperature < 36 °C", 20), chk("ams", "Altered mental status", 60), chk("sat", "SaO2 < 90%", 20)],
+    compute: (v) => {
+      if (!ok(v.n("age"))) return null;
+      const t = v.n("age") + v.total();
+      const [cls, d, tone]: [string, string, Tone] = t <= 65 ? ["I", "very low risk, 0–1.6%", "ok"] : t <= 85 ? ["II", "low risk, 1.7–3.5%", "ok"] : t <= 105 ? ["III", "intermediate, 3.2–7.1%", "warn"] : t <= 125 ? ["IV", "high risk, 4.0–11.4%", "danger"] : ["V", "very high risk, 10.0–24.5%", "danger"];
+      return { value: `${t} points · Class ${cls}`, detail: `30-day mortality: ${d}.${t <= 85 ? " Consider outpatient treatment or early discharge." : ""}`, tone };
+    },
+    reference: "Aujesky D et al. Am J Respir Crit Care Med 2005;172(8):1041-1046"
+  },
+  {
+    id: "lights-criteria", number: 10, name: "Light's Criteria for Exudative Effusions", purpose: "Classifies pleural fluid as exudate or transudate", kind: "calculator",
+    keywords: ["light's criteria", "pleural effusion", "exudate", "transudate", "thoracentesis", "pleural fluid"],
+    fields: [num("pp", "Pleural fluid protein", "g/dL"), num("sp", "Serum protein", "g/dL"), num("pl", "Pleural fluid LDH", "U/L"), num("sl", "Serum LDH", "U/L"), num("uln", "Serum LDH upper limit of normal", "U/L")],
+    compute: (v) => {
+      if (!ok(v.n("pp"), v.n("sp"), v.n("pl"), v.n("sl"), v.n("uln"))) return null;
+      const pr = v.n("pp") / v.n("sp"), lr = v.n("pl") / v.n("sl");
+      const met = [pr > 0.5, lr > 0.6, v.n("pl") > (2 / 3) * v.n("uln")];
+      const n = met.filter(Boolean).length;
+      return n
+        ? { value: "Exudate", detail: `${n} of 3 criteria met (protein ratio ${r(pr, 2)}, LDH ratio ${r(lr, 2)}). If clinically transudative, check serum–pleural albumin gradient > 1.2 g/dL.`, tone: "warn" }
+        : { value: "Transudate", detail: `No criteria met (protein ratio ${r(pr, 2)}, LDH ratio ${r(lr, 2)}).`, tone: "ok" };
+    },
+    reference: "Light RW et al. Ann Intern Med 1972;77(4):507-513"
+  },
+  {
+    id: "pack-years", number: 11, name: "Pack Years Calculator", purpose: "Calculates smoking pack years", kind: "calculator",
+    keywords: ["pack years", "smoking", "tobacco", "lung cancer screening", "cigarettes"],
+    fields: [num("ppd", "Packs per day (or leave blank)", "packs"), num("cpd", "Or cigarettes per day", "cigarettes"), num("yr", "Years smoked", "years")],
+    compute: (v) => {
+      const ppd = ok(v.n("ppd")) ? v.n("ppd") : ok(v.n("cpd")) ? v.n("cpd") / 20 : NaN;
+      if (!ok(ppd, v.n("yr"))) return null;
+      const py = r(ppd * v.n("yr"), 1);
+      return { value: `${py} pack-years`, detail: py >= 20 ? "≥ 20 pack-years: annual low-dose CT if age 50–80 and current smoker or quit within 15 years." : "Below the 20 pack-year lung cancer screening threshold.", tone: py >= 20 ? "warn" : "info" };
+    },
+    reference: "USPSTF. JAMA 2021;325(10):962-970"
+  },
+  {
+    id: "pf-ratio", number: 12, name: "Horowitz Index for Lung Function (P/F Ratio)", purpose: "Assesses oxygenation, esp. intubated patients", kind: "calculator",
+    keywords: ["p/f ratio", "pf ratio", "horowitz", "pao2/fio2", "oxygenation", "ards"],
+    fields: [num("pao2", "PaO2", "mmHg"), num("fio2", "FiO2 (fraction or %)"), num("peep", "PEEP/CPAP (optional)", "cmH2O")],
+    compute: (v) => {
+      if (!ok(v.n("pao2"), v.n("fio2"))) return null;
+      const pf = Math.round(v.n("pao2") / fio2(v.n("fio2")));
+      const peep = v.n("peep") >= 5;
+      const [d, tone]: [string, Tone] = pf > 300 ? ["Normal is about 400–500.", "ok"] : pf > 200 ? [`Impaired oxygenation${peep ? "; mild ARDS range (Berlin)" : ""}.`, "warn"] : pf > 100 ? [`Impaired oxygenation${peep ? "; moderate ARDS range (Berlin)" : ""}.`, "danger"] : [`Severe impairment${peep ? "; severe ARDS range (Berlin)" : ""}.`, "danger"];
+      return { value: `P/F ${pf} mmHg`, detail: `${d}${!peep && pf <= 300 ? " ARDS staging needs PEEP/CPAP ≥ 5." : ""}`, tone };
+    },
+    reference: "Horovitz JH et al. Arch Surg 1974;108(3):349-355; ARDS Definition Task Force. JAMA 2012;307(23):2526-2533"
+  },
+  {
+    id: "years-pe", number: 13, name: "YEARS Algorithm for Pulmonary Embolism (PE)", purpose: "Rules out PE incl. in pregnancy", kind: "score",
+    keywords: ["years", "years algorithm", "pulmonary embolism", "pe", "d-dimer", "pregnancy"],
+    fields: [chk("dvt", "Clinical signs of DVT"), chk("hem", "Haemoptysis"), chk("likely", "PE the most likely diagnosis"), num("dd", "D-dimer", "ng/mL FEU")],
+    compute: (v) => {
+      if (!ok(v.n("dd"))) return null;
+      const n = v.total(), cut = n === 0 ? 1000 : 500;
+      return v.n("dd") < cut
+        ? { value: "PE excluded", detail: `${n} YEARS items, D-dimer < ${cut}: no imaging.`, tone: "ok" }
+        : { value: "CTPA indicated", detail: `${n} YEARS items, D-dimer ≥ ${cut}.${v.c("dvt") ? " In pregnancy, compression ultrasound first; treat if DVT confirmed." : ""}`, tone: "warn" };
+    },
+    reference: "van der Hulle T et al. Lancet 2017;390(10091):289-297; van der Pol LM et al. N Engl J Med 2019;380(12):1139-1149"
+  },
+  {
+    id: "age-adjusted-d-dimer", number: 14, name: "Age-Adjusted D-dimer for Venous Thromboembolism (VTE)", purpose: "Age-adjusted D-dimer cutoff for age 50+", kind: "calculator",
+    keywords: ["d-dimer", "age-adjusted", "vte", "pulmonary embolism", "dvt", "adjust-pe"],
+    fields: [num("age", "Age", "years"), sel("u", "Assay units", [["FEU (ng/mL)", 0], ["DDU (ng/mL)", 1]]), num("dd", "Measured D-dimer (optional)", "ng/mL")],
+    compute: (v) => {
+      const age = v.n("age"), u = v.s("u");
+      if (!ok(age) || !Number.isFinite(u)) return null;
+      const cut = age <= 50 ? (u ? 250 : 500) : age * (u ? 5 : 10);
+      const dd = v.n("dd");
+      if (!Number.isFinite(dd)) return { value: `Cut-off ${cut} ng/mL`, detail: "For low or intermediate (unlikely) pre-test probability only.", tone: "info" };
+      return dd < cut ? { value: "Below cut-off", detail: `${dd} < ${cut} ng/mL: VTE excluded without imaging.`, tone: "ok" } : { value: "At or above cut-off", detail: `${dd} ≥ ${cut} ng/mL: proceed to imaging.`, tone: "warn" };
+    },
+    reference: "Righini M et al. JAMA 2014;311(11):1117-1124"
+  },
+  reuse(toxicology, "abg-analyzer", "pulm-abg-analyzer", 15),
+  reuse(anesthesiology, "sofa-2", "pulm-sofa-2", 16),
+  {
+    id: "copd-cat", number: 17, name: "COPD Assessment Test (CAT)", purpose: "Impact of COPD symptoms on health", kind: "score",
+    keywords: ["cat", "copd assessment test", "copd", "symptoms", "gold"],
+    fields: [["c1", "Cough"], ["c2", "Phlegm"], ["c3", "Chest tightness"], ["c4", "Breathless on a hill or one flight of stairs"], ["c5", "Limited activities at home"], ["c6", "Not confident leaving home"], ["c7", "Does not sleep soundly"], ["c8", "No energy"]].map(([k, l], i) => sel(k, `${i + 1}. ${l}`, [0, 1, 2, 3, 4, 5].map((n) => [n === 0 ? "0 (best)" : n === 5 ? "5 (worst)" : String(n), n] as [string, number]))),
+    compute: points([[9, "0–9: low impact.", "ok"], [20, "10–20: medium impact (GOLD: more symptoms).", "warn"], [30, "21–30: high impact.", "danger"], [40, "31–40: very high impact.", "danger"]]),
+    reference: "Jones PW et al. Eur Respir J 2009;34(3):648-654"
+  },
+  {
+    id: "rox-index", number: 18, name: "ROX Index for Intubation after HFNC", purpose: "Predicts HFNC failure / intubation", kind: "calculator",
+    keywords: ["rox", "rox index", "hfnc", "high-flow nasal cannula", "intubation", "respiratory failure"],
+    fields: [num("spo2", "SpO2", "%"), num("fio2", "FiO2 (fraction or %)"), num("rr", "Respiratory rate", "/min"), sel("h", "Hours since HFNC start", [["2 h", 2.85], ["6 h", 3.47], ["12 h", 3.85]])],
+    compute: (v) => {
+      if (!ok(v.n("spo2"), v.n("fio2"), v.n("rr")) || !Number.isFinite(v.s("h"))) return null;
+      const x = r(v.n("spo2") / fio2(v.n("fio2")) / v.n("rr"), 2);
+      return x >= 4.88 ? { value: `ROX ${x}`, detail: "≥ 4.88: lower risk of intubation (HFNC success likely).", tone: "ok" } : x < v.s("h") ? { value: `ROX ${x}`, detail: `< ${v.s("h")} at this time point: high risk of HFNC failure; consider intubation.`, tone: "danger" } : { value: `ROX ${x}`, detail: "Indeterminate: reassess within 1–2 h.", tone: "warn" };
+    },
+    reference: "Roca O et al. Am J Respir Crit Care Med 2019;199(11):1368-1376"
+  },
+  reuse(anesthesiology, "gupta-resp-failure", "pulm-gupta-resp-failure", 20),
+  reuse(obgyn, "geneva-revised", "pulm-geneva-revised", 21),
+  reuse(obgyn, "aa-gradient", "pulm-aa-gradient", 22),
+  {
+    id: "spesi", number: 23, name: "Simplified PESI (Pulmonary Embolism Severity Index)", purpose: "30-day PE outcome, fewer criteria", kind: "score",
+    keywords: ["spesi", "simplified pesi", "pulmonary embolism", "pe", "mortality", "outpatient"],
+    fields: [chk("age", "Age > 80"), chk("ca", "History of cancer"), chk("cp", "Chronic cardiopulmonary disease"), chk("hr", "Heart rate ≥ 110"), chk("sbp", "Systolic BP < 100"), chk("sat", "SaO2 < 90%")],
+    compute: tally([[0, "0: low risk, 30-day mortality 1.1%; consider outpatient treatment.", "ok"], [6, "≥ 1: high risk, 30-day mortality 8.9%; ESC: assess RV and troponin.", "danger"]]),
+    reference: "Jimenez D et al. Arch Intern Med 2010;170(15):1383-1389"
+  },
+  reuse(radiology, "mayo-spn", "pulm-mayo-spn", 24),
+  reuse(anesthesiology, "gupta-pneumonia", "pulm-gupta-pneumonia", 25),
+  {
+    id: "4peps", number: 26, name: "4-Level Pulmonary Embolism Clinical Probability Score (4PEPS)", purpose: "Clinical rule-out of PE", kind: "score",
+    keywords: ["4peps", "pulmonary embolism", "pe", "clinical probability", "d-dimer"],
+    fields: [sel("age", "Age", [["< 50 (−2)", -2], ["50–64 (−1)", -1], ["≥ 65 (0)", 0]]), chk("resp", "Chronic respiratory disease", -1), chk("hr", "Heart rate < 80", -1), chk("cp", "Chest pain and acute dyspnoea", 1), chk("male", "Male sex", 2), chk("est", "Current oestrogen use", 2), chk("vte", "Prior VTE", 2), chk("sync", "Syncope", 2), chk("imm", "Immobility within 4 weeks", 2), chk("sat", "O2 saturation < 95%", 3), chk("calf", "Calf pain and/or unilateral oedema", 3), chk("likely", "PE is the most likely diagnosis", 5)],
+    compute: points([[-1, "< 0: very low probability (< 2%); PE ruled out without testing.", "ok"], [5, "0–5: low (2–20%); PE ruled out if D-dimer < 1000 ng/mL.", "info"], [12, "6–12: moderate (20–65%); PE ruled out if D-dimer < age-adjusted cut-off.", "warn"], [23, "≥ 13: high (> 65%); imaging directly.", "danger"]]),
+    reference: "Roy PM et al. JAMA Cardiol 2021;6(6):669-677"
+  },
+  {
+    id: "4c-mortality", number: 27, name: "4C Mortality Score for COVID-19", purpose: "In-hospital COVID-19 mortality", kind: "score",
+    keywords: ["4c", "4c mortality", "covid-19", "covid", "isaric", "mortality"],
+    fields: [sel("age", "Age", [["< 50", 0], ["50–59", 2], ["60–69", 4], ["70–79", 6], ["≥ 80", 7]]), sel("sex", "Sex at birth", [["Female", 0], ["Male", 1]]), sel("com", "Comorbidities", [["0", 0], ["1", 1], ["≥ 2", 2]]), sel("rr", "Respiratory rate", [["< 20", 0], ["20–29", 1], ["≥ 30", 2]]), sel("sat", "SpO2 on room air", [["≥ 92%", 0], ["< 92%", 2]]), sel("gcs", "GCS", [["15", 0], ["< 15", 2]]), sel("urea", "Urea", [["< 7 mmol/L (BUN < 19.6)", 0], ["7–14 mmol/L", 1], ["> 14 mmol/L (BUN > 39.2)", 3]]), sel("crp", "CRP", [["< 50 mg/L", 0], ["50–99 mg/L", 1], ["≥ 100 mg/L", 2]])],
+    compute: points([[3, "0–3: low risk, in-hospital mortality 1.2%.", "ok"], [8, "4–8: intermediate, 9.9%.", "warn"], [14, "9–14: high, 31.4%.", "danger"], [21, "≥ 15: very high, 61.5%.", "danger"]]),
+    reference: "Knight SR et al. BMJ 2020;370:m3339"
+  },
+  reuse(neurology, "six-mwd", "pulm-six-mwd", 28),
+  {
+    id: "ais-inhalation", number: 29, name: "Abbreviated Injury Score (AIS) for Inhalation Injury", purpose: "Grades inhalation injury on bronchoscopy", kind: "score",
+    keywords: ["ais", "abbreviated injury score", "inhalation injury", "smoke", "burn", "bronchoscopy"],
+    fields: [sel("g", "Bronchoscopic findings", [["0 – No injury", 0], ["1 – Mild: patchy erythema, soot, bronchorrhoea or obstruction", 1], ["2 – Moderate: moderate erythema, soot, bronchorrhoea or obstruction", 2], ["3 – Severe: friability, copious soot, bronchorrhoea or obstruction", 3], ["4 – Massive: sloughing, necrosis, endoluminal obliteration", 4]])],
+    compute: (v) => {
+      const g = v.s("g");
+      if (!Number.isFinite(g)) return null;
+      return { value: `Grade ${g}`, detail: g >= 3 ? "Grades 3–4: worse oxygenation, longer ventilation and higher mortality." : "Combine with history, exam, carboxyhaemoglobin and burn size.", tone: g >= 3 ? "danger" : g >= 1 ? "warn" : "ok" };
+    },
+    reference: "Endorf FW, Gamelli RL. J Burn Care Res 2007;28(1):80-83"
+  },
+  {
+    id: "adhere", number: 31, name: "Acute Decompensated Heart Failure National Registry (ADHERE) Algorithm", purpose: "In-hospital heart failure mortality", kind: "score",
+    keywords: ["adhere", "heart failure", "adhf", "in-hospital mortality", "bun", "creatinine"],
+    fields: [num("bun", "BUN", "mg/dL"), num("sbp", "Systolic BP", "mmHg"), num("cr", "Creatinine", "mg/dL")],
+    compute: (v) => {
+      if (!ok(v.n("bun"), v.n("sbp"))) return null;
+      const bun = v.n("bun"), sbp = v.n("sbp");
+      if (bun < 43) return sbp >= 115 ? { value: "Low risk", detail: "In-hospital mortality 2.1%.", tone: "ok" } : { value: "Intermediate risk 2", detail: "In-hospital mortality 5.5%.", tone: "warn" };
+      if (sbp >= 115) return { value: "Intermediate risk 1", detail: "In-hospital mortality 5.7–6.4%.", tone: "warn" };
+      if (!ok(v.n("cr"))) return null;
+      return v.n("cr") < 2.75 ? { value: "Intermediate risk 1", detail: "In-hospital mortality 5.7–6.4%.", tone: "warn" } : { value: "High risk", detail: "In-hospital mortality 21.9%.", tone: "danger" };
+    },
+    reference: "Fonarow GC et al. JAMA 2005;293(5):572-580"
+  },
+  reuse(radiationOncology, "nsclc-adjuvant", "pulm-nsclc-adjuvant", 32),
+  reuse(allergy, "airq", "pulm-airq", 34),
+  reuse(tools, "api", "pulm-api", 35),
+  {
+    id: "bap-65", number: 36, name: "BAP-65 Score for Acute Exacerbation of COPD", purpose: "Mortality in COPD exacerbation", kind: "score",
+    keywords: ["bap-65", "copd", "copd exacerbation", "aecopd", "mortality", "mechanical ventilation"],
+    fields: [chk("b", "BUN ≥ 25 mg/dL"), chk("a", "Altered mental status"), chk("p", "Pulse ≥ 109"), chk("age", "Age ≥ 65", 0)],
+    compute: (v) => {
+      const n = cnt(v, ["b", "a", "p"]);
+      const cls = n === 0 ? (v.c("age") ? 2 : 1) : n + 2;
+      const [m, mv] = [["0.3%", "0.4%"], ["1.0%", "2.2%"], ["2.2%", "5.6%"], ["6.4%", "14.3%"], ["14.1%", "27.6%"]][cls - 1];
+      return { value: `Class ${["I", "II", "III", "IV", "V"][cls - 1]}`, detail: `In-hospital mortality ${m}; mechanical ventilation ${mv}.`, tone: cls <= 2 ? "ok" : cls === 3 ? "warn" : "danger" };
+    },
+    reference: "Tabak YP et al. Arch Intern Med 2009;169(17):1595-1602; Shorr AF et al. Chest 2011;140(5):1177-1183"
+  },
+  {
+    id: "berlin-ards", number: 37, name: "Berlin Criteria for Acute Respiratory Distress Syndrome", purpose: "Diagnostic criteria for ARDS", kind: "score",
+    keywords: ["berlin", "ards", "acute respiratory distress syndrome", "p/f ratio", "peep"],
+    fields: [chk("t", "Within 1 week of insult or new/worsening symptoms"), chk("img", "Bilateral opacities not explained by effusion, collapse or nodules"), chk("org", "Not fully explained by cardiac failure or fluid overload"), chk("peep", "PEEP or CPAP ≥ 5 cmH2O"), num("pao2", "PaO2", "mmHg"), num("fio2", "FiO2 (fraction or %)")],
+    compute: (v) => {
+      if (!ok(v.n("pao2"), v.n("fio2"))) return null;
+      const pf = Math.round(v.n("pao2") / fio2(v.n("fio2")));
+      if (!(v.c("t") && v.c("img") && v.c("org") && v.c("peep")) || pf > 300) return { value: "Criteria not met", detail: `P/F ${pf}. Not ARDS by the Berlin definition.`, tone: "ok" };
+      const [lab, m]: [string, string] = pf > 200 ? ["Mild", "27%"] : pf > 100 ? ["Moderate", "32%"] : ["Severe", "45%"];
+      return { value: `${lab} ARDS`, detail: `P/F ${pf}; mortality about ${m}.`, tone: pf > 200 ? "warn" : "danger" };
+    },
+    reference: "ARDS Definition Task Force. JAMA 2012;307(23):2526-2533"
+  },
+  {
+    id: "bode", number: 38, name: "BODE Index for COPD Survival", purpose: "Survival in COPD", kind: "score",
+    keywords: ["bode", "copd", "survival", "fev1", "6-minute walk", "mmrc"],
+    fields: [sel("f", "FEV1 % predicted", [["≥ 65", 0], ["50–64", 1], ["36–49", 2], ["≤ 35", 3]]), sel("w", "6-minute walk distance", [["≥ 350 m", 0], ["250–349 m", 1], ["150–249 m", 2], ["≤ 149 m", 3]]), sel("m", "mMRC dyspnoea grade", [["0–1", 0], ["2", 1], ["3", 2], ["4", 3]]), sel("b", "BMI", [["> 21", 0], ["≤ 21", 1]])],
+    compute: points([[2, "0–2: 4-year survival about 80%.", "ok"], [4, "3–4: about 67%.", "info"], [6, "5–6: about 57%.", "warn"], [10, "7–10: about 18%.", "danger"]]),
+    reference: "Celli BR et al. N Engl J Med 2004;350(10):1005-1012"
+  },
+  reuse(cardiothoracic, "bova", "pulm-bova", 39),
+  {
+    id: "cpis", number: 41, name: "Clinical Pulmonary Infection Score (CPIS) for Ventilator-Associated Pneumonia (VAP)", purpose: "Aids VAP diagnosis", kind: "score",
+    keywords: ["cpis", "vap", "ventilator-associated pneumonia", "pneumonia", "icu", "antibiotics"],
+    fields: [sel("t", "Temperature", [["36.5–38.4 °C", 0], ["38.5–38.9 °C", 1], ["≥ 39 or ≤ 36 °C", 2]]), sel("w", "WBC", [["4–11 × 10⁹/L", 0], ["< 4 or > 11", 1]]), chk("band", "Band forms ≥ 50%"), sel("s", "Tracheal secretions", [["None or rare", 0], ["Non-purulent, abundant", 1], ["Purulent", 2]]), sel("o", "PaO2/FiO2", [["> 240 or ARDS", 0], ["≤ 240, no ARDS", 2]]), sel("x", "Chest X-ray", [["No infiltrate", 0], ["Diffuse or patchy", 1], ["Localised", 2]]),
+      sel("p", "At 72 h: progression of infiltrate", [["Not assessed / none", 0], ["Progression (not CHF/ARDS)", 2]]), sel("c", "At 72 h: tracheal aspirate culture", [["Not assessed / none or light", 0], ["Moderate–heavy pathogenic growth", 1]]), chk("gram", "Same bacteria on Gram stain")],
+    compute: points([[6, "≤ 6: VAP less likely; if still ≤ 6 at day 3, consider stopping antibiotics.", "ok"], [12, "> 6: suggests VAP.", "danger"]]),
+    reference: "Pugin J et al. Am Rev Respir Dis 1991;143(5 Pt 1):1121-1129; Singh N et al. Am J Respir Crit Care Med 2000;162(2):505-511"
+  },
+  {
+    id: "chosen", number: 43, name: "COVID Home Safely Now (CHOSEN) Risk Score for COVID-19", purpose: "Suitability for discharge in COVID-19", kind: "score",
+    keywords: ["chosen", "covid-19", "covid", "discharge", "albumin"],
+    fields: [sel("age", "Age", [["18–45", 5], ["46–59", 2], ["60–73", 1], ["> 73", 0]]), sel("sat", "SpO2", [["< 94%", 0], ["94–96%", 9], ["97–98%", 14], ["> 98%", 21]]), sel("alb", "Albumin", [["Not available", -1], ["< 2.8 g/dL", 0], ["2.8–3.3 g/dL", 5], ["3.4–3.7 g/dL", 15], ["> 3.7 g/dL", 29]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const base = v.s("age") + v.s("sat"), alb = v.s("alb");
+      if (alb < 0) return base > 19 ? { value: `${base} points (modified)`, detail: "> 19: likely suitable for discharge with home monitoring.", tone: "ok" } : { value: `${base} points (modified)`, detail: "≤ 19: consider admission or advanced outpatient monitoring.", tone: "warn" };
+      const t = base + alb;
+      return t >= 30 ? { value: `${t} points`, detail: "≥ 30: consider discharge with home monitoring and return instructions.", tone: "ok" } : { value: `${t} points`, detail: "< 30: consider admission or advanced outpatient monitoring.", tone: "warn" };
+    },
+    reference: "Levine DM et al. J Gen Intern Med 2021;36(2):529-534"
+  },
+  {
+    id: "corc", number: 45, name: "COVID-19 Rule Out Criteria (CORC) Score", purpose: "Probability of SARS-CoV-2 infection", kind: "score",
+    keywords: ["corc", "covid-19", "covid", "sars-cov-2", "rule out", "testing"],
+    fields: [chk("age", "Age > 50"), chk("fev", "Reported fever"), chk("my", "Muscle aches"), chk("tas", "Loss of taste or smell"), chk("cough", "Dry cough"), chk("hh", "Household contact with COVID-19"), chk("sat", "Triage SpO2 < 95%"), chk("temp", "Measured temperature > 37.5 °C"), chk("blk", "Black race (optional)"), chk("hisp", "Hispanic or Latino (optional)"), chk("wht", "White race (optional)", -1), chk("noexp", "No known COVID-19 exposure", -1), chk("smk", "Current smoker", -1)],
+    compute: tally([[0, "≤ 0: negative; low probability, testing may be deferred depending on prevalence.", "ok"], [4, "≥ 1: cannot rule out; test.", "warn"], [10, "≥ 5: probability of infection > 75%.", "danger"]]),
+    reference: "Kline JA et al. PLoS One 2021;16(3):e0248438"
+  },
+  guide("acep-cap", 47, "Critical Issues in the Management of Adult Patients Presenting to the Emergency Department With Community-Acquired Pneumonia", "ACEP CAP guideline", ["acep", "community-acquired pneumonia", "cap", "psi", "blood cultures", "lung ultrasound"], [
+    "Discharge decisions (Level B): use a validated rule, PSI preferred over CURB-65, together with clinical judgement; SMART-COP and CURB-65 may help but are less validated for discharge (Level C).",
+    "Blood cultures (Level C): do not routinely obtain in immunocompetent adults admitted to a non-ICU setting, unless risk factors for resistant organisms or severe disease.",
+    "Lung ultrasound (Level C): may be used as an adjunct to chest X-ray by experienced clinicians.",
+    "Corticosteroids (Level C): do not routinely use in outpatients with CAP.",
+  ], "ACEP Clinical Policy. Ann Emerg Med 2021;77(1):e1-e57"),
+  {
+    id: "dash-vte", number: 48, name: "DASH Prediction Score for Recurrent VTE", purpose: "Recurrence risk after first VTE", kind: "score",
+    keywords: ["dash", "recurrent vte", "unprovoked vte", "anticoagulation duration", "d-dimer"],
+    fields: [chk("dd", "Abnormal D-dimer 1 month after stopping anticoagulation", 2), chk("age", "Age ≤ 50", 1), chk("male", "Male sex", 1), chk("horm", "VTE associated with hormonal therapy (women)", -2)],
+    compute: tally([[1, "≤ 1: 3.1%/year; consider stopping anticoagulation.", "ok"], [2, "2: 6.4%/year.", "warn"], [4, "≥ 3: 12.3%/year; consider indefinite anticoagulation.", "danger"]]),
+    reference: "Tosetto A et al. J Thromb Haemost 2012;10(6):1019-1025"
+  },
+  {
+    id: "decaf", number: 49, name: "DECAF Score for Acute Exacerbation of COPD", purpose: "In-hospital mortality in COPD exacerbation", kind: "score",
+    keywords: ["decaf", "copd", "copd exacerbation", "aecopd", "mortality"],
+    fields: [sel("d", "Dyspnoea (eMRCD)", [["eMRCD 1–4", 0], ["5a: housebound, independent with washing/dressing", 1], ["5b: housebound and dependent", 2]]), chk("e", "Eosinophils < 0.05 × 10⁹/L"), chk("c", "Consolidation on chest X-ray"), chk("a", "pH < 7.30"), chk("f", "Atrial fibrillation")],
+    compute: points([[1, "0–1: low risk, 1.4%; consider early supported discharge.", "ok"], [2, "2: intermediate, 8.4%.", "warn"], [6, "3–6: high risk, 34.6%; consider escalation or early palliative discussion.", "danger"]]),
+    reference: "Steer J et al. Thorax 2012;67(11):970-976"
+  },
+  reuse(radiationOncology, "la-nsclc-rt", "pulm-la-nsclc-rt", 50),
+  reuse(anesthesiology, "drip", "pulm-drip", 51),
+  reuse(palliative, "du-bois-ipf", "pulm-du-bois-ipf", 52),
+  reuse(neurology, "delta-p", "pulm-delta-p", 53),
+  reuse(anesthesiology, "egri", "pulm-egri", 54),
+  {
+    id: "fleischner", number: 56, name: "Fleischner Society Guidelines for Incidental Pulmonary Nodules", purpose: "Management of incidental lung nodules", kind: "score",
+    keywords: ["fleischner", "pulmonary nodule", "lung nodule", "incidental nodule", "ground glass", "ct follow-up"],
+    fields: [sel("type", "Nodule type", [["Solid", 0], ["Part-solid", 1], ["Ground glass", 2]]), sel("n", "Number", [["Single", 0], ["Multiple", 1]]), sel("sz", "Size (mean diameter)", [["< 6 mm", 0], ["6–8 mm", 1], ["> 8 mm", 2]]), sel("risk", "Patient risk", [["Low", 0], ["High", 1]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const [t, n, sz, hi] = [v.s("type"), v.s("n"), v.s("sz"), v.s("risk") === 1];
+      let rec: string;
+      if (t === 0) {
+        rec = n === 0
+          ? [hi ? "Optional CT at 12 months." : "No routine follow-up.", hi ? "CT at 6–12 months, then at 18–24 months." : "CT at 6–12 months, then consider CT at 18–24 months.", "Consider CT at 3 months, PET/CT or tissue sampling."][sz]
+          : [hi ? "Optional CT at 12 months." : "No routine follow-up.", hi ? "CT at 3–6 months, then at 18–24 months." : "CT at 3–6 months, then consider CT at 18–24 months.", "CT at 3–6 months, then consider CT at 18–24 months."][sz];
+      } else if (n === 1) {
+        rec = sz === 0 ? "CT at 3–6 months; if stable, consider CT at 2 and 4 years." : "CT at 3–6 months; manage by the most suspicious nodule.";
+      } else if (t === 2) {
+        rec = sz === 0 ? "No routine follow-up." : "CT at 6–12 months to confirm persistence, then every 2 years until 5 years.";
+      } else {
+        rec = sz === 0 ? "No routine follow-up." : "CT at 3–6 months; if unchanged and solid part < 6 mm, annual CT for 5 years. Solid part ≥ 6 mm: highly suspicious.";
+      }
+      return { value: rec, detail: "Incidental nodules in adults ≥ 35 only; not for screening, known cancer or immunosuppression.", tone: "info" };
+    },
+    reference: "MacMahon H et al. Radiology 2017;284(1):228-243"
+  },
+  reuse(obgyn, "vaco", "pulm-vaco-patients", 57),
+  reuse(palliative, "gap-ipf", "pulm-gap-ipf", 58),
+  {
+    id: "gold-copd", number: 59, name: "Global Initiative for Obstructive Lung Disease (GOLD) Criteria for COPD", purpose: "Stages COPD and guides treatment", kind: "score",
+    keywords: ["gold", "copd", "spirometry", "fev1", "abe", "inhaler", "laba", "lama"],
+    fields: [num("ratio", "Post-bronchodilator FEV1/FVC (ratio)"), num("fev1", "FEV1 % predicted", "%"), num("mod", "Moderate exacerbations in past year", "/year"), chk("hosp", "Any exacerbation leading to hospital admission"), num("mmrc", "mMRC grade (0–4, optional)"), num("cat", "CAT score (0–40, optional)")],
+    compute: (v) => {
+      if (!ok(v.n("ratio"), v.n("fev1"))) return null;
+      if (v.n("ratio") >= 0.7) return { value: "COPD not confirmed", detail: "FEV1/FVC ≥ 0.70 after bronchodilator.", tone: "ok" };
+      const f = v.n("fev1"), g = f >= 80 ? 1 : f >= 50 ? 2 : f >= 30 ? 3 : 4;
+      const mod = opt(v, "mod"), mm = opt(v, "mmrc"), cat = opt(v, "cat");
+      let grp = "", tx = "";
+      if (mod >= 2 || v.c("hosp")) { grp = "E"; tx = "LABA + LAMA; consider adding ICS if eosinophils ≥ 300/µL."; }
+      else if (Number.isFinite(mm) || Number.isFinite(cat)) {
+        const more = mm >= 2 || cat >= 10;
+        grp = more ? "B" : "A"; tx = more ? "LABA + LAMA." : "A bronchodilator (short- or long-acting).";
+      }
+      return { value: `GOLD ${g}${grp ? `, group ${grp}` : ""}`, detail: grp ? `Initial treatment: ${tx}` : "Enter exacerbations and mMRC or CAT to assign a group.", tone: g >= 3 || grp === "E" ? "danger" : "warn" };
+    },
+    reference: "GOLD Global Strategy for COPD (goldcopd.org)"
+  },
+  {
+    id: "gwtg-hf", number: 60, name: "GWTG-Heart Failure Risk Score", purpose: "In-hospital heart failure mortality", kind: "score",
+    keywords: ["gwtg", "get with the guidelines", "heart failure", "in-hospital mortality"],
+    fields: [num("sbp", "Systolic BP", "mmHg"), num("bun", "BUN", "mg/dL"), num("na", "Sodium", "mmol/L"), num("age", "Age", "years"), num("hr", "Heart rate", "bpm"), chk("copd", "COPD", 2), chk("blk", "Black race", -3)],
+    compute: (v) => {
+      if (!ok(v.n("sbp"), v.n("bun"), v.n("na"), v.n("age"), v.n("hr"))) return null;
+      const sbp = Math.max(0, v.n("sbp"));
+      const ps = sbp >= 190 ? 0 : sbp < 60 ? 28 : [26, 24, 21, 19, 17, 15, 13, 11, 9, 8, 6, 4, 2][Math.floor((sbp - 60) / 10)];
+      const pb = tier(v.n("bun"), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100], [0, 2, 4, 6, 8, 9, 11, 13, 15, 17, 19]);
+      const pn = tier(v.n("na"), [130, 133, 136, 139], [4, 3, 2, 1, 0]);
+      const pa = tier(v.n("age"), [20, 30, 40, 50, 60, 70, 80, 90, 100], [0, 3, 6, 8, 11, 14, 17, 19, 22, 25]);
+      const ph = tier(v.n("hr"), [80, 85, 90, 95, 100, 105], [0, 1, 3, 4, 5, 6, 8]);
+      const t = ps + pb + pn + pa + ph + v.total();
+      const m = t <= 33 ? "< 1%" : t <= 50 ? "1–5%" : t <= 57 ? "5–10%" : t <= 61 ? "10–15%" : t <= 65 ? "15–20%" : t <= 70 ? "20–30%" : t <= 74 ? "30–40%" : t <= 78 ? "40–50%" : "> 50%";
+      return { value: `${t} points`, detail: `In-hospital mortality ${m}.`, tone: t <= 33 ? "ok" : t <= 50 ? "warn" : "danger" };
+    },
+    reference: "Peterson PN et al. Circ Cardiovasc Qual Outcomes 2010;3(1):25-32"
+  },
+  {
+    id: "hacor", number: 61, name: "HACOR Score", purpose: "Predicts NIV failure in hypoxaemia", kind: "score",
+    keywords: ["hacor", "niv", "noninvasive ventilation", "niv failure", "hypoxaemia", "intubation"],
+    fields: [num("hr", "Heart rate (1 h on NIV)", "bpm"), num("ph", "pH"), num("gcs", "GCS"), num("pf", "PaO2/FiO2", "mmHg"), num("rr", "Respiratory rate", "/min")],
+    compute: (v) => {
+      if (!ok(v.n("hr"), v.n("ph"), v.n("gcs"), v.n("pf"), v.n("rr"))) return null;
+      const t = (v.n("hr") >= 121 ? 1 : 0) + tier(v.n("ph"), [7.25, 7.3, 7.35], [4, 3, 2, 0]) + tier(v.n("gcs"), [11, 13, 15], [10, 5, 2, 0]) + tier(v.n("pf"), [101, 126, 151, 176, 201], [6, 5, 4, 3, 2, 0]) + tier(v.n("rr"), [31, 36, 41, 46], [0, 1, 2, 3, 4]);
+      return t <= 5 ? { value: `${t} points · Low risk`, detail: "NIV failure about 18%: continue NIV with monitoring.", tone: "ok" } : { value: `${t} points · High risk`, detail: "NIV failure > 80%: consider early intubation (within 12 h).", tone: "danger" };
+    },
+    reference: "Duan J et al. Intensive Care Med 2017;43(2):192-199"
+  },
+  reuse(tools, "heaven", "pulm-heaven", 62),
+  reuse(cardiothoracic, "hestia", "pulm-hestia", 63),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "pulm-hfa-icos-raf-mek", 64),
+  reuse(allergy, "irae-pneumonitis", "pulm-irae-pneumonitis", 65),
+  {
+    id: "impede-vte", number: 66, name: "IMPEDE-VTE", purpose: "VTE risk in multiple myeloma", kind: "score",
+    keywords: ["impede", "impede-vte", "multiple myeloma", "vte", "thromboprophylaxis", "lenalidomide"],
+    fields: [chk("i", "Immunomodulatory drug", 4), chk("m", "BMI ≥ 25", 1), chk("p", "Pelvic, hip or femur fracture", 4), chk("e", "Erythropoiesis-stimulating agent", 1), chk("d", "Doxorubicin", 3), sel("dex", "Dexamethasone", [["None", 0], ["Low dose (≤ 160 mg/month)", 2], ["High dose (> 160 mg/month)", 4]]), chk("asian", "Asian/Pacific Islander", -3), chk("v", "VTE before myeloma", 5), chk("t", "Tunnelled line or central catheter", 2), sel("pro", "Existing thromboprophylaxis", [["None", 0], ["Therapeutic LMWH or warfarin", -4], ["Prophylactic LMWH or aspirin", -3]])],
+    compute: points([[3, "≤ 3: low risk; NCCN: consider aspirin 81–325 mg daily.", "ok"], [7, "4–7: intermediate risk; consider LMWH, DOAC, fondaparinux or warfarin.", "warn"], [30, "≥ 8: high risk; anticoagulant prophylaxis.", "danger"]]),
+    reference: "Sanfilippo KM et al. Am J Hematol 2019;94(11):1176-1184"
+  },
+  {
+    id: "improve-bleeding", number: 67, name: "IMPROVE Bleeding Risk Score", purpose: "Bleeding risk at admission", kind: "score",
+    keywords: ["improve", "bleeding risk", "medical inpatients", "thromboprophylaxis", "anticoagulation"],
+    fields: [chk("ulc", "Active gastroduodenal ulcer", 4.5), chk("bl", "Bleeding in 3 months before admission", 4), chk("plt", "Platelets < 50 × 10⁹/L", 4), sel("age", "Age", [["< 40", 0], ["40–84", 1.5], ["≥ 85", 3.5]]), chk("hep", "Hepatic failure (INR > 1.5)", 2.5), sel("gfr", "GFR", [["≥ 60", 0], ["30–59", 1], ["< 30", 2.5]]), chk("icu", "ICU or CCU admission", 2.5), chk("cvc", "Central venous catheter", 2), chk("rh", "Rheumatic disease", 2), chk("ca", "Current cancer", 2), chk("male", "Male sex", 1)],
+    compute: points([[6.5, "< 7: lower risk; major bleeding about 0.4%.", "ok"], [40, "≥ 7: high risk; major bleeding about 4.1%; favour mechanical prophylaxis.", "danger"]]),
+    reference: "Decousus H et al. Chest 2011;139(1):69-79"
+  },
+  {
+    id: "improve-vte", number: 68, name: "IMPROVE Risk Score for Venous Thromboembolism (VTE)", purpose: "3-month VTE risk in inpatients", kind: "score",
+    keywords: ["improve", "vte risk", "medical inpatients", "thromboprophylaxis"],
+    fields: [chk("vte", "Previous VTE", 3), chk("thr", "Known thrombophilia", 2), chk("par", "Current lower-limb paralysis", 2), chk("ca", "Current cancer", 2), chk("imm", "Immobilised ≥ 7 days", 1), chk("icu", "ICU/CCU stay", 1), chk("age", "Age > 60", 1)],
+    compute: tally([[1, "0–1: low risk; pharmacological prophylaxis not usually warranted.", "ok"], [3, "2–3: moderate risk; consider prophylaxis.", "warn"], [12, "≥ 4: high risk; pharmacological prophylaxis unless contraindicated.", "danger"]]),
+    reference: "Spyropoulos AC et al. Chest 2011;140(3):706-714"
+  },
+  {
+    id: "improvedd", number: 69, name: "IMPROVEDD Risk Score for Venous Thromboembolism (VTE)", purpose: "Inpatient VTE risk with D-dimer", kind: "score",
+    keywords: ["improvedd", "improve", "d-dimer", "vte risk", "thromboprophylaxis"],
+    fields: [chk("vte", "Previous VTE", 3), chk("thr", "Known thrombophilia", 2), chk("par", "Current lower-limb paralysis", 2), chk("ca", "Current cancer", 2), chk("imm", "Immobilised ≥ 7 days", 1), chk("icu", "ICU/CCU stay", 1), chk("age", "Age > 60", 1), chk("dd", "D-dimer ≥ 2 × ULN", 2)],
+    compute: tally([[1, "< 2: low risk; pharmacological prophylaxis not warranted.", "ok"], [3, "≥ 2: increased risk; start pharmacological or mechanical prophylaxis.", "warn"], [14, "≥ 4: high risk; consider extended-duration prophylaxis.", "danger"]]),
+    reference: "Gibson CM et al. TH Open 2017;1(1):e56-e65"
+  },
+  reuse(tools, "paxlovid", "pulm-paxlovid", 70),
+  reuse(rehab, "katz-adl", "pulm-katz-adl", 71),
+  reuse(radiationOncology, "khorana", "pulm-khorana", 72),
+  {
+    id: "lace-index", number: 73, name: "LACE Index for Readmission", purpose: "30-day readmission or death", kind: "score",
+    keywords: ["lace", "readmission", "30-day readmission", "discharge", "charlson"],
+    fields: [sel("l", "Length of stay", [["< 1 day", 0], ["1 day", 1], ["2 days", 2], ["3 days", 3], ["4–6 days", 4], ["7–13 days", 5], ["≥ 14 days", 7]]), chk("a", "Acute (emergent) admission", 3), sel("c", "Charlson comorbidity index", [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["≥ 4", 5]]), sel("e", "ED visits in previous 6 months", [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["≥ 4", 4]])],
+    compute: points([[4, "0–4: low risk.", "ok"], [9, "5–9: moderate risk.", "warn"], [19, "≥ 10: high risk of 30-day death or readmission.", "danger"]]),
+    reference: "van Walraven C et al. CMAJ 2010;182(6):551-557"
+  },
+  reuse(radiology, "lent", "pulm-lent", 74),
+  {
+    id: "lips", number: 75, name: "Lung Injury Prediction Score (LIPS)", purpose: "Risk of acute lung injury", kind: "score",
+    keywords: ["lips", "lung injury prediction", "ards", "acute lung injury"],
+    fields: [chk("shock", "Shock", 2), chk("asp", "Aspiration", 2), chk("sep", "Sepsis", 1), chk("pna", "Pneumonia", 1.5), chk("spine", "Orthopaedic spine surgery", 1), chk("abd", "Acute abdomen surgery", 2), chk("card", "Cardiac surgery", 2.5), chk("aort", "Aortic vascular surgery", 3.5), chk("emerg", "Emergency surgery", 1.5), chk("tbi", "Traumatic brain injury", 2), chk("smoke", "Smoke inhalation", 2), chk("drown", "Near drowning", 2), chk("cont", "Lung contusion", 1.5), chk("frac", "Multiple fractures", 1.5), chk("etoh", "Alcohol abuse", 1), chk("obese", "BMI > 30", 1), chk("alb", "Hypoalbuminaemia", 1), chk("chemo", "Chemotherapy", 1), chk("fio2", "FiO2 > 0.35 (> 4 L/min)", 2), chk("rr", "Respiratory rate > 30", 1.5), chk("sat", "SpO2 < 95%", 1), chk("acid", "pH < 7.35", 1.5), chk("dm", "Diabetes mellitus (with sepsis)", -1)],
+    compute: (v) => {
+      const t = v.total() + (v.c("dm") && !v.c("sep") ? 1 : 0);
+      return t > 4 ? { value: `${t} points · High risk`, detail: "> 4: high risk of acute lung injury/ARDS (NPV 97% below this).", tone: "danger" } : { value: `${t} ${t === 1 ? "point" : "points"} · Low risk`, detail: "≤ 4: low risk of acute lung injury.", tone: "ok" };
+    },
+    reference: "Gajic O et al. Am J Respir Crit Care Med 2011;183(4):462-470"
+  },
+  {
+    id: "macocha", number: 76, name: "MACOCHA Score", purpose: "Difficult intubation in ICU", kind: "score",
+    keywords: ["macocha", "difficult intubation", "icu", "airway", "mallampati"],
+    fields: [chk("m", "Mallampati III or IV", 5), chk("a", "Obstructive sleep apnoea", 2), chk("c", "Reduced cervical spine mobility", 1), chk("o", "Mouth opening < 3 cm", 1), chk("coma", "Coma", 1), chk("h", "Severe hypoxaemia (SpO2 < 80%)", 1), chk("op", "Non-anaesthesiologist operator", 1)],
+    compute: tally([[2, "0–2: low risk of difficult intubation.", "ok"], [12, "≥ 3: high risk; difficult airway equipment, most experienced operator, video laryngoscope.", "danger"]]),
+    reference: "De Jong A et al. Am J Respir Crit Care Med 2013;187(8):832-839"
+  },
+  reuse(palliative, "manchester-sclc", "pulm-manchester-sclc", 77),
+  {
+    id: "mmrc", number: 78, name: "mMRC (Modified Medical Research Council) Dyspnea Scale", purpose: "Grades dyspnoea, esp. COPD", kind: "score",
+    keywords: ["mmrc", "dyspnoea", "dyspnea", "breathlessness", "copd", "gold"],
+    fields: [sel("g", "Breathlessness", [["0 – Only with strenuous exercise", 0], ["1 – Hurrying on the level or walking up a slight hill", 1], ["2 – Walks slower than peers, or stops at own pace", 2], ["3 – Stops after about 100 m or a few minutes", 3], ["4 – Too breathless to leave the house, or when dressing", 4]])],
+    compute: (v) => {
+      const g = v.s("g");
+      if (!Number.isFinite(g)) return null;
+      return { value: `Grade ${g}`, detail: g >= 2 ? "≥ 2: 'more symptoms' for GOLD group assessment." : "0–1: less breathless.", tone: g >= 2 ? "warn" : "ok" };
+    },
+    reference: "Bestall JC et al. Thorax 1999;54(7):581-586"
+  },
+  reuse(tools, "mapi", "pulm-mapi", 79),
+  reuse(anesthesiology, "mallampati", "pulm-mallampati", 80),
+  {
+    id: "mulbsta", number: 81, name: "MuLBSTA Score for Viral Pneumonia Mortality", purpose: "90-day viral pneumonia mortality", kind: "score",
+    keywords: ["mulbsta", "viral pneumonia", "pneumonia", "mortality", "covid-19"],
+    fields: [chk("mu", "Multilobe infiltrate", 5), chk("l", "Lymphocytes ≤ 0.8 × 10⁹/L", 4), chk("b", "Bacterial coinfection", 4), sel("s", "Smoking", [["Non-smoker", 0], ["Former smoker", 2], ["Active smoker", 3]]), chk("t", "Hypertension", 2), chk("a", "Age ≥ 60", 2)],
+    compute: points([[11, "0–11: low risk, 90-day mortality about 5.07%.", "ok"], [20, "≥ 12: high risk, about 33.92%.", "danger"]]),
+    reference: "Guo L et al. Front Microbiol 2019;10:2752"
+  },
+  reuse(cardiothoracic, "murray-lung", "pulm-murray-lung", 82),
+  {
+    id: "nivo-score", number: 83, name: "Noninvasive Ventilation Outcomes (NIVO) Score", purpose: "Mortality in COPD exacerbation on NIV", kind: "score",
+    keywords: ["nivo", "niv", "noninvasive ventilation", "copd", "mortality"],
+    fields: [chk("cons", "Consolidation on chest X-ray"), chk("gcs", "GCS ≤ 14"), chk("af", "Atrial fibrillation"), chk("ph", "pH < 7.25"), chk("late", "Acidaemia > 12 h after admission", 2), sel("mrc", "Extended MRC dyspnoea", [["1–4", 0], ["5a: housebound, independent", 2], ["5b: housebound and dependent", 3]])],
+    compute: points([[2, "0–2: low risk.", "ok"], [4, "3–4: medium risk.", "warn"], [6, "5–6: high risk.", "danger"], [9, "7–9: very high risk.", "danger"]]),
+    reference: "Hartley T et al. Eur Respir J 2021;58(2):2004042"
+  },
+  {
+    id: "ottawa-copd", number: 85, name: "Ottawa COPD Risk Scale", purpose: "30-day serious adverse events in ED COPD", kind: "score",
+    keywords: ["ottawa copd", "copd", "copd exacerbation", "emergency department", "admission"],
+    fields: [chk("cabg", "Prior CABG", 1), chk("pvd", "Prior intervention for peripheral vascular disease", 1), chk("intub", "Prior intubation for respiratory distress", 2), chk("hr", "Heart rate ≥ 110 on arrival", 2), chk("ill", "Too ill to do walk test after treatment", 2), chk("walk", "SaO2 < 90% or HR ≥ 120 on 3-minute walk", 2), chk("ecg", "Acute ischaemic ECG changes", 2), chk("cong", "Pulmonary congestion on chest X-ray", 1), chk("hb", "Haemoglobin < 10 g/dL", 3), chk("urea", "Urea ≥ 12 mmol/L (BUN ≥ 34)", 1), chk("co2", "Serum CO2 ≥ 35 mmol/L", 1)],
+    compute: tally([[0, "0: low risk.", "ok"], [2, "1–2: medium risk; consider admission.", "warn"], [4, "3–4: high risk; admit.", "danger"], [16, "≥ 5: very high risk; admit.", "danger"]]),
+    reference: "Stiell IG et al. CMAJ 2018;190(48):E1406-E1413"
+  },
+  reuse(tools, "oxygenation-index", "pulm-oxygenation-index", 86),
+  reuse(tools, "pars", "pulm-pars", 87),
+  reuse(tools, "pediatric-asthma-score", "pulm-pediatric-asthma-score", 88),
+  reuse(tools, "pass", "pulm-pass", 89),
+  reuse(tools, "pews", "pulm-pews", 90),
+  reuse(tools, "ett-size", "pulm-ett-size", 91),
+  reuse(tools, "ins-outs", "pulm-ins-outs", 92),
+  {
+    id: "piro-cap", number: 93, name: "PIRO Score for Community-Acquired Pneumonia", purpose: "ICU mortality in CAP", kind: "score",
+    keywords: ["piro", "severe cap", "community-acquired pneumonia", "icu", "mortality"],
+    fields: [chk("com", "COPD or immunocompromised"), chk("age", "Age > 70"), chk("bact", "Bacteraemia"), chk("multi", "Multilobar opacities"), chk("shock", "Shock"), chk("hyp", "PaO2/FiO2 < 150"), chk("arf", "Acute renal failure"), chk("ards", "ARDS")],
+    compute: tally([[2, "0–2: low risk.", "ok"], [3, "3: mild risk.", "warn"], [4, "4: high risk.", "danger"], [8, "5–8: very high risk.", "danger"]]),
+    reference: "Rello J et al. Crit Care Med 2009;37(2):456-462"
+  },
+  {
+    id: "preset", number: 94, name: "PREdiction of Survival on ECMO Therapy (PRESET) Score", purpose: "Survival after ECMO for ARDS", kind: "score",
+    keywords: ["preset", "ecmo", "ards", "vv-ecmo", "mortality"],
+    fields: [sel("map", "Mean arterial pressure", [["> 100", 0], ["91–100", 1], ["81–90", 2], ["71–80", 3], ["≤ 70", 4]]), sel("lac", "Lactate (mmol/L)", [["≤ 1.50", 0], ["1.51–3.00", 1], ["3.01–6.00", 2], ["6.01–10.00", 3], ["> 10.00", 4]]), sel("ph", "Arterial pH", [["> 7.300", 0], ["7.201–7.300", 1], ["7.101–7.200", 2], ["≤ 7.100", 3]]), sel("plt", "Platelets (× 10³/µL)", [["> 200", 0], ["101–200", 1], ["≤ 100", 2]]), sel("days", "Hospital days before ECMO", [["≤ 2", 0], ["3–7", 1], ["> 7", 2]])],
+    compute: points([[5, "Class I (0–5): ICU mortality 26%.", "ok"], [9, "Class II (6–9): 68%.", "warn"], [15, "Class III (10–15): 93%.", "danger"]]),
+    reference: "Hilder M et al. Crit Care 2017;21(1):301"
+  },
+  reuse(allergy, "piama", "pulm-piama", 95),
+  {
+    id: "priest", number: 96, name: "PRIEST COVID-19 Clinical Severity Score", purpose: "Adverse outcome in suspected COVID in ED", kind: "score",
+    keywords: ["priest", "covid-19", "covid", "emergency department", "triage", "disposition"],
+    fields: [sel("sex", "Sex", [["Female", 0], ["Male", 1]]), sel("age", "Age", [["16–49", 0], ["50–65", 2], ["66–80", 3], ["> 80", 4]]), sel("rr", "Respiratory rate", [["< 9", 3], ["9–11", 1], ["12–20", 0], ["21–24", 2], ["> 24", 3]]), sel("sat", "SpO2", [["> 95%", 0], ["94–95%", 1], ["92–93%", 2], ["< 92%", 3]]), sel("hr", "Heart rate", [["< 41", 3], ["41–50", 1], ["51–90", 0], ["91–110", 1], ["111–130", 2], ["> 130", 3]]), sel("sbp", "Systolic BP", [["< 91", 3], ["91–100", 2], ["101–110", 1], ["111–219", 0], ["> 219", 3]]), sel("t", "Temperature (°C)", [["< 35.1", 3], ["35.1–36.0", 1], ["36.1–38.0", 0], ["38.1–39.0", 1], ["> 39.0", 2]]), sel("alert", "Alertness", [["Alert", 0], ["Confused or not alert", 3]]), sel("o2", "Inspired oxygen", [["Air", 0], ["Supplemental O2", 2]]), sel("ps", "Performance status", [["Unrestricted", 0], ["Limited strenuous activity", 1], ["Limited activity, can self-care", 2], ["Limited self-care", 3], ["Bed or chair bound", 4]])],
+    compute: points([[4, "≤ 4: low risk; may be suitable for discharge.", "ok"], [29, "> 4: higher risk of death or organ support; consider admission.", "danger"]]),
+    reference: "Goodacre S et al. PLoS One 2021;16(1):e0245840"
+  },
+  {
+    id: "qcsi", number: 98, name: "Quick COVID-19 Severity Index (qCSI)", purpose: "24-h critical respiratory illness risk in COVID", kind: "score",
+    keywords: ["qcsi", "quick covid-19 severity index", "covid-19", "covid", "respiratory failure"],
+    fields: [sel("rr", "Respiratory rate", [["≤ 22", 0], ["23–28", 1], ["> 28", 2]]), sel("sat", "Lowest SpO2", [["> 92%", 0], ["89–92%", 2], ["≤ 88%", 5]]), sel("o2", "O2 flow rate", [["≤ 2 L/min", 0], ["3–4 L/min", 4], ["5–6 L/min", 5]])],
+    compute: points([[3, "0–3: low risk, 4%.", "ok"], [6, "4–6: low-intermediate, 30%.", "warn"], [9, "7–9: high-intermediate, 44%.", "danger"], [12, "10–12: high, 57%.", "danger"]]),
+    reference: "Haimovich AD et al. Ann Emerg Med 2020;76(4):442-453"
+  },
+  reuse(radiology, "rads-inhalation", "pulm-rads-inhalation", 99),
+  reuse(cardiothoracic, "rapid-pleural", "pulm-rapid-pleural", 100),
+  {
+    id: "rsbi", number: 101, name: "Rapid Shallow Breathing Index (RSBI)", purpose: "Predicts extubation success", kind: "calculator",
+    keywords: ["rsbi", "rapid shallow breathing index", "weaning", "extubation", "sbt", "tobin"],
+    fields: [num("rr", "Respiratory rate", "/min"), num("vt", "Tidal volume", "mL")],
+    compute: (v) => {
+      if (!ok(v.n("rr"), v.n("vt"))) return null;
+      const x = Math.round(v.n("rr") / (v.n("vt") / 1000));
+      return x < 105 ? { value: `RSBI ${x}`, detail: "< 105: weaning likely to succeed.", tone: "ok" } : { value: `RSBI ${x}`, detail: "≥ 105: weaning likely to fail.", tone: "danger" };
+    },
+    reference: "Yang KL, Tobin MJ. N Engl J Med 1991;324(21):1445-1450"
+  },
+  reuse(cardiothoracic, "resp-ecmo", "pulm-resp-ecmo", 103),
+  reuse(palliative, "rdos", "pulm-rdos", 104),
+  reuse(allergy, "respiratory-score-asthma", "pulm-respiratory-score-asthma", 105),
+  {
+    id: "reveal-2", number: 107, name: "REVEAL Registry Risk Score 2.0 for Pulmonary Arterial Hypertension (PAH)", purpose: "Survival in PAH", kind: "score",
+    keywords: ["reveal", "reveal 2.0", "pah", "pulmonary arterial hypertension", "risk"],
+    fields: [sel("sub", "WHO group 1 subgroup", [["Other", 0], ["Connective tissue disease", 1], ["Heritable", 2], ["Portopulmonary", 3]]), chk("m60", "Male and age > 60", 2), chk("egfr", "eGFR < 60 or renal insufficiency"), sel("fc", "NYHA/WHO functional class", [["I", -1], ["II", 0], ["III", 1], ["IV", 2]]), chk("sbp", "Systolic BP < 110"), chk("hr", "Heart rate > 96"), chk("hosp", "Hospitalised within 6 months"),
+      sel("w", "6-minute walk distance", [["Not done", 0], ["≥ 440 m", -2], ["320–< 440 m", -1], ["165–< 320 m", 0], ["< 165 m", 1]]), sel("bnp", "BNP or NT-proBNP", [["Not done", 0], ["BNP < 50 / NT-proBNP < 300", -2], ["BNP 50–< 200 / NT-proBNP 300–< 1100", 0], ["BNP 200–< 800", 1], ["BNP ≥ 800 / NT-proBNP ≥ 1100", 2]]), chk("peri", "Pericardial effusion"), chk("dlco", "DLCO < 40% predicted"), chk("rap", "Mean RAP > 20 mmHg within 1 year"), chk("pvr", "PVR < 5 Wood units", -1)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = 6 + v.total();
+      return t <= 6 ? { value: `${t} points · Low risk`, detail: "Low 12-month mortality risk.", tone: "ok" } : t <= 8 ? { value: `${t} points · Intermediate risk`, detail: "> 7: multidisciplinary review and escalated therapy.", tone: "warn" } : { value: `${t} points · High risk`, detail: `Escalate therapy.${t > 10 ? " > 10: consider lung transplant referral." : ""}`, tone: "danger" };
+    },
+    reference: "Benza RL et al. Chest 2019;156(2):323-337"
+  },
+  reuse(cardiothoracic, "ribscore", "pulm-ribscore", 108),
+  {
+    id: "riete-bleeding", number: 109, name: "RIETE Score for Risk of Hemorrhage in Pulmonary Embolism Treatment", purpose: "Major bleeding risk on anticoagulation", kind: "score",
+    keywords: ["riete", "bleeding risk", "anticoagulation", "vte", "pulmonary embolism"],
+    fields: [chk("bl", "Recent major bleeding (within 15 days)", 2), chk("cr", "Creatinine > 1.2 mg/dL", 1.5), chk("an", "Anaemia (Hb < 13 men, < 12 women)", 1.5), chk("ca", "Malignancy", 1), chk("pe", "Clinically overt PE", 1), chk("age", "Age > 75", 1)],
+    compute: tally([[0, "0: low risk.", "ok"], [4, "1–4: intermediate risk.", "warn"], [8, "> 4: high risk of major bleeding.", "danger"]]),
+    reference: "Ruiz-Gimenez N et al. Thromb Haemost 2008;100(1):26-31"
+  },
+  reuse(cardiothoracic, "scarf", "pulm-scarf", 111),
+  {
+    id: "scap", number: 112, name: "Severe Community-Acquired Pneumonia (SCAP) Score", purpose: "Adverse outcome risk in ED CAP", kind: "score",
+    keywords: ["scap", "severe cap", "community-acquired pneumonia", "icu", "pneumonia"],
+    fields: [chk("ph", "Arterial pH < 7.30", 13), chk("sbp", "Systolic BP < 90", 11), chk("rr", "Respiratory rate > 30", 9), chk("o2", "PaO2 < 54 mmHg or PaO2/FiO2 < 250", 6), chk("bun", "BUN > 30 mg/dL", 5), chk("ams", "Altered mental status", 5), chk("age", "Age ≥ 80", 5), chk("multi", "Multilobar or bilateral infiltrates", 5)],
+    compute: tally([[9, "0–9: low risk.", "ok"], [19, "10–19: intermediate; severe CAP (≥ 10).", "warn"], [59, "≥ 20: high risk; consider ICU.", "danger"]]),
+    reference: "Espana PP et al. Am J Respir Crit Care Med 2006;174(11):1249-1256"
+  },
+  {
+    id: "smart-cop", number: 114, name: "SMART-COP Score for Pneumonia Severity", purpose: "Need for intensive respiratory/vasopressor support in CAP", kind: "score",
+    keywords: ["smart-cop", "pneumonia", "cap", "intensive respiratory support", "vasopressor", "icu"],
+    fields: [chk("s", "Systolic BP < 90", 2), chk("m", "Multilobar CXR involvement"), chk("a", "Albumin < 3.5 g/dL"), chk("r", "RR high for age (≤ 50: ≥ 25; > 50: ≥ 30)"), chk("t", "Heart rate ≥ 125"), chk("c", "New confusion"), chk("o", "Low oxygen for age (≤ 50: PaO2 < 70, SpO2 ≤ 93% or P/F < 333; > 50: PaO2 < 60, SpO2 ≤ 90% or P/F < 250)", 2), chk("p", "Arterial pH < 7.35", 2)],
+    compute: tally([[2, "0–2: low risk.", "ok"], [4, "3–4: moderate risk (1 in 8 need IRVS).", "warn"], [6, "5–6: high risk (1 in 3).", "danger"], [11, "≥ 7: very high risk (2 in 3).", "danger"]]),
+    reference: "Charles PG et al. Clin Infect Dis 2008;47(3):375-384"
+  },
+  reuse(anesthesiology, "sf-ratio", "pulm-sf-ratio", 115),
+  {
+    id: "static-compliance", number: 116, name: "Static Lung Compliance (Cstat) Calculation", purpose: "Calculates static lung compliance", kind: "calculator",
+    keywords: ["static compliance", "cstat", "dynamic compliance", "driving pressure", "plateau pressure", "ventilator"],
+    fields: [num("vt", "Tidal volume", "mL"), num("plat", "Plateau pressure", "cmH2O"), num("peep", "PEEP", "cmH2O"), num("peak", "Peak pressure (optional)", "cmH2O")],
+    compute: (v) => {
+      const vt = v.n("vt"), plat = v.n("plat"), peep = v.n("peep");
+      if (!ok(vt, plat) || !Number.isFinite(peep) || plat <= peep) return null;
+      const c = r(vt / (plat - peep), 1), dp = plat - peep;
+      const dyn = ok(v.n("peak")) && v.n("peak") > peep ? ` · Cdyn ${r(vt / (v.n("peak") - peep), 1)} mL/cmH2O` : "";
+      return { value: `Cstat ${c} mL/cmH2O`, detail: `Driving pressure ${dp} cmH2O${dp > 15 ? " (> 15: higher ARDS mortality)" : ""}${dyn}. Normal about 50–100.`, tone: c < 50 || dp > 15 ? "warn" : "ok" };
+    },
+    reference: "Amato MBP et al. N Engl J Med 2015;372(8):747-755"
+  },
+  reuse(radiationOncology, "sbrt-early-nsclc", "pulm-sbrt-early-nsclc", 117),
+  reuse(cardiothoracic, "stumbl", "pulm-stumbl", 118),
+  reuse(orthopedics, "trip-cast", "pulm-trip-cast", 119),
+  reuse(pathology, "mesothelioma-treatment", "pulm-mesothelioma-treatment", 120),
+  reuse(radiationOncology, "sclc-treatment", "pulm-sclc-treatment", 121),
+  {
+    id: "utah-covid", number: 122, name: "Utah COVID-19 Risk Score", purpose: "Identifies high-risk patients for COVID treatment", kind: "score",
+    keywords: ["utah", "covid-19", "covid", "antivirals", "monoclonal antibodies", "high risk"],
+    fields: [num("age", "Age", "years"), chk("dm", "Diabetes", 2), chk("ob", "Obesity (BMI > 30)", 2), chk("ca", "Active cancer"), chk("imm", "Immunosuppression"), chk("htn", "Hypertension"), chk("cad", "Coronary artery disease"), chk("arr", "Cardiac arrhythmia"), chk("chf", "Congestive heart failure"), chk("ckd", "Chronic kidney disease"), chk("lung", "Chronic pulmonary disease"), chk("liver", "Chronic liver disease"), chk("cvd", "Cerebrovascular disease"), chk("neuro", "Chronic neurological disease"), chk("sob", "New shortness of breath"), sel("vax", "Vaccination", [["Vaccinated", 8], ["Unvaccinated or incomplete", 6]]), chk("preg", "Pregnant", 0)],
+    compute: (v) => {
+      const age = v.n("age");
+      if (!ok(age) || !Number.isFinite(v.s("vax"))) return null;
+      const ap = age < 16 ? 0 : age <= 20 ? 1 : Math.min(5.5, 1.5 + Math.floor((age - 21) / 10) * 0.5);
+      const t = ap + v.total() - v.s("vax");
+      const cut = v.s("vax") === 6 && v.c("preg") ? 4 : v.s("vax");
+      return t >= cut ? { value: `${t} points · Eligible`, detail: `At or above threshold ${cut}: prioritise for scarce outpatient COVID therapeutics.`, tone: "warn" } : { value: `${t} points · Below threshold`, detail: `Threshold ${cut}.`, tone: "ok" };
+    },
+    reference: "Utah Crisis Standards of Care Scarce Therapeutics Guidelines v22.1"
+  },
+  reuse(anesthesiology, "vexus", "pulm-vexus", 123),
+  reuse(obgyn, "vaco", "pulm-vaco", 124),
+  reuse(radiology, "villalta", "pulm-villalta", 125),
+  {
+    id: "vte-bleed", number: 126, name: "VTE-BLEED Score", purpose: "Bleeding risk on anticoagulation", kind: "score",
+    keywords: ["vte-bleed", "bleeding risk", "anticoagulation", "extended anticoagulation", "vte"],
+    fields: [chk("ca", "Active cancer", 2), chk("htn", "Male with uncontrolled hypertension (SBP ≥ 140)", 1), chk("an", "Anaemia", 1.5), chk("bl", "History of bleeding", 1.5), chk("age", "Age ≥ 60", 1.5), chk("ren", "Renal dysfunction (CrCl 30–60)", 1.5)],
+    compute: tally([[1.5, "< 2: low risk of major bleeding.", "ok"], [9, "≥ 2: high risk; weigh in decisions on extended therapy.", "danger"]]),
+    reference: "Klok FA et al. Eur Respir J 2016;48(5):1369-1376"
+  },
+  reuse(tools, "westley-croup", "pulm-westley-croup", 127),
+];
+
+/** General Surgery tools; shared tools are reused under a gs- prefix. */
+/** Descending cut-offs: the first [limit, points] with x >= limit wins, else `rest`. */
+const dn = (x: number, t: [number, number][], rest: number) => { for (const [l, p] of t) if (x >= l) return p; return rest; };
+const lg = (x: number) => 100 / (1 + Math.exp(-x));
+const meldRaw = (v: Values) => {
+  const fl = (x: number) => Math.max(1, x);
+  let cr = fl(v.n("cr"));
+  if (v.c("dial") || cr > 4) cr = 4;
+  return 0.957 * Math.log(cr) + 0.378 * Math.log(fl(v.n("bili"))) + 1.12 * Math.log(fl(v.n("inr"))) + 0.643;
+};
+const MELD_FIELDS = [num("cr", "Creatinine", "mg/dL"), num("bili", "Total bilirubin", "mg/dL"), num("inr", "INR"), chk("dial", "Dialysis ≥ 2 times (or 24 h CVVHD) in the past week")];
+const meldOut = (m: number, label: string) => {
+  const s = Math.min(40, Math.round(m));
+  const [mort, tone]: [string, Tone] = s <= 9 ? ["1.9%", "ok"] : s <= 19 ? ["6.0%", "warn"] : s <= 29 ? ["19.6%", "danger"] : s <= 39 ? ["52.6%", "danger"] : ["71.3%", "danger"];
+  return { value: `${label} ${s}`, detail: `Approximate 3-month mortality ${mort}.`, tone };
+};
+const ORGAN = [chk("cv", "Cardiovascular: dopamine ≥ 5 µg/kg/min or any noradrenaline"), chk("neuro", "Neurological: disturbed consciousness"), chk("resp", "Respiratory: PaO2/FiO2 < 300"), chk("renal", "Renal: oliguria or creatinine > 2.0 mg/dL"), chk("hep", "Hepatic: PT-INR > 1.5"), chk("haem", "Haematological: platelets < 100 × 10⁹/L")];
+const ORGAN_KEYS = ["cv", "neuro", "resp", "renal", "hep", "haem"];
+const generalSurgery: Omit<Tool, "specialty">[] = [
+  reuse(rehab, "cockcroft-gault", "gs-cockcroft-gault", 1),
+  reuse(pulmonology, "wells-pe", "gs-wells-pe", 2),
+  reuse(anesthesiology, "rcri", "gs-rcri", 3),
+  {
+    id: "child-pugh", number: 4, name: "Child-Pugh Score for Cirrhosis Mortality", purpose: "Grades cirrhosis severity and estimates survival", kind: "score",
+    keywords: ["child-pugh", "child pugh", "cirrhosis", "liver", "bilirubin", "albumin", "ascites"],
+    fields: [sel("bili", "Total bilirubin", [["< 2 mg/dL (< 34.2 µmol/L)", 1], ["2–3 mg/dL", 2], ["> 3 mg/dL (> 51.3 µmol/L)", 3]]), sel("alb", "Albumin", [["> 3.5 g/dL", 1], ["2.8–3.5 g/dL", 2], ["< 2.8 g/dL", 3]]), sel("inr", "INR", [["< 1.7", 1], ["1.7–2.3", 2], ["> 2.3", 3]]), sel("asc", "Ascites", [["Absent", 1], ["Slight", 2], ["Moderate or severe", 3]]), sel("enc", "Encephalopathy", [["None", 1], ["Grade 1–2", 2], ["Grade 3–4", 3]])],
+    compute: points([[6, "5–6: class A; 1-year survival ~100%, 2-year ~85%; perioperative mortality ~10%.", "ok"], [9, "7–9: class B; 1-year ~80%, 2-year ~60%; perioperative mortality ~30%.", "warn"], [15, "10–15: class C; 1-year ~45%, 2-year ~35%; perioperative mortality ~80%.", "danger"]]),
+    reference: "Pugh RN et al. Br J Surg 1973;60(8):646-649"
+  },
+  reuse(anesthesiology, "stop-bang", "gs-stop-bang", 5),
+  reuse(orthopedics, "wells-dvt", "gs-wells-dvt", 6),
+  reuse(cardiothoracic, "caprini", "gs-caprini", 7),
+  reuse(pulmonology, "perc", "gs-perc", 8),
+  reuse(anesthesiology, "ariscat", "gs-ariscat", 9),
+  reuse(palliative, "dasi", "gs-dasi", 10),
+  reuse(cardiothoracic, "gupta-mica", "gs-gupta-mica", 11),
+  {
+    id: "meld-na-optn", number: 12, name: "MELD Na (UNOS/OPTN)", purpose: "End-stage liver disease score with sodium, as used by UNOS/OPTN (age ≥ 12)", kind: "calculator",
+    keywords: ["meld-na", "meld na", "unos", "optn", "liver transplant", "cirrhosis", "sodium"],
+    fields: [...MELD_FIELDS, num("na", "Sodium", "mmol/L")],
+    compute: (v) => {
+      if (!ok(v.n("cr"), v.n("bili"), v.n("inr"), v.n("na"))) return null;
+      const mi = Math.round(meldRaw(v) * 10) / 10 * 10, na = Math.min(137, Math.max(125, v.n("na")));
+      const m = mi > 11 ? mi + 1.32 * (137 - na) - 0.033 * mi * (137 - na) : mi;
+      return meldOut(m, "MELD-Na (OPTN 2016 policy)");
+    },
+    reference: "OPTN Policy 9 (Jan 2016); Kim WR et al. N Engl J Med 2008;359:1018-1026"
+  },
+  reuse(tools, "pecarn-head", "gs-pecarn-head", 13),
+  reuse(palliative, "charlson", "gs-charlson", 14),
+  {
+    id: "fena", number: 15, name: "Fractional Excretion of Sodium (FENa)", purpose: "Differentiates prerenal from intrinsic renal causes of AKI", kind: "calculator",
+    keywords: ["fena", "fractional excretion of sodium", "aki", "prerenal", "atn", "acute kidney injury"],
+    fields: [num("sna", "Serum sodium", "mmol/L"), num("scr", "Serum creatinine (same unit as urine)"), num("una", "Urine sodium", "mmol/L"), num("ucr", "Urine creatinine (same unit as serum)")],
+    compute: (v) => {
+      if (!ok(v.n("sna"), v.n("scr"), v.n("una"), v.n("ucr"))) return null;
+      const x = r(100 * v.n("scr") * v.n("una") / (v.n("sna") * v.n("ucr")), 2);
+      return x < 1 ? { value: `FENa ${x}%`, detail: "< 1%: prerenal cause likely.", tone: "ok" } : x <= 2 ? { value: `FENa ${x}%`, detail: "1–2%: indeterminate.", tone: "warn" } : { value: `FENa ${x}%`, detail: "> 2%: intrinsic renal cause (e.g. ATN) likely.", tone: "danger" };
+    },
+    reference: "Espinel CH. JAMA 1976;236(6):579-581"
+  },
+  reuse(tools, "alvarado", "gs-alvarado", 16),
+  reuse(pulmonology, "pesi", "gs-pesi", 17),
+  {
+    id: "apache-ii", number: 18, name: "APACHE II Score", purpose: "Estimates ICU mortality from the worst values in the first 24 hours", kind: "score",
+    keywords: ["apache", "apache ii", "icu mortality", "critical care", "severity of illness"],
+    fields: [num("age", "Age", "years"), num("temp", "Temperature (rectal)", "°C"), num("map", "Mean arterial pressure", "mmHg"), num("hr", "Heart rate", "/min"), num("rr", "Respiratory rate", "/min"), num("fio2", "FiO2 (fraction or %)"), num("pao2", "PaO2 (if FiO2 < 0.5)", "mmHg"), num("aa", "A-a gradient (if FiO2 ≥ 0.5)", "mmHg"), num("ph", "Arterial pH"), num("na", "Sodium", "mmol/L"), num("k", "Potassium", "mmol/L"), num("cr", "Creatinine", "mg/dL"), chk("arf", "Acute renal failure"), num("hct", "Haematocrit", "%"), num("wbc", "WBC", "× 10⁹/L"), num("gcs", "GCS (3–15)"), chk("chronic", "Severe organ insufficiency or immunocompromised"), sel("adm", "Admission type", [["Nonoperative", 5], ["Emergency postoperative", 5], ["Elective postoperative", 2]])],
+    compute: (v) => {
+      const f = fio2(v.n("fio2"));
+      if (!ok(v.n("age"), v.n("temp"), v.n("map"), v.n("hr"), v.n("rr"), f, v.n("ph"), v.n("na"), v.n("k"), v.n("cr"), v.n("hct"), v.n("wbc"), v.n("gcs")) || !Number.isFinite(v.s("adm"))) return null;
+      const oxy = f >= 0.5 ? (Number.isFinite(v.n("aa")) ? dn(v.n("aa"), [[500, 4], [350, 3], [200, 2]], 0) : NaN) : (Number.isFinite(v.n("pao2")) ? dn(v.n("pao2"), [[71, 0], [61, 1], [55, 3]], 4) : NaN);
+      if (!Number.isFinite(oxy)) return null;
+      const aps = dn(v.n("temp"), [[41, 4], [39, 3], [38.5, 1], [36, 0], [34, 1], [32, 2], [30, 3]], 4) + dn(v.n("map"), [[160, 4], [130, 3], [110, 2], [70, 0], [50, 2]], 4) + dn(v.n("hr"), [[180, 4], [140, 3], [110, 2], [70, 0], [55, 2], [40, 3]], 4) + dn(v.n("rr"), [[50, 4], [35, 3], [25, 1], [12, 0], [10, 1], [6, 2]], 4) + oxy
+        + dn(v.n("ph"), [[7.7, 4], [7.6, 3], [7.5, 1], [7.33, 0], [7.25, 2], [7.15, 3]], 4) + dn(v.n("na"), [[180, 4], [160, 3], [155, 2], [150, 1], [130, 0], [120, 2], [111, 3]], 4) + dn(v.n("k"), [[7, 4], [6, 3], [5.5, 1], [3.5, 0], [3, 1], [2.5, 2]], 4)
+        + dn(v.n("cr"), [[3.5, 4], [2, 3], [1.5, 2], [0.6, 0]], 2) * (v.c("arf") ? 2 : 1) + dn(v.n("hct"), [[60, 4], [50, 2], [46, 1], [30, 0], [20, 2]], 4) + dn(v.n("wbc"), [[40, 4], [20, 2], [15, 1], [3, 0], [1, 2]], 4) + (15 - Math.min(15, Math.max(3, v.n("gcs"))));
+      const t = aps + dn(v.n("age"), [[75, 6], [65, 5], [55, 3], [45, 2]], 0) + (v.c("chronic") ? v.s("adm") : 0);
+      const post = v.raw("adm") === "2" || v.raw("adm") === "1";
+      const row = [[4, 4, 1], [9, 8, 3], [14, 15, 7], [19, 25, 12], [24, 40, 30], [29, 55, 35], [34, 73, 73], [71, 85, 88]].find(([m]) => t <= m)!;
+      return { value: `${t} points`, detail: `Approximate in-hospital mortality ${post ? row[2] : row[1]}% (${post ? "postoperative" : "nonoperative"}).`, tone: t < 10 ? "ok" : t < 20 ? "warn" : "danger" };
+    },
+    reference: "Knaus WA et al. Crit Care Med 1985;13(10):818-829"
+  },
+  {
+    id: "meld-na", number: 19, name: "MELDNa/MELD-Na Score for Liver Cirrhosis", purpose: "MELD with sodium (Kim equation) for cirrhosis mortality", kind: "calculator",
+    keywords: ["meld-na", "meldna", "meld", "cirrhosis", "sodium", "liver"],
+    fields: [...MELD_FIELDS, num("na", "Sodium", "mmol/L")],
+    compute: (v) => {
+      if (!ok(v.n("cr"), v.n("bili"), v.n("inr"), v.n("na"))) return null;
+      const m = 10 * meldRaw(v), na = Math.min(140, Math.max(125, v.n("na")));
+      return meldOut(m - na - 0.025 * m * (140 - na) + 140, "MELD-Na");
+    },
+    reference: "Kim WR et al. N Engl J Med 2008;359(10):1018-1026"
+  },
+  reuse(neurology, "canadian-ct-head", "gs-canadian-ct-head", 20),
+  reuse(pulmonology, "pf-ratio", "gs-pf-ratio", 21),
+  reuse(anesthesiology, "opiate-conversion", "gs-opiate-conversion", 22),
+  reuse(toxicology, "abg-analyzer", "gs-abg-analyzer", 23),
+  reuse(orthopedics, "lrinec", "gs-lrinec", 24),
+  {
+    id: "meld", number: 25, name: "MELD Score (Original, Pre-2016, Model for End-Stage Liver Disease)", purpose: "Original MELD without sodium, still used outside the US", kind: "calculator",
+    keywords: ["meld", "model for end-stage liver disease", "cirrhosis", "liver transplant"],
+    fields: MELD_FIELDS,
+    compute: (v) => (ok(v.n("cr"), v.n("bili"), v.n("inr")) ? meldOut(10 * meldRaw(v), "MELD") : null),
+    reference: "Kamath PS et al. Hepatology 2001;33(2):464-470"
+  },
+  reuse(obgyn, "aa-gradient", "gs-aa-gradient", 26),
+  {
+    id: "abc-transfusion", number: 27, name: "ABC Score for Massive Transfusion", purpose: "Predicts need for massive transfusion in trauma", kind: "score",
+    keywords: ["abc score", "massive transfusion", "trauma", "mtp", "fast", "haemorrhage"],
+    fields: [chk("pen", "Penetrating mechanism"), chk("sbp", "ED systolic BP ≤ 90 mmHg"), chk("hr", "ED heart rate ≥ 120"), chk("fast", "Positive FAST")],
+    compute: tally([[1, "0–1: massive transfusion unlikely.", "ok"], [4, "≥ 2: massive transfusion likely (sensitivity ~75%, specificity ~86%); activate MTP.", "danger"]]),
+    reference: "Nunez TC et al. J Trauma 2009;66(2):346-352"
+  },
+  reuse(obgyn, "asco-endocrine-hr", "gs-asco-endocrine-hr", 30),
+  reuse(pedsCritical, "aldrete", "gs-aldrete", 32),
+  reuse(neurosurgery, "aub-has2", "gs-aub-has2", 34),
+  reuse(anesthesiology, "apfel", "gs-apfel", 35),
+  reuse(tools, "air-score", "gs-air-score", 36),
+  reuse(anesthesiology, "asa-ps", "gs-asa-ps", 37),
+  {
+    id: "bclc", number: 39, name: "Barcelona-Clinic Liver Cancer (BCLC) Staging Classification and Treatment Guidelines", purpose: "Stages hepatocellular carcinoma and links each stage to treatment", kind: "score",
+    keywords: ["bclc", "barcelona", "hepatocellular carcinoma", "hcc", "liver cancer", "staging", "tace"],
+    fields: [sel("tb", "Tumour burden", [["Single ≤ 2 cm", 0], ["Single, or ≤ 3 nodules each ≤ 3 cm", 1], ["Multinodular", 2], ["Portal invasion and/or extrahepatic spread", 3]]), sel("lf", "Liver function", [["Preserved", 0], ["End-stage", 1]]), sel("ps", "ECOG performance status", [["0", 0], ["1–2", 1], ["3–4", 2]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const [tb, lf, ps] = [v.s("tb"), v.s("lf"), v.s("ps")];
+      const [st, tx, surv, tone]: [string, string, string, Tone] = lf === 1 || ps === 2 ? ["D (terminal)", "Best supportive care.", "~3 months", "danger"]
+        : tb === 3 || ps === 1 ? ["C (advanced)", "Systemic therapy (e.g. atezolizumab-bevacizumab, sorafenib, lenvatinib).", "~2 years", "danger"]
+        : tb === 2 ? ["B (intermediate)", "TACE; transplant if within extended criteria; systemic therapy if diffuse/bilobar.", "> 2.5 years", "warn"]
+        : tb === 1 ? ["A (early)", "Single nodule with normal portal pressure/bilirubin: resection; otherwise transplant or ablation.", "> 5 years", "info"]
+        : ["0 (very early)", "Ablation; resection if normal portal pressure and bilirubin; transplant if candidate.", "> 5 years", "ok"];
+      return { value: `Stage ${st}`, detail: `${tx} Median survival ${surv}.`, tone };
+    },
+    reference: "Reig M et al. J Hepatol 2022;76(3):681-693"
+  },
+  reuse(tools, "bops", "gs-bops", 40),
+  {
+    id: "bisap", number: 41, name: "BISAP Score for Pancreatitis Mortality", purpose: "Early mortality risk in acute pancreatitis (first 24 hours)", kind: "score",
+    keywords: ["bisap", "acute pancreatitis", "pancreatitis", "mortality", "sirs"],
+    fields: [chk("bun", "BUN > 25 mg/dL (8.92 mmol/L)"), chk("ams", "Impaired mental status (GCS < 15 or disorientation)"), chk("sirs", "SIRS (≥ 2 criteria)"), chk("age", "Age > 60"), chk("eff", "Pleural effusion on imaging")],
+    compute: tally([[2, "0–2: lower mortality risk (< 1% at 0).", "ok"], [5, "≥ 3: increased risk of organ failure and death (up to ~22% at 5); consider HDU/ICU.", "danger"]]),
+    reference: "Wu BU et al. Gut 2008;57(12):1698-1703"
+  },
+  reuse(plasticSurgery, "braden", "gs-braden", 42),
+  reuse(sleep, "cage", "gs-cage", 43),
+  reuse(neurology, "canadian-cspine", "gs-canadian-cspine", 44),
+  reuse(neurology, "cts-6", "gs-cts-6", 47),
+  reuse(tools, "cheops", "gs-cheops", 48),
+  reuse(palliative, "c-diva", "gs-c-diva", 50),
+  guide("achalasia-acg", 52, "Diagnosis and Management of Achalasia", "ACG achalasia diagnosis and treatment pathway", ["achalasia", "dysphagia", "manometry", "poem", "heller myotomy", "pneumatic dilation"], [
+    "Diagnosis: EGD first to rule out malignancy or pseudoachalasia; high-resolution manometry is the gold standard; timed barium oesophagram or EndoFLIP if manometry is inconclusive.",
+    "Types I and II, fit patients: graded pneumatic dilation, laparoscopic Heller myotomy with partial fundoplication, or POEM (shared decision).",
+    "Type III (spastic): POEM preferred (allows a longer myotomy).",
+    "Poor surgical candidates: botulinum toxin injection to the LES.",
+    "After POEM: higher reflux risk; counsel and offer surveillance or PPI.",
+    "Refractory end-stage megaoesophagus: consider oesophagectomy.",
+  ], "Vaezi MF et al. Am J Gastroenterol 2020;115(9):1393-1411"),
+  guide("small-bowel-bleeding", 53, "Diagnosis and Management of Small Bowel Bleeding", "ACG guideline for suspected small bowel (mid-GI) bleeding", ["small bowel bleeding", "mid-gi bleeding", "capsule endoscopy", "enteroscopy", "occult gi bleeding"], [
+    "Repeat EGD and/or colonoscopy (second look) if the first exams were incomplete or bleeding persists.",
+    "After negative bidirectional endoscopy: video capsule endoscopy is first-line, ideally within 14 days of overt bleeding.",
+    "Suspected obstruction or stricture: CT/MR enterography (or patency capsule) before capsule endoscopy.",
+    "Massive overt bleeding or unstable: CT angiography, then catheter angiography with embolisation; consider urgent enteroscopy or surgery.",
+    "Lesion found on capsule or CTE: device-assisted enteroscopy for treatment; intraoperative enteroscopy if needed.",
+    "Recurrent bleeding with negative work-up: repeat capsule/enteroscopy, iron therapy; consider octreotide for angioectasia.",
+  ], "Gerson LB et al. Am J Gastroenterol 2015;110(9):1265-1287"),
+  {
+    id: "diastolic-shock-index", number: 54, name: "Diastolic Shock Index (DSI)", purpose: "Early marker of vasodilatory shock risk in sepsis", kind: "calculator",
+    keywords: ["diastolic shock index", "dsi", "septic shock", "sepsis", "vasopressor"],
+    fields: [num("hr", "Heart rate", "/min"), num("dbp", "Diastolic BP", "mmHg")],
+    compute: (v) => {
+      if (!ok(v.n("hr"), v.n("dbp"))) return null;
+      const x = r(v.n("hr") / v.n("dbp"), 2);
+      return x >= 2.2 ? { value: `DSI ${x}`, detail: "≥ ~2.2: higher mortality and earlier need for vasopressors; consider early vasopressors.", tone: "danger" } : { value: `DSI ${x}`, detail: "Higher DSI means lower diastolic tone; interpret with the clinical picture.", tone: "info" };
+    },
+    reference: "Ospina-Tascon GA et al. Crit Care 2020;24(1):614"
+  },
+  reuse(radiationOncology, "colon-oxaliplatin-duration", "gs-colon-oxaliplatin-duration", 55),
+  {
+    id: "evendo", number: 57, name: "EVendo Score for Esophageal Varices", purpose: "Predicts oesophageal varices in cirrhosis to avoid unneeded screening endoscopy", kind: "calculator",
+    keywords: ["evendo", "oesophageal varices", "esophageal varices", "cirrhosis", "screening endoscopy"],
+    fields: [num("inr", "INR"), num("ast", "AST", "U/L"), num("plt", "Platelets", "× 10³/µL"), num("bun", "BUN", "mg/dL"), num("hb", "Haemoglobin", "g/dL"), chk("asc", "Ascites present")],
+    compute: (v) => {
+      if (!ok(v.n("inr"), v.n("ast"), v.n("plt"), v.n("bun"), v.n("hb"))) return null;
+      const x = r((8.5 * v.n("inr") + v.n("ast") / 35) / (v.n("plt") / 150 + v.n("bun") / 20 + v.n("hb") / 15) + (v.c("asc") ? 1 : 0), 2);
+      return x <= 3.9 ? { value: `EVendo ${x}`, detail: "≤ 3.90: low risk of varices; screening EGD may be deferred.", tone: "ok" } : { value: `EVendo ${x}`, detail: "> 3.90: screening EGD recommended.", tone: "warn" };
+    },
+    reference: "Dong TS et al. Am J Gastroenterol 2019;114(12):1902-1908"
+  },
+  {
+    id: "fong-crs", number: 58, name: "Fong Clinical Risk Score for Colorectal Cancer Recurrence", purpose: "Recurrence and survival after resection of colorectal liver metastases", kind: "score",
+    keywords: ["fong", "clinical risk score", "colorectal liver metastases", "hepatectomy", "cea"],
+    fields: [chk("node", "Node-positive primary"), chk("dfi", "Disease-free interval < 12 months"), chk("multi", "More than 1 liver tumour"), chk("cea", "Preoperative CEA > 200 ng/mL"), chk("size", "Largest tumour > 5 cm")],
+    compute: tally([[0, "0: 5-year survival 60%; low risk.", "ok"], [1, "1: 44%; low risk.", "ok"], [2, "2: 40%; low risk, good surgical candidate.", "ok"], [3, "3: 20%; high risk; consider neoadjuvant therapy or trials.", "danger"], [4, "4: 25%; high risk.", "danger"], [5, "5: 14%; high risk.", "danger"]]),
+    reference: "Fong Y et al. Ann Surg 1999;230(3):309-318"
+  },
+  reuse(obgyn, "vaco", "gs-vaco-patients", 59),
+  {
+    id: "forrest", number: 60, name: "Forrest Classification of Upper GI Bleeding", purpose: "Endoscopic grading of peptic ulcer bleeding and rebleeding risk", kind: "score",
+    keywords: ["forrest", "upper gi bleeding", "peptic ulcer", "rebleeding", "endoscopy"],
+    fields: [sel("f", "Endoscopic finding", [["Ia – Active spurting", 0], ["Ib – Active oozing", 1], ["IIa – Non-bleeding visible vessel", 2], ["IIb – Adherent clot", 3], ["IIc – Flat pigmented spot", 4], ["III – Clean ulcer base", 5]])],
+    compute: (v) => {
+      const f = v.s("f");
+      if (!Number.isFinite(f)) return null;
+      const [cls, risk] = [["Ia", "~55% (up to 100%)"], ["Ib", "~55%"], ["IIa", "~43%"], ["IIb", "~22%"], ["IIc", "~10%"], ["III", "~5%"]][f];
+      const tx = f <= 2 ? "Endoscopic haemostasis plus high-dose PPI." : f === 3 ? "Consider clot removal and treat the underlying stigma." : "No endoscopic therapy; oral PPI, early feeding/discharge if otherwise low risk.";
+      return { value: `Forrest ${cls}`, detail: `Rebleeding without endoscopic therapy ${risk}. ${tx}`, tone: f <= 2 ? "danger" : f === 3 ? "warn" : "ok" };
+    },
+    reference: "Forrest JA et al. Lancet 1974;2(7877):394-397; Laine L et al. Am J Gastroenterol 2021"
+  },
+  reuse(radiology, "func-score", "gs-func-score", 61),
+  {
+    id: "geneva-vte-prophylaxis", number: 63, name: "Geneva Risk Score for Venous Thromboembolism (VTE) Prophylaxis", purpose: "Identifies medical inpatients who need VTE prophylaxis", kind: "score",
+    keywords: ["geneva risk score", "vte prophylaxis", "thromboprophylaxis", "medical inpatients"],
+    fields: [chk("hf", "Cardiac failure", 2), chk("rf", "Respiratory failure", 2), chk("stroke", "Recent stroke (< 3 months)", 2), chk("mi", "Recent MI (< 4 weeks)", 2), chk("inf", "Acute infectious disease (incl. sepsis)", 2), chk("rheum", "Acute rheumatic disease", 2), chk("ca", "Active malignancy", 2), chk("mps", "Myeloproliferative syndrome", 2), chk("neph", "Nephrotic syndrome", 2), chk("vte", "Prior VTE", 2), chk("hyper", "Known hypercoagulable state", 2), chk("imm", "Immobilisation ≥ 3 days"), chk("travel", "Recent travel > 6 h"), chk("age", "Age > 60"), chk("bmi", "BMI > 30"), chk("cvi", "Chronic venous insufficiency"), chk("preg", "Pregnancy"), chk("horm", "Hormonal therapy"), chk("dehyd", "Dehydration")],
+    compute: tally([[2, "< 3: low risk; prophylaxis not routinely needed (90-day VTE ~0.6%).", "ok"], [30, "≥ 3: high risk; pharmacological prophylaxis unless contraindicated (90-day VTE ~3.2%).", "danger"]]),
+    reference: "Chopard P et al. J Thromb Haemost 2006;4(4):915-916; Nendaz M et al. J Thromb Haemost 2014"
+  },
+  reuse(obgyn, "geneva-revised", "gs-geneva-revised", 64),
+  {
+    id: "glasgow-imrie", number: 65, name: "Glasgow-Imrie Criteria for Severity of Acute Pancreatitis", purpose: "Predicts severe acute pancreatitis within 48 hours of admission", kind: "score",
+    keywords: ["glasgow-imrie", "glasgow imrie", "pancreas", "acute pancreatitis", "severity"],
+    fields: [chk("p", "PaO2 < 59.3 mmHg (< 7.9 kPa)"), chk("a", "Age > 55"), chk("n", "WBC > 15 × 10⁹/L"), chk("c", "Calcium < 8 mg/dL (< 2 mmol/L)"), chk("r", "BUN > 44.8 mg/dL (urea > 16 mmol/L)"), chk("e", "LDH > 600 IU/L"), chk("al", "Albumin < 3.2 g/dL (< 32 g/L)"), chk("s", "Glucose > 180 mg/dL (> 10 mmol/L)")],
+    compute: tally([[2, "0–2: severe pancreatitis unlikely.", "ok"], [8, "≥ 3: severe pancreatitis likely; consider HDU/ICU.", "danger"]]),
+    reference: "Blamey SL, Imrie CW et al. Gut 1984;25(12):1340-1346"
+  },
+  reuse(anesthesiology, "gupta-pneumonia", "gs-gupta-pneumonia", 66),
+  reuse(anesthesiology, "gupta-resp-failure", "gs-gupta-resp-failure", 67),
+  {
+    id: "haps", number: 68, name: "Harmless Acute Pancreatitis Score (HAPS)", purpose: "Identifies acute pancreatitis that will not need intensive care", kind: "score",
+    keywords: ["haps", "harmless acute pancreatitis score", "acute pancreatitis", "pancreatitis"],
+    fields: [chk("per", "Peritonitis (rebound tenderness or guarding)"), chk("cr", "Creatinine ≥ 2 mg/dL (≥ 177 µmol/L)"), chk("hct", "Raised haematocrit (≥ 43% men, ≥ 39.6% women)")],
+    compute: (v) => (cnt(v, ["per", "cr", "hct"]) === 0
+      ? { value: "Harmless course predicted", detail: "No ICU, dialysis or ventilation expected; very low mortality. Suitable for ward care.", tone: "ok" }
+      : { value: "Cannot be classed harmless", detail: "Assess severity with other tools.", tone: "warn" }),
+    reference: "Lankisch PG et al. Clin Gastroenterol Hepatol 2009;7(6):702-705"
+  },
+  reuse(obgyn, "esmo-hereditary-crc", "gs-esmo-hereditary-crc", 69),
+  reuse(neurology, "hunt-hess", "gs-hunt-hess", 70),
+  {
+    id: "irae-colitis", number: 71, name: "Immune-Related Adverse Events for GI Toxicity - Colitis", purpose: "Grades immune checkpoint inhibitor colitis/diarrhoea and links grade to management (ASCO)", kind: "score",
+    keywords: ["irae", "colitis", "checkpoint inhibitor", "immunotherapy", "diarrhoea", "diarrhea"],
+    fields: [num("st", "Stools per day above baseline"), chk("sym", "Abdominal pain, mucus or blood in stool"), chk("sev", "Incontinence, limits self-care ADL, or needs hospitalisation"), chk("life", "Life-threatening (perforation, ischaemia, necrosis, toxic megacolon)")],
+    compute: (v) => {
+      const st = v.n("st");
+      if (!Number.isFinite(st)) return null;
+      const g = v.c("life") ? 4 : st >= 7 || v.c("sev") ? 3 : st >= 4 || v.c("sym") ? 2 : 1;
+      const tx = ["May continue ICI; loperamide and hydration; monitor.", "Hold ICI; stool tests (C. difficile, culture), consider calprotectin/lactoferrin and endoscopy; prednisone 1 mg/kg/day if no improvement in 48–72 h; resume when ≤ G1 and steroids tapered.", "Hold ICI (consider permanent stop of anti-CTLA-4); admit; IV methylprednisolone 1–2 mg/kg/day; infliximab or vedolizumab if no response in 48–72 h.", "Permanently discontinue ICI; manage as grade 3."][g - 1];
+      return { value: `Grade ${g}`, detail: tx, tone: g === 1 ? "ok" : g === 2 ? "warn" : "danger" };
+    },
+    reference: "Schneider BJ et al. J Clin Oncol 2021;39(36):4073-4126"
+  },
+  {
+    id: "iss", number: 73, name: "Injury Severity Score (ISS)", purpose: "Standardises overall injury severity in multiple trauma", kind: "calculator",
+    keywords: ["iss", "injury severity score", "trauma", "ais", "major trauma", "polytrauma"],
+    fields: [["hn", "Head or neck"], ["face", "Face"], ["chest", "Chest"], ["abd", "Abdomen (incl. pelvic contents)"], ["ext", "Extremities (incl. pelvic girdle)"], ["skin", "External"]].map(([k, l]) => sel(k, `${l}: worst AIS`, [["0 – None", 0], ["1 – Minor", 1], ["2 – Moderate", 2], ["3 – Serious", 3], ["4 – Severe", 4], ["5 – Critical", 5], ["6 – Unsurvivable", 6]])),
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const a = ["hn", "face", "chest", "abd", "ext", "skin"].map((k) => v.s(k)).sort((x, y) => y - x);
+      const t = a[0] === 6 ? 75 : a[0] ** 2 + a[1] ** 2 + a[2] ** 2;
+      const [d, tone]: [string, Tone] = t <= 8 ? ["minor", "ok"] : t <= 15 ? ["moderate", "warn"] : t <= 24 ? ["serious; major trauma (≥ 16)", "danger"] : ["severe; major trauma", "danger"];
+      return { value: `ISS ${t}`, detail: `${t === 0 ? "No injury" : d[0].toUpperCase() + d.slice(1)}.`, tone };
+    },
+    reference: "Baker SP et al. J Trauma 1974;14(3):187-196"
+  },
+  reuse(obgyn, "iota-simple", "gs-iota-simple", 74),
+  reuse(radiology, "ich-score", "gs-ich-score", 75),
+  reuse(anesthesiology, "intraop-fluids", "gs-intraop-fluids", 76),
+  reuse(toxicology, "kings-college", "gs-kings-college", 77),
+  reuse(anesthesiology, "local-anesthetic-dose", "gs-local-anesthetic-dose", 79),
+  {
+    id: "must", number: 80, name: "Malnutrition Universal Screening Tool (MUST)", purpose: "Screens adults for malnutrition risk", kind: "score",
+    keywords: ["must", "malnutrition universal screening tool", "malnutrition", "nutrition", "bapen"],
+    fields: [sel("bmi", "BMI", [["> 20", 0], ["18.5–20", 1], ["< 18.5", 2]]), sel("wl", "Unplanned weight loss in 3–6 months", [["< 5%", 0], ["5–10%", 1], ["> 10%", 2]]), sel("ill", "Acutely ill and no intake > 5 days", [["No", 0], ["Yes", 2]])],
+    compute: points([[0, "0: low risk; routine care and rescreen.", "ok"], [1, "1: medium risk; observe and document intake for 3 days.", "warn"], [6, "≥ 2: high risk; treat and refer to dietitian/nutrition team.", "danger"]]),
+    reference: "BAPEN (Elia M) 2003. Malnutrition Universal Screening Tool"
+  },
+  guide("acute-pancreatitis-acg", 81, "Management of Acute Pancreatitis", "ACG acute pancreatitis guideline", ["acute pancreatitis", "pancreatitis", "ercp", "lactated ringer", "necrosis"], [
+    "Diagnosis: ≥ 2 of 3 (typical pain, lipase/amylase > 3× ULN, imaging); CT/MRI only if the diagnosis is unclear or no improvement after 48–72 h.",
+    "Aetiology: abdominal ultrasound in all; triglycerides if no gallstones or alcohol.",
+    "Fluids: goal-directed, moderately aggressive (lactated Ringer's preferred); avoid over-resuscitation.",
+    "Feeding: early oral feeding (within 24–48 h) as tolerated; enteral over parenteral if oral not possible.",
+    "Antibiotics: no prophylactic antibiotics; treat infection when present.",
+    "ERCP within 24 h if cholangitis; not for gallstone pancreatitis without cholangitis or obstruction.",
+    "Cholecystectomy during the index admission for mild biliary pancreatitis.",
+    "Necrosis: delay intervention (preferably ≥ 4 weeks, walled-off); step-up approach, endoscopic preferred.",
+  ], "Tenner S et al. Am J Gastroenterol 2024;119(3):419-437"),
+  guide("lgib-acg", 82, "Management of Patients With Acute Lower Gastrointestinal Bleeding", "ACG lower GI bleeding guideline", ["lower gi bleeding", "lgib", "haematochezia", "colonoscopy", "oakland"], [
+    "Risk-stratify: Oakland score ≤ 10 → consider discharge with outpatient work-up.",
+    "Transfusion: restrictive threshold Hb 7 g/dL (8 g/dL with cardiovascular disease).",
+    "Unstable or ongoing bleeding: CT angiography first, then catheter angiography/embolisation; consider an upper GI source (EGD).",
+    "Colonoscopy for most admitted patients after adequate bowel prep; urgent colonoscopy (< 24 h) does not improve outcomes.",
+    "Stop aspirin for primary prevention; continue it for secondary prevention; resume anticoagulation after haemostasis (usually within 7 days).",
+  ], "Sengupta N et al. Am J Gastroenterol 2023;118(2):208-231"),
+  reuse(urology, "small-renal-masses", "gs-small-renal-masses", 83),
+  reuse(radiationOncology, "neck-oral-oropharynx", "gs-neck-oral-oropharynx", 84),
+  reuse(orthopedics, "mess", "gs-mess", 85),
+  reuse(anesthesiology, "allowable-blood-loss", "gs-allowable-blood-loss", 86),
+  {
+    id: "mayo-uc", number: 87, name: "Mayo Score/Disease Activity Index (DAI) for Ulcerative Colitis", purpose: "Grades ulcerative colitis activity", kind: "score",
+    keywords: ["mayo score", "dai", "ulcerative colitis", "ibd", "disease activity"],
+    fields: [sel("sf", "Stool frequency", [["Normal", 0], ["1–2/day above normal", 1], ["3–4/day above normal", 2], ["> 4/day above normal", 3]]), sel("rb", "Rectal bleeding", [["None", 0], ["Streaks of blood < half the time", 1], ["Obvious blood most of the time", 2], ["Blood alone passed", 3]]), sel("en", "Endoscopic findings", [["Normal or inactive", 0], ["Mild (erythema, decreased vascular pattern, mild friability)", 1], ["Moderate (marked erythema, absent vascular pattern, friability, erosions)", 2], ["Severe (spontaneous bleeding, ulceration)", 3]]), sel("pg", "Physician global assessment", [["Normal", 0], ["Mild", 1], ["Moderate", 2], ["Severe", 3]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = ["sf", "rb", "en", "pg"].map((k) => v.s(k)), t = s.reduce((a, b) => a + b, 0), partial = s[0] + s[1] + s[3];
+      const [lab, tone]: [string, Tone] = t <= 2 && s.every((x) => x <= 1) ? ["Remission", "ok"] : t <= 5 ? ["Mild activity", "info"] : t <= 10 ? ["Moderate activity", "warn"] : ["Severe activity", "danger"];
+      return { value: `${t} points · ${lab}`, detail: `Partial Mayo (no endoscopy) ${partial}. Response: drop ≥ 3 points and ≥ 30% from baseline.`, tone };
+    },
+    reference: "Schroeder KW et al. N Engl J Med 1987;317(26):1625-1629"
+  },
+  reuse(urology, "mskcc-recurrence", "gs-mskcc-recurrence", 88),
+  {
+    id: "milan", number: 91, name: "Milan Criteria for Liver Transplantation", purpose: "Transplant eligibility for hepatocellular carcinoma", kind: "score",
+    keywords: ["milan criteria", "liver transplant", "hepatocellular carcinoma", "hcc"],
+    fields: [chk("single", "Single tumour ≤ 5 cm"), chk("three", "Up to 3 tumours, each ≤ 3 cm"), chk("extra", "Extrahepatic involvement"), chk("vessel", "Major vessel involvement")],
+    compute: (v) => ((v.c("single") || v.c("three")) && !v.c("extra") && !v.c("vessel")
+      ? { value: "Within Milan criteria", detail: "Eligible for transplant; 4-year survival ~75%, recurrence-free ~83%.", tone: "ok" }
+      : { value: "Outside Milan criteria", detail: "Consider Up-to-Seven/Metroticket, UCSF criteria or downstaging.", tone: "warn" }),
+    reference: "Mazzaferro V et al. N Engl J Med 1996;334(11):693-699"
+  },
+  reuse(radiology, "denver-bcvi", "gs-denver-bcvi", 92),
+  reuse(anesthesiology, "mallampati", "gs-mallampati", 93),
+  {
+    id: "mrecist", number: 94, name: "Modified Response Evaluation Criteria in Solid Tumors (mRECIST)", purpose: "Tumour response in HCC using viable (arterially enhancing) tumour", kind: "calculator",
+    keywords: ["mrecist", "recist", "hepatocellular carcinoma", "hcc", "tumour response", "tace"],
+    fields: [num("base", "Baseline sum of viable diameters (up to 5 targets)", "mm"), num("cur", "Current sum of viable diameters", "mm"), num("nadir", "Nadir sum (optional)", "mm"), chk("cr", "No intratumoural arterial enhancement in any target"), chk("new", "New lesion(s)")],
+    compute: (v) => {
+      const b = v.n("base"), c = v.n("cur");
+      if (!ok(b) || !Number.isFinite(c)) return null;
+      const nd = ok(v.n("nadir")) ? v.n("nadir") : b, fb = r((c - b) / b * 100, 1), fn = r((c - nd) / nd * 100, 1);
+      const [lab, tone]: [string, Tone] = v.c("new") || fn >= 20 ? ["Progressive disease", "danger"] : v.c("cr") ? ["Complete response", "ok"] : fb <= -30 ? ["Partial response", "ok"] : ["Stable disease", "info"];
+      return { value: lab, detail: `Change from baseline ${fb}%; from nadir ${fn}%.`, tone };
+    },
+    reference: "Lencioni R, Llovet JM. Semin Liver Dis 2010;30(1):52-60"
+  },
+  reuse(cardiothoracic, "murray-lung", "gs-murray-lung", 95),
+  reuse(neurology, "new-orleans-head", "gs-new-orleans-head", 96),
+  reuse(neurology, "nexus-cspine", "gs-nexus-cspine", 97),
+  {
+    id: "nri", number: 98, name: "Nutritional Risk Index (NRI)", purpose: "Quantifies malnutrition risk from albumin and weight loss", kind: "calculator",
+    keywords: ["nri", "nutritional risk index", "malnutrition", "albumin", "weight loss"],
+    fields: [num("alb", "Serum albumin", "g/L"), num("w", "Present weight", "kg"), num("uw", "Usual weight (stable over 6 months)", "kg")],
+    compute: (v) => {
+      if (!ok(v.n("alb"), v.n("w"), v.n("uw"))) return null;
+      const x = r(1.519 * v.n("alb") + 41.7 * v.n("w") / v.n("uw"), 1);
+      const [d, tone]: [string, Tone] = x > 100 ? ["Not malnourished", "ok"] : x >= 97.5 ? ["Mild malnutrition risk", "info"] : x >= 83.5 ? ["Moderate malnutrition risk", "warn"] : ["Severe malnutrition risk", "danger"];
+      return { value: `NRI ${x}`, detail: `${d}.`, tone };
+    },
+    reference: "Buzby GP et al. Am J Clin Nutr 1988;47(2 Suppl):366-381"
+  },
+  reuse(radiology, "oakland", "gs-oakland", 99),
+  {
+    id: "os-mrs", number: 100, name: "Obesity Surgery Mortality Risk Score (OS-MRS)", purpose: "Mortality risk in gastric bypass surgery", kind: "score",
+    keywords: ["os-mrs", "obesity surgery", "bariatric", "gastric bypass", "mortality"],
+    fields: [chk("bmi", "BMI ≥ 50"), chk("male", "Male sex"), chk("htn", "Hypertension"), chk("pe", "PE risk (prior VTE, IVC filter, hypoventilation, venous stasis/pulmonary HTN)"), chk("age", "Age ≥ 45")],
+    compute: tally([[1, "0–1: class A, low risk (90-day mortality ~0.2–0.3%).", "ok"], [3, "2–3: class B, intermediate risk (~1.1–1.5%).", "warn"], [5, "4–5: class C, high risk (~2.4–3.2%).", "danger"]]),
+    reference: "DeMaria EJ et al. Surg Obes Relat Dis 2007;3(2):134-140"
+  },
+  {
+    id: "fistula-risk", number: 101, name: "Pancreatic Fistula Risk Score", purpose: "Risk of clinically relevant pancreatic fistula after pancreatoduodenectomy", kind: "score",
+    keywords: ["fistula risk score", "pancreatic fistula", "whipple", "pancreatoduodenectomy"],
+    fields: [sel("gl", "Gland texture", [["Firm", 0], ["Soft", 2]]), sel("path", "Pathology", [["Pancreatic adenocarcinoma or pancreatitis", 0], ["Other (ampullary, duodenal, cystic, islet cell)", 1]]), sel("duct", "Pancreatic duct diameter", [["≥ 5 mm", 0], ["4 mm", 1], ["3 mm", 2], ["2 mm", 3], ["≤ 1 mm", 4]]), sel("ebl", "Intraoperative blood loss", [["≤ 400 mL", 0], ["401–700 mL", 1], ["701–1000 mL", 2], ["> 1000 mL", 3]])],
+    compute: points([[0, "0: negligible risk (0%).", "ok"], [2, "1–2: low risk (~1–2%).", "ok"], [6, "3–6: intermediate risk (~13%).", "warn"], [10, "7–10: high risk (~30%).", "danger"]]),
+    reference: "Callery MP et al. J Am Coll Surg 2013;216(1):1-14"
+  },
+  reuse(pedsCritical, "parkland", "gs-parkland", 102),
+  reuse(tools, "pas-appendicitis", "gs-pas-appendicitis", 104),
+  reuse(tools, "ett-size", "gs-ett-size", 105),
+  reuse(podiatry, "pedis", "gs-pedis", 106),
+  reuse(tools, "peld", "gs-peld", 107),
+  reuse(urology, "periop-anticoagulation", "gs-periop-anticoagulation", 108),
+  reuse(neurosurgery, "pons", "gs-pons", 109),
+  reuse(orthopedics, "pittsburgh-knee", "gs-pittsburgh-knee", 110),
+  reuse(anesthesiology, "possum", "gs-possum", 111),
+  reuse(radiationOncology, "pancreatic-curable", "gs-pancreatic-curable", 112),
+  {
+    id: "prague-cm", number: 113, name: "Prague C & M Classification for Barrett's Esophagus", purpose: "Standardised endoscopic grading of Barrett's oesophagus extent", kind: "calculator",
+    keywords: ["prague", "c and m", "barrett's oesophagus", "barrett", "esophagus"],
+    fields: [num("c", "C: circumferential extent above GEJ", "cm"), num("m", "M: maximum extent above GEJ", "cm")],
+    compute: (v) => {
+      const c = v.n("c"), m = v.n("m");
+      if (!Number.isFinite(c) || !Number.isFinite(m) || c < 0) return null;
+      if (m < c) return { value: "Check values", detail: "M must be at least C.", tone: "warn" };
+      const [d, tone]: [string, Tone] = m < 1 ? ["Not reliably recognised (< 1 cm)", "info"] : m < 3 ? ["Short segment", "warn"] : ["Long segment: higher neoplasia risk, shorter surveillance interval", "danger"];
+      return { value: `C${c}M${m}`, detail: `${d}.`, tone };
+    },
+    reference: "Sharma P et al. Gastroenterology 2006;131(5):1392-1399"
+  },
+  reuse(otolaryngology, "opscc-rt", "gs-opscc-rt", 115),
+  reuse(urology, "renal-nephrometry", "gs-renal-nephrometry", 116),
+  {
+    id: "rts", number: 117, name: "Revised Trauma Score", purpose: "Trauma severity and survival from GCS, systolic BP and respiratory rate", kind: "calculator",
+    keywords: ["revised trauma score", "rts", "trauma", "triage", "gcs"],
+    fields: [num("gcs", "GCS (3–15)"), num("sbp", "Systolic BP", "mmHg"), num("rr", "Respiratory rate", "/min")],
+    compute: (v) => {
+      const g = v.n("gcs"), s = v.n("sbp"), rr = v.n("rr");
+      if (!ok(g) || !Number.isFinite(s) || !Number.isFinite(rr)) return null;
+      const gc = dn(g, [[13, 4], [9, 3], [6, 2], [4, 1]], 0), sc = s > 89 ? 4 : s >= 76 ? 3 : s >= 50 ? 2 : s >= 1 ? 1 : 0, rc = rr > 29 ? 3 : rr >= 10 ? 4 : rr >= 6 ? 2 : rr >= 1 ? 1 : 0;
+      const rts = r(0.9368 * gc + 0.7326 * sc + 0.2908 * rc, 4), t = gc + sc + rc;
+      return { value: `RTS ${rts}`, detail: `Triage RTS ${t}${t <= 11 ? ": ≤ 11, triage to a trauma centre." : "."} Higher RTS means better survival (7.84 ≈ 98.8%).`, tone: t <= 11 ? "danger" : "ok" };
+    },
+    reference: "Champion HR et al. J Trauma 1989;29(5):623-629"
+  },
+  {
+    id: "ripasa", number: 118, name: "RIPASA Score for Acute Appendicitis", purpose: "Diagnoses acute appendicitis, developed in Asian populations", kind: "score",
+    keywords: ["ripasa", "appendicitis", "acute appendicitis", "right iliac fossa"],
+    fields: [sel("sx", "Sex", [["Female", 0.5], ["Male", 1]]), sel("age", "Age", [["≤ 40", 1], ["> 40", 0.5]]), chk("fn", "Foreign national (NRIC negative)"), chk("rif", "Right iliac fossa pain", 0.5), chk("mig", "Pain migration to RIF", 0.5), chk("anx", "Anorexia"), chk("nv", "Nausea or vomiting"), sel("dur", "Symptom duration", [["≤ 48 h", 1], ["> 48 h", 0.5]]), chk("tend", "RIF tenderness"), chk("guard", "Guarding", 2), chk("reb", "Rebound tenderness"), chk("rov", "Rovsing sign", 2), chk("fev", "Fever 37–39 °C"), chk("wbc", "Raised WBC"), chk("ua", "Negative urinalysis")],
+    compute: points([[4.5, "< 5: appendicitis unlikely.", "ok"], [7, "5–7: low probability; observe and rescore, consider US/CT.", "warn"], [11.5, "7.5–11.5: high probability; surgical review.", "danger"], [17.5, "≥ 12: definite appendicitis; proceed to appendicectomy.", "danger"]]),
+    reference: "Chong CF et al. Singapore Med J 2010;51(3):220-225"
+  },
+  reuse(obgyn, "rmi-ovarian", "gs-rmi-ovarian", 119),
+  {
+    id: "rockall", number: 120, name: "Rockall Score for Upper GI Bleeding (Complete)", purpose: "Mortality and rebleeding risk after endoscopy for upper GI bleeding", kind: "score",
+    keywords: ["rockall", "complete rockall", "upper gi bleeding", "ugib", "endoscopy"],
+    fields: [sel("age", "Age", [["< 60", 0], ["60–79", 1], ["≥ 80", 2]]), sel("sh", "Shock", [["None (SBP ≥ 100, HR < 100)", 0], ["Tachycardia (SBP ≥ 100, HR ≥ 100)", 1], ["Hypotension (SBP < 100)", 2]]), sel("com", "Comorbidity", [["None major", 0], ["CHF, IHD or other major", 2], ["Renal failure, liver failure or disseminated malignancy", 3]]), sel("dx", "Endoscopic diagnosis", [["Mallory-Weiss or no lesion, no stigmata", 0], ["All other diagnoses", 1], ["Upper GI malignancy", 2]]), sel("srh", "Stigmata of recent haemorrhage", [["None or dark spot only", 0], ["Blood, adherent clot, visible or spurting vessel", 2]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.total(), m = ["0%", "0%", "0.2%", "2.9%", "5.3%", "10.8%", "17.3%", "27%"][t] ?? "41%";
+      return { value: `${t} ${t === 1 ? "point" : "points"}`, detail: `Mortality ${m}.${t <= 2 ? " Low risk; consider early discharge." : t >= 8 ? " High risk." : ""}`, tone: t <= 2 ? "ok" : t < 8 ? "warn" : "danger" };
+    },
+    reference: "Rockall TA et al. Gut 1996;38(3):316-321"
+  },
+  {
+    id: "rockall-pre", number: 121, name: "Rockall Score for Upper GI Bleeding (Pre-Endoscopy)", purpose: "Upper GI bleeding mortality risk before endoscopy", kind: "score",
+    keywords: ["rockall", "pre-endoscopy rockall", "clinical rockall", "upper gi bleeding", "ugib"],
+    fields: [sel("age", "Age", [["< 60", 0], ["60–79", 1], ["≥ 80", 2]]), sel("sh", "Shock", [["None (SBP ≥ 100, HR < 100)", 0], ["Tachycardia (SBP ≥ 100, HR ≥ 100)", 1], ["Hypotension (SBP < 100)", 2]]), sel("com", "Comorbidity", [["None major", 0], ["CHF, IHD or other major", 2], ["Renal failure, liver failure or disseminated malignancy", 3]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.total(), m = ["0.2%", "2.4%", "5.6%", "11%", "24.6%", "39.6%", "48.9%", "50%"][t];
+      return { value: `${t} ${t === 1 ? "point" : "points"}`, detail: `Mortality ${m}.${t === 0 ? " Low risk; complete the full Rockall after endoscopy." : ""}`, tone: t === 0 ? "ok" : t <= 2 ? "warn" : "danger" };
+    },
+    reference: "Rockall TA et al. Gut 1996;38(3):316-321"
+  },
+  reuse(obgyn, "acp-breast-screening", "gs-acp-breast-screening", 122),
+  reuse(dermatology, "slnb-melanoma", "gs-slnb-melanoma", 123),
+  {
+    id: "shock-index", number: 124, name: "Shock Index", purpose: "Detects occult shock", kind: "calculator",
+    keywords: ["shock index", "occult shock", "haemorrhage", "trauma", "gi bleeding"],
+    fields: [num("hr", "Heart rate", "/min"), num("sbp", "Systolic BP", "mmHg")],
+    compute: (v) => {
+      if (!ok(v.n("hr"), v.n("sbp"))) return null;
+      const x = r(v.n("hr") / v.n("sbp"), 2);
+      return x >= 1 ? { value: `SI ${x}`, detail: "≥ 1.0: shock likely; higher transfusion need and mortality.", tone: "danger" } : x > 0.9 ? { value: `SI ${x}`, detail: "> 0.9: abnormal; possible occult shock.", tone: "warn" } : { value: `SI ${x}`, detail: "Normal is about 0.5–0.7.", tone: "ok" };
+    },
+    reference: "Allgower M, Burri C. Dtsch Med Wochenschr 1967;92(43):1947-1950"
+  },
+  {
+    id: "sipa", number: 125, name: "Shock Index, Pediatric Age-Adjusted (SIPA)", purpose: "Identifies severely injured children (4-16 years) after blunt trauma", kind: "calculator",
+    keywords: ["sipa", "shock index", "pediatric trauma", "paediatric trauma", "blunt trauma"],
+    fields: [num("age", "Age (4–16)", "years"), num("hr", "Maximum heart rate", "/min"), num("sbp", "Minimum systolic BP", "mmHg")],
+    compute: (v) => {
+      const age = v.n("age");
+      if (!ok(age, v.n("hr"), v.n("sbp")) || age < 4 || age > 16) return null;
+      const x = r(v.n("hr") / v.n("sbp"), 2), cut = age <= 6 ? 1.22 : age <= 12 ? 1 : 0.9;
+      return x > cut ? { value: `SIPA ${x} · Elevated`, detail: `Above ${cut}: higher ISS, transfusion need, ICU admission and mortality; consider trauma team activation.`, tone: "danger" } : { value: `SIPA ${x} · Not elevated`, detail: `Cut-off for age ${cut}: lower risk.`, tone: "ok" };
+    },
+    reference: "Acker SN et al. J Pediatr Surg 2015;50(2):331-334"
+  },
+  {
+    id: "saps-3", number: 126, name: "Simplified Acute Physiology Score (SAPS) 3", purpose: "Hospital mortality from data within 1 hour of ICU admission", kind: "score",
+    keywords: ["saps 3", "saps", "icu mortality", "simplified acute physiology score"],
+    fields: [sel("age", "Age", [["< 40", 0], ["40–59", 5], ["60–69", 9], ["70–74", 13], ["75–79", 15], ["≥ 80", 18]]), chk("ctx", "Cancer therapy", 3), chk("hf", "Chronic HF NYHA IV", 6), chk("hem", "Haematological cancer", 6), chk("cir", "Cirrhosis", 8), chk("aids", "AIDS", 8), chk("met", "Metastatic cancer", 11),
+      sel("los", "Length of stay before ICU", [["< 14 days", 0], ["14–27 days", 6], ["≥ 28 days", 7]]), sel("loc", "Location before ICU", [["Operating or recovery room", 0], ["Emergency department", 5], ["Other ICU", 7], ["Other ward", 8]]), chk("vaso", "Vasoactive drugs before ICU", 3), chk("unpl", "Unplanned admission", 3),
+      sel("rsn", "Reason for admission", [["Other", 0], ["Rhythm disturbance", -5], ["Seizures (or seizures + rhythm)", -4], ["Hypovolaemic shock", 3], ["Acute abdomen", 3], ["Coma, confusion or delirium", 4], ["Septic shock", 5], ["Anaphylactic or mixed shock", 5], ["Liver failure", 6], ["Focal neurological deficit", 7], ["Severe pancreatitis", 9], ["Intracranial mass effect", 10]]),
+      sel("surg", "Surgical status", [["Scheduled surgery", 0], ["No surgery", 5], ["Emergency surgery", 6]]), sel("site", "Surgery site", [["Other or none", 0], ["Transplant", -11], ["Trauma", -8], ["CABG without valve", -6], ["Neurosurgery for stroke", 5]]), sel("inf", "Acute infection", [["None", 0], ["Nosocomial", 4], ["Respiratory", 5]]),
+      sel("gcs", "GCS", [["≥ 13", 0], ["7–12", 2], ["6", 7], ["5", 10], ["3–4", 15]]), sel("bili", "Bilirubin", [["< 2 mg/dL", 0], ["2–5.9 mg/dL", 4], ["≥ 6 mg/dL", 5]]), chk("temp", "Temperature < 35 °C", 7), sel("cr", "Creatinine", [["< 1.2 mg/dL", 0], ["1.2–1.9", 2], ["2–3.4", 7], ["≥ 3.5", 8]]), sel("hr", "Heart rate", [["< 120", 0], ["120–159", 5], ["≥ 160", 7]]), chk("wbc", "Leucocytes ≥ 15 G/L", 2), chk("ph", "pH ≤ 7.25", 3), sel("plt", "Platelets", [["≥ 100", 0], ["50–99", 5], ["20–49", 8], ["< 20", 13]]), sel("sbp", "Systolic BP", [["≥ 120", 0], ["70–119", 3], ["40–69", 8], ["< 40", 11]]), sel("oxy", "Oxygenation", [["PaO2 ≥ 60, no MV", 0], ["PaO2 < 60, no MV", 5], ["P/F ≥ 100 on MV", 7], ["P/F < 100 on MV", 11]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = 16 + v.total(), p = r(lg(-32.6659 + Math.log(t + 20.5958) * 7.3068), 1);
+      return { value: `${t} points`, detail: `Predicted in-hospital mortality ${p}%.`, tone: p < 10 ? "ok" : p < 30 ? "warn" : "danger" };
+    },
+    reference: "Moreno RP et al. Intensive Care Med 2005;31(10):1345-1355"
+  },
+  {
+    id: "saps-ii", number: 127, name: "Simplified Acute Physiology Score (SAPS) II", purpose: "ICU mortality from worst values in the first 24 hours", kind: "score",
+    keywords: ["saps ii", "saps 2", "saps", "icu mortality", "simplified acute physiology score"],
+    fields: [sel("age", "Age", [["< 40", 0], ["40–59", 7], ["60–69", 12], ["70–74", 15], ["75–79", 16], ["≥ 80", 18]]), sel("hr", "Heart rate", [["< 40", 11], ["40–69", 2], ["70–119", 0], ["120–159", 4], ["≥ 160", 7]]), sel("sbp", "Systolic BP", [["< 70", 13], ["70–99", 5], ["100–199", 0], ["≥ 200", 2]]), chk("temp", "Temperature ≥ 39 °C", 3), sel("gcs", "GCS", [["14–15", 0], ["11–13", 5], ["9–10", 7], ["6–8", 13], ["< 6", 26]]), sel("pf", "PaO2/FiO2 (if ventilated or CPAP)", [["Not ventilated", 0], ["< 100", 11], ["100–199", 9], ["≥ 200", 6]]), sel("bun", "BUN", [["< 28 mg/dL", 0], ["28–83 mg/dL", 6], ["≥ 84 mg/dL", 10]]), sel("uo", "Urine output", [["≥ 1.0 L/day", 0], ["0.5–0.999 L/day", 4], ["< 0.5 L/day", 11]]), sel("na", "Sodium", [["125–144", 0], ["< 125", 5], ["≥ 145", 1]]), sel("k", "Potassium", [["3.0–4.9", 0], ["< 3.0", 3], ["≥ 5.0", 3]]), sel("hco3", "Bicarbonate", [["≥ 20", 0], ["15–19", 3], ["< 15", 6]]), sel("bili", "Bilirubin", [["< 4 mg/dL", 0], ["4–5.9 mg/dL", 4], ["≥ 6 mg/dL", 9]]), sel("wbc", "WBC (× 10³/mm³)", [["1–19.9", 0], ["< 1", 12], ["≥ 20", 3]]), sel("chr", "Chronic disease", [["None", 0], ["Metastatic cancer", 9], ["Haematological malignancy", 10], ["AIDS", 17]]), sel("adm", "Admission type", [["Scheduled surgical", 0], ["Medical", 6], ["Unscheduled surgical", 8]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.total(), p = r(lg(-7.7631 + 0.0737 * t + 0.9971 * Math.log(t + 1)), 1);
+      return { value: `${t} points`, detail: `Predicted in-hospital mortality ${p}%.`, tone: p < 10 ? "ok" : p < 30 ? "warn" : "danger" };
+    },
+    reference: "Le Gall JR et al. JAMA 1993;270(24):2957-2963"
+  },
+  reuse(neurology, "sms-motor", "gs-sms-motor", 128),
+  reuse(rehab, "sins", "gs-sins", 129),
+  reuse(anesthesiology, "surgical-apgar", "gs-surgical-apgar", 130),
+  {
+    id: "tash", number: 131, name: "TASH Score (Trauma Associated Severe Hemorrhage)", purpose: "Probability of massive transfusion after trauma", kind: "score",
+    keywords: ["tash", "trauma associated severe haemorrhage", "massive transfusion", "trauma"],
+    fields: [sel("sex", "Sex", [["Female", 0], ["Male", 1]]), sel("hb", "Haemoglobin", [["≥ 12 g/dL", 0], ["11–11.9", 2], ["10–10.9", 3], ["9–9.9", 4], ["7–8.9", 6], ["< 7", 8]]), sel("be", "Base excess", [["≥ −2", 0], ["−6 to −2.1", 1], ["−10 to −6.1", 3], ["< −10", 4]]), sel("sbp", "Systolic BP", [["≥ 120", 0], ["100–119", 1], ["< 100", 4]]), sel("hr", "Heart rate", [["≤ 120", 0], ["> 120", 2]]), chk("fast", "Positive FAST (free fluid)", 3), chk("pelvis", "Clinically unstable pelvic fracture", 6), chk("femur", "Open or dislocated femur fracture", 3)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.total(), p = r(100 / (1 + Math.exp(4.9 - 0.3 * t)), 1);
+      return { value: `${t} points`, detail: `Probability of massive transfusion ${p}%.${t >= 16 ? " ≥ 16: > 50%." : ""}`, tone: t >= 16 ? "danger" : t >= 9 ? "warn" : "ok" };
+    },
+    reference: "Yucel N et al. J Trauma 2006;60(6):1228-1236"
+  },
+  reuse(urology, "twist", "gs-twist", 132),
+  reuse(tools, "flacc", "gs-flacc", 133),
+  {
+    id: "tg18-cholangitis", number: 134, name: "Tokyo Guidelines for Acute Cholangitis", purpose: "Diagnosis and severity grading of acute cholangitis (TG18)", kind: "score",
+    keywords: ["tokyo guidelines", "tg18", "cholangitis", "acute cholangitis", "biliary drainage", "ercp"],
+    fields: [chk("a1", "A1: fever > 38 °C and/or shaking chills"), chk("a2", "A2: WBC < 4 or > 10, or CRP ≥ 1 mg/dL"), chk("b1", "B1: bilirubin ≥ 2 mg/dL"), chk("b2", "B2: ALP, GGT, AST, ALT > 1.5× ULN"), chk("c1", "C1: biliary dilatation on imaging"), chk("c2", "C2: aetiology on imaging (stricture, stone, stent)"), ...ORGAN, chk("m1", "WBC > 12 or < 4 × 10⁹/L"), chk("m2", "Fever ≥ 39 °C"), chk("m3", "Age ≥ 75"), chk("m4", "Bilirubin ≥ 5 mg/dL"), chk("m5", "Albumin < 0.7 × lower limit of normal")],
+    compute: (v) => {
+      const a = cnt(v, ["a1", "a2"]) > 0, b = cnt(v, ["b1", "b2"]) > 0, c = cnt(v, ["c1", "c2"]) > 0;
+      if (!(a && (b || c))) return { value: "Criteria not met", detail: "Needs A plus B or C for suspected cholangitis.", tone: "ok" };
+      const dx = a && b && c ? "Definite" : "Suspected";
+      const g = cnt(v, ORGAN_KEYS) ? 3 : cnt(v, ["m1", "m2", "m3", "m4", "m5"]) >= 2 ? 2 : 1;
+      return { value: `${dx} cholangitis · Grade ${["I", "II", "III"][g - 1]}`, detail: ["Antibiotics; drainage if no response in 24 h.", "Antibiotics plus early biliary drainage (ERCP/PTBD).", "Organ support plus urgent biliary drainage once stabilised."][g - 1], tone: g === 1 ? "warn" : "danger" };
+    },
+    reference: "Kiriyama S et al. J Hepatobiliary Pancreat Sci 2018;25(1):17-30"
+  },
+  {
+    id: "tg18-cholecystitis", number: 135, name: "Tokyo Guidelines for Acute Cholecystitis", purpose: "Diagnosis and severity grading of acute cholecystitis (TG18)", kind: "score",
+    keywords: ["tokyo guidelines", "tg18", "cholecystitis", "acute cholecystitis", "cholecystectomy", "murphy"],
+    fields: [chk("a1", "A1: Murphy's sign"), chk("a2", "A2: RUQ mass, pain or tenderness"), chk("b1", "B1: fever"), chk("b2", "B2: raised CRP"), chk("b3", "B3: raised WBC"), chk("c", "C: imaging characteristic of acute cholecystitis"), ...ORGAN, chk("m1", "WBC > 18 × 10⁹/L"), chk("m2", "Palpable tender RUQ mass"), chk("m3", "Complaints > 72 h"), chk("m4", "Marked local inflammation (gangrenous/emphysematous, abscess, biliary peritonitis)")],
+    compute: (v) => {
+      const a = cnt(v, ["a1", "a2"]) > 0, b = cnt(v, ["b1", "b2", "b3"]) > 0;
+      if (!(a && b)) return { value: "Criteria not met", detail: "Needs A plus B for suspected cholecystitis.", tone: "ok" };
+      const dx = v.c("c") ? "Definite" : "Suspected";
+      const g = cnt(v, ORGAN_KEYS) ? 3 : cnt(v, ["m1", "m2", "m3", "m4"]) ? 2 : 1;
+      return { value: `${dx} cholecystitis · Grade ${["I", "II", "III"][g - 1]}`, detail: ["Early laparoscopic cholecystectomy.", "Early lap chole in an experienced centre if fit; otherwise antibiotics ± gallbladder drainage, delayed surgery.", "Organ support; urgent drainage, or early lap chole only in an advanced centre with favourable organ failure and a fit patient."][g - 1], tone: g === 1 ? "warn" : "danger" };
+    },
+    reference: "Yokoe M et al. J Hepatobiliary Pancreat Sci 2018;25(1):41-54"
+  },
+  {
+    id: "ukeld", number: 136, name: "United Kingdom Model for End-Stage Liver Disease (UKELD)", purpose: "UK liver transplant listing score", kind: "calculator",
+    keywords: ["ukeld", "uk meld", "liver transplant", "cirrhosis", "listing"],
+    fields: [num("inr", "INR"), num("cr", "Creatinine", "µmol/L"), num("bili", "Bilirubin", "µmol/L"), num("na", "Sodium", "mmol/L")],
+    compute: (v) => {
+      if (!ok(v.n("inr"), v.n("cr"), v.n("bili"), v.n("na"))) return null;
+      const x = Math.round(5.395 * Math.log(v.n("inr")) + 1.485 * Math.log(v.n("cr")) + 3.13 * Math.log(v.n("bili")) - 81.565 * Math.log(v.n("na")) + 435);
+      return x >= 49 ? { value: `UKELD ${x}`, detail: "≥ 49: meets the UK minimum listing criterion (1-year mortality without transplant > 9%).", tone: "danger" } : { value: `UKELD ${x}`, detail: "< 49: below the UK listing threshold.", tone: "ok" };
+    },
+    reference: "Barber K et al. Transplantation 2011;92(4):469-476"
+  },
+  reuse(tools, "urine-output", "gs-urine-output", 137),
+  reuse(radiationOncology, "larynx-preservation", "gs-larynx-preservation", 138),
+  reuse(anesthesiology, "vexus", "gs-vexus", 139),
+  reuse(obgyn, "vaco", "gs-vaco", 140),
+  reuse(pedsCritical, "wound-closure", "gs-wound-closure", 142),
+];
+
+/** Cardiology tools; shared tools are reused under a card- prefix. */
+const fin = (...x: number[]) => x.every(Number.isFinite);
+/** Ascending cut-offs: the first [limit, points] with x <= limit wins, else `rest`. */
+const up = (x: number, t: [number, number][], rest: number) => { for (const [l, p] of t) if (x <= l) return p; return rest; };
+const nc = (v: Values, keys: string[]) => keys.filter((k) => v.c(k)).length;
+const pct = (x: number) => `${r(x, 1)}%`;
+const REGION = sel("reg", "ESC risk region", [["Low", 0], ["Moderate", 1], ["High", 2], ["Very high", 3]]);
+const S2_SCALE: Record<number, [number, number][]> = {
+  1: [[-0.5699, 0.7476], [-0.1565, 0.8009], [0.3207, 0.936], [0.5836, 0.8294]],
+  0: [[-0.738, 0.7019], [-0.3143, 0.7701], [0.571, 0.9369], [0.9412, 0.8329]]
+};
+const calib = (p: number, [a, b]: [number, number]) => (1 - Math.exp(-Math.exp(a + b * Math.log(-Math.log(1 - p))))) * 100;
+const HEART_FIELDS = [
+  sel("hist", "History", [["Slightly suspicious", 0], ["Moderately suspicious", 1], ["Highly suspicious", 2]]),
+  sel("ecg", "ECG", [["Normal", 0], ["Non-specific repolarisation disturbance (LBBB, LVH, digoxin, unchanged known changes)", 1], ["Significant ST deviation not due to LBBB/LVH/digoxin", 2]]),
+  sel("age", "Age", [["< 45", 0], ["45–64", 1], ["≥ 65", 2]]),
+  sel("rf", "Risk factors (HTN, hypercholesterolaemia, DM, BMI > 30, smoking, family history)", [["None", 0], ["1–2", 1], ["≥ 3 or known atherosclerotic disease", 2]]),
+  sel("trop", "Initial troponin", [["≤ normal limit", 0], ["1–3× normal limit", 1], ["> 3× normal limit", 2]])
+];
+const ldlBand = (x: number): ToolResult => {
+  const [d, tone]: [string, Tone] = x < 100 ? ["< 100: optimal.", "ok"] : x < 130 ? ["100–129: near optimal.", "ok"] : x < 160 ? ["130–159: borderline high.", "warn"] : x < 190 ? ["160–189: high.", "danger"] : ["≥ 190: very high; treat regardless of risk.", "danger"];
+  return { value: `LDL-C ${r(x, 0)} mg/dL`, detail: d, tone };
+};
+const classOf = (labels: [string, Tone][]) => (v: Values): ToolResult | null => {
+  if (!v.allSelected()) return null;
+  const k = v.s("cls"); const [d, tone] = labels[k - 1];
+  return { value: `Class ${["I", "II", "III", "IV"][k - 1]}`, detail: d, tone };
+};
+const stage3 = (flags: number, text: string[]): ToolResult => ({ value: `Stage ${["I", "II", "III"][flags]}`, detail: text[flags], tone: (["ok", "warn", "danger"] as Tone[])[flags] });
+
+const cardiology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "heart-score", number: 10, name: "HEART Score for Major Cardiac Events", purpose: "6-week MACE risk in chest pain", kind: "score",
+    keywords: ["heart score", "heart", "chest pain", "mace", "acs", "troponin"],
+    fields: HEART_FIELDS,
+    compute: points([[3, "0–3 low: 6-week MACE 0.9–1.7%; candidate for discharge.", "ok"], [6, "4–6 moderate: 12–16.6%; admit / observe.", "warn"], [10, "7–10 high: 50–65%; early invasive strategy.", "danger"]]),
+    reference: "Six AJ et al. Neth Heart J 2008;16:191-6; Backus BE et al. Int J Cardiol 2013;168:2153-8"
+  },
+  {
+    id: "friedewald", number: 12, name: "Friedewald Equation for Low-Density Lipoprotein Cholesterol (LDL-C)", purpose: "Calculated LDL-C from a standard lipid panel", kind: "calculator",
+    keywords: ["friedewald", "ldl", "ldl-c", "cholesterol", "lipid", "triglycerides"],
+    fields: [num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("tg", "Triglycerides", "mg/dL")],
+    compute: (v) => {
+      const tc = v.n("tc"), hdl = v.n("hdl"), tg = v.n("tg");
+      if (!ok(tc, hdl, tg)) return null;
+      if (tg > 400 || hdl > tc) return { value: "Not reportable", detail: "TG > 400 mg/dL or HDL > TC: use direct LDL or the Martin/Sampson equation.", tone: "warn" };
+      return ldlBand(tc - hdl - tg / 5);
+    },
+    reference: "Friedewald WT et al. Clin Chem 1972;18:499-502"
+  },
+  {
+    id: "framingham-hard-chd", number: 18, name: "Framingham Risk Score for Hard Coronary Heart Disease", purpose: "10-year risk of MI or coronary death", kind: "calculator",
+    keywords: ["framingham", "hard chd", "atp iii", "coronary", "10-year risk", "cholesterol"],
+    fields: [num("age", "Age (30–79)", "years"), sex, num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("sbp", "Systolic BP", "mmHg"), chk("trt", "On BP treatment"), chk("smk", "Current smoker")],
+    compute: (v) => {
+      const age = v.n("age"), tc = v.n("tc"), hdl = v.n("hdl"), sbp = v.n("sbp");
+      if (!v.allSelected() || !ok(age, tc, hdl, sbp)) return null;
+      const la = Math.log(age), lt = Math.log(tc), t = v.c("trt") ? 1 : 0, s = v.c("smk") ? 1 : 0;
+      const p = v.s("sex") === 1
+        ? 1 - Math.pow(0.9402, Math.exp(52.00961 * la + 20.014077 * lt - 0.905964 * Math.log(hdl) + 1.305784 * Math.log(sbp) + 0.241549 * t + 12.096316 * s - 4.605038 * la * lt - 2.84367 * Math.log(Math.min(age, 70)) * s - 2.93323 * la * la - 172.300168))
+        : 1 - Math.pow(0.98767, Math.exp(31.764001 * la + 22.465206 * lt - 1.187731 * Math.log(hdl) + 2.552905 * Math.log(sbp) + 0.420251 * t + 13.07543 * s - 5.060998 * la * lt - 2.996945 * Math.log(Math.min(age, 78)) * s - 146.5933061));
+      const x = p * 100;
+      return x < 10 ? { value: pct(x), detail: "< 10% low: lifestyle.", tone: "ok" } : x <= 20 ? { value: pct(x), detail: "10–20% intermediate: consider moderate statin, CAC / risk enhancers.", tone: "warn" } : { value: pct(x), detail: "> 20% high: high-intensity statin.", tone: "danger" };
+    },
+    reference: "Wilson PWF et al. Circulation 1998;97:1837-47; NCEP ATP III 2001"
+  },
+  {
+    id: "padua", number: 21, name: "Padua Prediction Score for Risk of VTE", purpose: "VTE risk in hospitalised medical patients", kind: "score",
+    keywords: ["padua", "vte", "venous thromboembolism", "prophylaxis", "medical inpatient"],
+    fields: [chk("ca", "Active cancer (metastases and/or chemo/radiotherapy in previous 6 months)", 3), chk("vte", "Previous VTE (excluding superficial vein thrombosis)", 3), chk("mob", "Reduced mobility (bed rest ≥ 3 days)", 3), chk("thr", "Known thrombophilic condition", 3), chk("tr", "Recent (≤ 1 month) trauma and/or surgery", 2), chk("age", "Age ≥ 70 years"), chk("hf", "Heart and/or respiratory failure"), chk("mi", "Acute MI and/or ischaemic stroke"), chk("inf", "Acute infection and/or rheumatologic disorder"), chk("ob", "Obesity (BMI ≥ 30)"), chk("hor", "Ongoing hormonal treatment")],
+    compute: tally([[3, "< 4 low risk (VTE ~0.3% without prophylaxis): pharmacological prophylaxis not routinely indicated.", "ok"], [20, "≥ 4 high risk (VTE ~11%): pharmacological prophylaxis unless contraindicated (mechanical if bleeding risk high).", "danger"]]),
+    reference: "Barbar S et al. J Thromb Haemost 2010;8:2450-7"
+  },
+  {
+    id: "score2", number: 22, name: "Systematic Coronary Risk Evaluation 2 (SCORE2)", purpose: "10-year fatal and non-fatal CVD risk, age 40–69 (ESC)", kind: "calculator",
+    keywords: ["score2", "esc", "cardiovascular risk", "10-year", "prevention"],
+    fields: [sex, num("age", "Age (40–69)", "years"), chk("smk", "Current smoker"), num("sbp", "Systolic BP", "mmHg"), num("tc", "Total cholesterol", "mmol/L"), num("hdl", "HDL cholesterol", "mmol/L"), REGION],
+    compute: (v) => {
+      const age = v.n("age"), sbp = v.n("sbp"), tc = v.n("tc"), hdl = v.n("hdl");
+      if (!v.allSelected() || !ok(age, sbp, tc, hdl)) return null;
+      const m = v.s("sex"), sm = v.c("smk") ? 1 : 0, ca = (age - 60) / 5, cs = (sbp - 120) / 20, ct = tc - 6, ch = (hdl - 1.3) / 0.5;
+      const b = m ? [0.3742, 0.6012, 0.2777, 0.1458, -0.2698, -0.0755, -0.0255, -0.0281, 0.0426] : [0.4648, 0.7744, 0.3131, 0.1002, -0.2606, -0.1088, -0.0277, -0.0226, 0.0613];
+      const x = b[0] * ca + b[1] * sm + b[2] * cs + b[3] * ct + b[4] * ch + b[5] * sm * ca + b[6] * cs * ca + b[7] * ct * ca + b[8] * ch * ca;
+      const risk = calib(1 - Math.pow(m ? 0.9605 : 0.9776, Math.exp(x)), S2_SCALE[m][v.s("reg")]);
+      const [lo, hi] = age < 50 ? [2.5, 7.5] : [5, 10];
+      return risk < lo ? { value: pct(risk), detail: `< ${lo}%: low-to-moderate risk.`, tone: "ok" } : risk < hi ? { value: pct(risk), detail: `${lo} to < ${hi}%: high risk.`, tone: "warn" } : { value: pct(risk), detail: `≥ ${hi}%: very high risk.`, tone: "danger" };
+    },
+    reference: "SCORE2 working group. Eur Heart J 2021;42:2439-54"
+  },
+  {
+    id: "acc-aha-hf-stage", number: 33, name: "ACC/AHA Heart Failure Staging", purpose: "Stages A–D of heart failure with therapy goals", kind: "score",
+    keywords: ["acc/aha", "heart failure", "stage", "hf staging", "pre-hf", "advanced hf"],
+    fields: [chk("a", "At risk: hypertension, CVD, diabetes, obesity, cardiotoxin exposure, or cardiomyopathy gene / family history", 0), chk("b1", "Structural heart disease (reduced LV/RV function, LVH, chamber enlargement, wall-motion abnormality, valve disease)", 0), chk("b2", "Increased filling pressures (invasive or echo)", 0), chk("b3", "Raised natriuretic peptide or persistently raised troponin", 0), chk("c", "Current or previous HF symptoms/signs", 0), chk("d", "Marked symptoms with recurrent hospitalisations despite optimised GDMT", 0)],
+    compute: (v) => v.c("d") ? { value: "Stage D", detail: "Advanced HF: referral for advanced therapies (transplant, LVAD), palliative care.", tone: "danger" }
+      : v.c("c") ? { value: "Stage C", detail: "Symptomatic HF: GDMT by LVEF (HFrEF: ARNI/ACEi/ARB + beta-blocker + MRA + SGLT2i; diuretics for congestion).", tone: "danger" }
+      : v.c("b1") || v.c("b2") || v.c("b3") ? { value: "Stage B", detail: "Pre-HF: ACEi (ARB if intolerant) and beta-blocker if LVEF ≤ 40%; statin after MI.", tone: "warn" }
+      : v.c("a") ? { value: "Stage A", detail: "At risk: control HTN, SGLT2i in T2DM with CVD/high risk, lifestyle.", tone: "warn" }
+      : { value: "Not staged", detail: "No risk factors present.", tone: "ok" },
+    reference: "Heidenreich PA et al. Circulation 2022;145:e895-e1032"
+  },
+  {
+    id: "action-icu", number: 35, name: "ACTION ICU Score for Intensive Care in NSTEMI", purpose: "Risk of complications needing ICU care in initially stable NSTEMI", kind: "score",
+    keywords: ["action icu", "nstemi", "icu", "intensive care", "acs"],
+    fields: [sel("age", "Age", [["< 70", 0], ["≥ 70", 1]]), sel("cr", "Serum creatinine", [["< 1.1 mg/dL", 0], ["≥ 1.1 mg/dL", 1]]), sel("hr", "Heart rate", [["< 85", 0], ["85–100", 1], ["> 100", 3]]), sel("sbp", "Systolic BP", [["≥ 145", 0], ["125–145", 1], ["< 125", 3]]), sel("trop", "Initial troponin / ULN", [["< 12", 0], ["≥ 12", 2]]), sel("rev", "Prior revascularisation", [["Yes", 0], ["No", 1]]), chk("hf", "Signs or symptoms of heart failure", 5), chk("std", "ST depression on ECG"), chk("cld", "Chronic lung disease", 2)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), risk = ["3.4", "3.4", "4.9", "5.5", "6.9", "9.3", "12", "14.6", "17.4", "20.8", "23.3", "27.7", "31", "31.5", "39.3"];
+      return { value: `${s} ${s === 1 ? "point" : "points"}`, detail: `Risk of complication needing ICU care ${s > 14 ? "> 39.3" : risk[s]}%. Institutions set their own ICU threshold (e.g. ≥ 5).`, tone: s < 5 ? "ok" : s < 10 ? "warn" : "danger" };
+    },
+    reference: "Fanaroff AC et al. J Am Heart Assoc 2018;7:e008894"
+  },
+  {
+    id: "adapt", number: 38, name: "ADAPT Protocol for Cardiac Event Risk", purpose: "2-hour accelerated rule-out of 30-day MACE in chest pain", kind: "score",
+    keywords: ["adapt", "accelerated diagnostic protocol", "chest pain", "troponin", "timi", "mace"],
+    fields: [chk("trop", "Abnormal troponin at 0 h or 2 h", 0), chk("ecg", "Ischaemic ECG changes", 0), chk("t1", "Age ≥ 65"), chk("t2", "≥ 3 CAD risk factors"), chk("t3", "Known CAD (stenosis ≥ 50%)"), chk("t4", "Aspirin in past 7 days"), chk("t5", "Severe angina (≥ 2 episodes in 24 h)")],
+    compute: (v) => v.c("trop") || v.c("ecg") ? { value: "High risk", detail: "Abnormal troponin or ECG: 30-day MACE ~15.3%; standard ACS pathway.", tone: "danger" }
+      : v.total() === 0 ? { value: "Low risk", detail: "Normal troponin and ECG, TIMI 0: 30-day MACE 0–0.3%; consider discharge with follow-up.", tone: "ok" }
+      : v.total() === 1 ? { value: "Intermediate risk", detail: "TIMI 1: 30-day MACE ~0.8%.", tone: "warn" }
+      : { value: "Not low risk", detail: "TIMI ≥ 2: usual care.", tone: "warn" },
+    reference: "Than M et al. J Am Coll Cardiol 2012;59:2091-8; Cullen L et al. J Am Coll Cardiol 2013;62:1242-9"
+  },
+  {
+    id: "brugada-vt", number: 47, name: "Brugada Criteria for Ventricular Tachycardia", purpose: "Distinguishes VT from SVT with aberrancy in regular wide-complex tachycardia", kind: "score",
+    keywords: ["brugada", "vt", "ventricular tachycardia", "wide complex", "svt", "aberrancy"],
+    fields: [chk("s1", "Step 1: absence of an RS complex in all precordial leads"), chk("s2", "Step 2: R-to-S interval > 100 ms in any precordial lead"), chk("s3", "Step 3: atrioventricular dissociation"), chk("s4", "Step 4: VT morphology criteria in both V1–V2 and V6")],
+    compute: (v) => v.total() > 0 ? { value: "VT", detail: "Sensitivity 98.7%, specificity 96.5% in derivation. Treat per ACLS; antidromic AVRT (WPW) can mimic VT.", tone: "danger" } : { value: "SVT with aberrant conduction", detail: "No step met. If in doubt, treat as VT.", tone: "warn" },
+    reference: "Brugada P et al. Circulation 1991;83:1649-59"
+  },
+  {
+    id: "cahp", number: 49, name: "CAHP (Cardiac Arrest Hospital Prognosis) Score", purpose: "Poor neurological outcome after out-of-hospital cardiac arrest", kind: "calculator",
+    keywords: ["cahp", "cardiac arrest", "ohca", "prognosis", "rosc", "neurological outcome"],
+    fields: [num("age", "Age", "years"), sel("set", "Setting", [["Public place", 0], ["Home", 24]]), sel("rhy", "Initial rhythm", [["Shockable", 0], ["Non-shockable", 27]]), num("nf", "No-flow (collapse to CPR)", "min"), num("lf", "Low-flow (CPR to ROSC)", "min"), num("ph", "Admission pH"), sel("epi", "Total epinephrine", [["0 mg", 0], ["1–2 mg", 27], ["≥ 3 mg", 43]])],
+    compute: (v) => {
+      const age = v.n("age"), nf = v.n("nf"), lf = v.n("lf"), ph = v.n("ph");
+      if (!v.allSelected() || !ok(age, ph) || !fin(nf, lf)) return null;
+      const s = r(1.1 * (age - 10) + v.s("set") + v.s("rhy") + 2.8 * nf + 0.8 * lf + (585 - 77 * ph) + v.s("epi"), 0);
+      return s < 150 ? { value: `CAHP ${s}`, detail: "< 150 low risk: poor outcome ~39%.", tone: "ok" } : s <= 200 ? { value: `CAHP ${s}`, detail: "150–200 moderate: poor outcome ~81%.", tone: "warn" } : { value: `CAHP ${s}`, detail: "> 200 high: poor outcome ~100%. Not alone for withdrawing care.", tone: "danger" };
+    },
+    reference: "Maupain C et al. Eur Heart J 2016;37:3222-8"
+  },
+  {
+    id: "ccs-angina", number: 50, name: "Canadian Cardiovascular Society (CCS) Angina Grade", purpose: "Grades the severity of exertional angina", kind: "score",
+    keywords: ["ccs", "angina", "canadian cardiovascular society", "grade", "stable angina"],
+    fields: [sel("cls", "Angina grade", [["I: only with strenuous, rapid or prolonged exertion", 1], ["II: slight limitation of ordinary activity", 2], ["III: marked limitation (1–2 blocks or 1 flight at normal pace)", 3], ["IV: any activity causes discomfort; may occur at rest", 4]])],
+    compute: classOf([["Angina only with strenuous exertion.", "ok"], ["Slight limitation of ordinary activity.", "warn"], ["Marked limitation of ordinary activity.", "danger"], ["Unable to do any activity without discomfort; angina may occur at rest.", "danger"]]),
+    reference: "Campeau L. Circulation 1976;54:522-3"
+  },
+  {
+    id: "canadian-tia", number: 52, name: "Canadian Transient Ischemic Attack (TIA) Score", purpose: "7-day stroke risk after TIA", kind: "score",
+    keywords: ["canadian tia", "tia", "transient ischemic attack", "stroke risk"],
+    fields: [chk("first", "First TIA in lifetime", 2), chk("dur", "Symptoms ≥ 10 min", 2), chk("car", "History of carotid stenosis", 2), chk("ap", "Already on antiplatelet therapy", 3), chk("gait", "History of gait disturbance"), chk("weak", "History of unilateral weakness"), chk("vert", "History of vertigo", -3), chk("dbp", "Initial triage diastolic BP ≥ 110 mmHg", 3), chk("dys", "Dysarthria or aphasia"), chk("af", "Atrial fibrillation on ECG", 2), chk("ct", "Infarction (new or old) on CT"), chk("plt", "Platelets ≥ 400 × 10⁹/L", 2), chk("glu", "Glucose ≥ 15 mmol/L (270 mg/dL)", 3)],
+    compute: tally([[3, "≤ 3 low (≤ 0.2% 7-day stroke): outpatient follow-up.", "ok"], [8, "4–8 medium (0.3–2%): work-up with follow-up within 2 days.", "warn"], [23, "≥ 9 high (≥ 3.2%): same-visit consultation and investigations.", "danger"]]),
+    reference: "Perry JJ et al. BMJ 2021;372:n49; Stroke 2014;45:92-100"
+  },
+  {
+    id: "cardiac-power-output", number: 55, name: "Cardiac Power Output (CPO)", purpose: "Cardiac pumping power from MAP and cardiac output", kind: "calculator",
+    keywords: ["cpo", "cardiac power output", "cardiogenic shock", "hemodynamics"],
+    fields: [num("map", "Mean arterial pressure", "mmHg"), num("co", "Cardiac output", "L/min")],
+    compute: (v) => {
+      if (!ok(v.n("map"), v.n("co"))) return null;
+      const x = r(v.n("map") * v.n("co") / 451, 2);
+      return x < 0.6 ? { value: `${x} W`, detail: "< 0.6 W: severe ventricular dysfunction; strongest haemodynamic predictor of death in cardiogenic shock.", tone: "danger" } : { value: `${x} W`, detail: "Normal resting adult ~1 W.", tone: "ok" };
+    },
+    reference: "Fincke R et al. J Am Coll Cardiol 2004;44:340-8"
+  },
+  {
+    id: "cart", number: 57, name: "CART (Cardiac Arrest Risk Triage) Score", purpose: "Risk of cardiac arrest within 48 h on the ward", kind: "score",
+    keywords: ["cart", "cardiac arrest risk triage", "ward", "deterioration", "early warning"],
+    fields: [num("rr", "Respiratory rate", "/min"), num("hr", "Heart rate", "bpm"), num("dbp", "Diastolic BP", "mmHg"), num("age", "Age", "years")],
+    compute: (v) => {
+      const rr = v.n("rr"), hr = v.n("hr"), d = v.n("dbp"), a = v.n("age");
+      if (!ok(rr, hr, d, a)) return null;
+      return band(tier(rr, [21, 24, 26, 30], [0, 8, 12, 15, 22]) + tier(hr, [110, 140], [0, 4, 13]) + tier(d, [35, 40, 50], [13, 6, 4, 0]) + tier(a, [55, 70], [0, 4, 9]), [[20, "≤ 20 low risk.", "ok"], [57, "> 20 high (specificity ~90–92%): consider escalation of care.", "danger"]]);
+    },
+    reference: "Churpek MM et al. Crit Care Med 2012;40:2102-8"
+  },
+  {
+    id: "chads-65", number: 58, name: "CHADS-65 (Canadian Society of Cardiology Guideline)", purpose: "Antithrombotic choice in non-valvular AF (CCS algorithm)", kind: "score",
+    keywords: ["chads-65", "chads 65", "ccs", "atrial fibrillation", "anticoagulation", "oac"],
+    fields: [chk("age", "Age ≥ 65", 0), chk("ch", "Any CHADS₂ risk factor: prior stroke/TIA, hypertension, heart failure, diabetes", 0), chk("cad", "Coronary or peripheral artery disease", 0)],
+    compute: (v) => v.c("age") || v.c("ch") ? { value: "OAC", detail: "Oral anticoagulation; DOAC preferred over warfarin. Assess bleeding risk separately (HAS-BLED, DOAC Score).", tone: "danger" }
+      : v.c("cad") ? { value: "Antiplatelet therapy", detail: "ASA 81 mg alone, or per vascular indication.", tone: "warn" }
+      : { value: "No antithrombotic", detail: "No antithrombotic therapy indicated.", tone: "ok" },
+    reference: "Andrade JG et al. Can J Cardiol 2020;36:1847-1948"
+  },
+  {
+    id: "cpes", number: 61, name: "Composite Pulmonary Embolism Shock (CPES) Score", purpose: "Normotensive shock risk in intermediate-risk PE", kind: "score",
+    keywords: ["cpes", "pulmonary embolism", "pe", "shock", "flash", "intermediate risk"],
+    fields: [chk("trop", "Elevated troponin"), chk("bnp", "Elevated BNP / NT-proBNP"), chk("rv", "Moderate or severe RV dysfunction"), chk("sad", "Saddle PE"), chk("dvt", "Concomitant DVT"), chk("hr", "Heart rate ≥ 100")],
+    compute: tally([[5, "0–5 low: standard anticoagulation and monitoring.", "ok"], [6, "6 high: closer monitoring (step-down/ICU), PERT involvement, consider advanced therapy.", "danger"]]),
+    reference: "Bangalore S et al. JACC Cardiovasc Interv 2023;16:958-72"
+  },
+  {
+    id: "rpi", number: 63, name: "Corrected Reticulocyte Percentage/Reticulocyte Production Index (RPI)", purpose: "Marrow response to anaemia", kind: "calculator",
+    keywords: ["rpi", "reticulocyte", "reticulocyte production index", "anemia", "anaemia", "marrow"],
+    fields: [num("ret", "Reticulocytes", "%"), num("rbc", "RBC count", "×10⁶/µL"), num("hct", "Measured haematocrit", "%"), num("nhct", "Normal haematocrit (e.g. 45 men, 40 women)", "%")],
+    compute: (v) => {
+      const ret = v.n("ret"), hct = v.n("hct"), nh = v.n("nhct"), rbc = v.n("rbc");
+      if (!ok(ret, hct, nh)) return null;
+      const corr = ret * hct / nh, mf = hct >= 35 ? 1 : hct >= 25 ? 1.5 : hct >= 20 ? 2 : 2.5, rpi = r(corr / mf, 2);
+      const abs = ok(rbc) ? ` Absolute reticulocytes ${Math.round(ret / 100 * rbc * 1e6).toLocaleString("en-US")}/µL.` : "";
+      const base = `Corrected reticulocytes ${r(corr, 2)}%; maturation factor ${mf}.${abs}`;
+      return rpi > 3 ? { value: `RPI ${rpi}`, detail: `> 3: appropriate marrow response. ${base}`, tone: "ok" } : rpi >= 2 ? { value: `RPI ${rpi}`, detail: `2–3: borderline. ${base}`, tone: "warn" } : { value: `RPI ${rpi}`, detail: `< 2: inadequate (hypoproliferative). ${base}`, tone: "danger" };
+    },
+    reference: "Hillman RS, Finch CA. Red Cell Manual; Riley RS et al. J Clin Lab Anal 2001"
+  },
+  {
+    id: "crusade", number: 68, name: "CRUSADE Score for Post-MI Bleeding Risk", purpose: "In-hospital major bleeding risk in NSTEMI", kind: "score",
+    keywords: ["crusade", "bleeding", "nstemi", "acs", "major bleeding"],
+    fields: [num("hct", "Baseline haematocrit", "%"), num("crcl", "Creatinine clearance (Cockcroft-Gault)", "mL/min"), num("hr", "Heart rate", "bpm"), num("sbp", "Systolic BP", "mmHg"), sel("sex", "Sex", [["Male", 0], ["Female", 8]]), chk("chf", "Signs of CHF at presentation", 7), chk("vasc", "Prior vascular disease (PAD or stroke)", 6), chk("dm", "Diabetes mellitus", 6)],
+    compute: (v) => {
+      const h = v.n("hct"), c = v.n("crcl"), hr = v.n("hr"), s = v.n("sbp");
+      if (!v.allSelected() || !ok(h, c, hr, s)) return null;
+      return band(v.total() + tier(h, [31, 34, 37, 40], [9, 7, 3, 2, 0]) + up(c, [[15, 39], [30, 35], [60, 28], [90, 17], [120, 7]], 0) + up(hr, [[70, 0], [80, 1], [90, 3], [100, 6], [110, 8], [120, 10]], 11) + up(s, [[90, 10], [100, 8], [120, 5], [180, 1], [200, 3]], 5),
+        [[20, "≤ 20 very low: major bleeding 3.1%.", "ok"], [30, "21–30 low: 5.5%.", "ok"], [40, "31–40 moderate: 8.6%.", "warn"], [50, "41–50 high: 11.9%.", "danger"], [100, "> 50 very high: 19.5%.", "danger"]]);
+    },
+    reference: "Subherwal S et al. Circulation 2009;119:1873-82"
+  },
+  {
+    id: "doac-score", number: 70, name: "Direct-Acting Oral Anticoagulants (DOAC) Score", purpose: "1-year major bleeding risk on a DOAC in AF", kind: "score",
+    keywords: ["doac score", "doac", "bleeding", "atrial fibrillation", "anticoagulation"],
+    fields: [sel("age", "Age", [["< 65", 0], ["65–69", 2], ["70–74", 3], ["75–79", 4], ["≥ 80", 5]]), sel("gfr", "CrCl / eGFR", [["> 60 mL/min", 0], ["30–60 mL/min", 1], ["< 30 mL/min", 2]]), sel("ap", "Antiplatelet use", [["None", 0], ["Aspirin", 2], ["Dual antiplatelet", 3]]), chk("uw", "Underweight (BMI < 18.5)"), chk("st", "Stroke / TIA / embolism history"), chk("dm", "Diabetes"), chk("htn", "Hypertension"), chk("nsaid", "NSAID use"), chk("bl", "Bleeding history", 3), chk("liv", "Liver disease (AST/ALT ≥ 3× ULN, ALP ≥ 2× ULN, or cirrhosis)", 2)],
+    compute: (v) => v.allSelected() ? band(Math.min(10, v.total()), [[3, "0–3 very low risk.", "ok"], [5, "4–5 low risk.", "ok"], [7, "6–7 moderate risk.", "warn"], [9, "8–9 high risk; correct modifiable factors.", "danger"], [10, "10 very high risk; not by itself a contraindication.", "danger"]]) : null,
+    reference: "Aggarwal R et al. Circulation 2023;148:936-46"
+  },
+  {
+    id: "duke-ie", number: 72, name: "Duke Criteria for Infective Endocarditis", purpose: "Modified Duke diagnosis of infective endocarditis", kind: "score",
+    keywords: ["duke", "infective endocarditis", "endocarditis", "ie", "modified duke"],
+    fields: [chk("p1", "Pathological: microorganisms in a vegetation, embolised vegetation or intracardiac abscess", 0), chk("p2", "Pathological: vegetation or abscess with active endocarditis on histology", 0), chk("M1", "Major: blood cultures positive for IE (or Coxiella phase I IgG > 1:800)", 0), chk("M2", "Major: endocardial involvement on echo or new valvular regurgitation", 0), chk("m1", "Minor: predisposing heart condition or injection drug use", 0), chk("m2", "Minor: fever ≥ 38 °C", 0), chk("m3", "Minor: vascular phenomena", 0), chk("m4", "Minor: immunologic phenomena", 0), chk("m5", "Minor: microbiological evidence not meeting a major criterion", 0)],
+    compute: (v) => {
+      const ma = nc(v, ["M1", "M2"]), mi = nc(v, ["m1", "m2", "m3", "m4", "m5"]), c = `${ma} major, ${mi} minor.`;
+      if (v.c("p1") || v.c("p2") || ma === 2 || (ma === 1 && mi >= 3) || mi === 5) return { value: "Definite IE", detail: `${c} Start guideline antibiotics; assess for surgery.`, tone: "danger" };
+      if ((ma === 1 && mi >= 1) || mi >= 3) return { value: "Possible IE", detail: `${c} Consider TEE, repeat cultures, reassess.`, tone: "warn" };
+      return { value: "Rejected", detail: `${c} Criteria not met (also rejected with a firm alternative diagnosis or resolution with ≤ 4 days of antibiotics).`, tone: "ok" };
+    },
+    reference: "Durack DT et al. Am J Med 1994;96:200-9; Li JS et al. Clin Infect Dis 2000;30:633-8"
+  },
+  {
+    id: "duke-treadmill", number: 73, name: "Duke Treadmill Score", purpose: "Prognosis from an exercise treadmill test", kind: "calculator",
+    keywords: ["duke treadmill", "dts", "exercise test", "stress test", "bruce"],
+    fields: [num("dur", "Exercise duration (Bruce)", "min"), num("st", "Maximum ST deviation", "mm"), sel("ang", "Angina index", [["No angina", 0], ["Non-limiting angina", 1], ["Exercise-limiting angina", 2]])],
+    compute: (v) => {
+      const d = v.n("dur"), st = v.n("st");
+      if (!v.allSelected() || !fin(d, st)) return null;
+      const s = r(d - 5 * st - 4 * v.s("ang"), 1);
+      return s >= 5 ? { value: `DTS ${s}`, detail: "≥ +5 low risk: 5-year survival 99%.", tone: "ok" } : s >= -10 ? { value: `DTS ${s}`, detail: "−10 to +4 moderate risk: 5-year survival 95%.", tone: "warn" } : { value: `DTS ${s}`, detail: "< −10 high risk: 5-year survival 79%; consider angiography.", tone: "danger" };
+    },
+    reference: "Mark DB et al. Ann Intern Med 1987;106:793-800; N Engl J Med 1991;325:849-53"
+  },
+  {
+    id: "edacs", number: 75, name: "Emergency Department Assessment of Chest Pain Score (EDACS)", purpose: "Identifies chest pain patients safe for early discharge", kind: "score",
+    keywords: ["edacs", "chest pain", "early discharge", "acs", "troponin"],
+    fields: [sel("age", "Age", [["18–45", 2], ["46–50", 4], ["51–55", 6], ["56–60", 8], ["61–65", 10], ["66–70", 12], ["71–75", 14], ["76–80", 16], ["81–85", 18], ["≥ 86", 20]]), sel("sex", "Sex", [["Female", 0], ["Male", 6]]), chk("cad", "Age 18–50 only: known CAD or ≥ 3 risk factors", 4), chk("dia", "Diaphoresis", 3), chk("rad", "Pain radiates to arm, shoulder, neck or jaw", 5), chk("insp", "Pain occurred or worsened with inspiration", -4), chk("palp", "Pain reproduced by palpation", -6), chk("isch", "New ischaemia on ECG", 0), chk("trop", "Positive 0 h or 2 h troponin", 0)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), low = s < 16 && !v.c("isch") && !v.c("trop");
+      return { value: `EDACS ${s}`, detail: low ? "Low risk: safe for early discharge with outpatient follow-up (30-day MACE < 1%)." : "Not low risk (EDACS ≥ 16, ischaemic ECG or positive troponin): usual care with serial troponin.", tone: low ? "ok" : "warn" };
+    },
+    reference: "Than M et al. Emerg Med Australas 2014;26:34-44"
+  },
+  {
+    id: "ehmrg", number: 77, name: "Emergency Heart Failure Mortality Risk Grade (EHMRG)", purpose: "7-day mortality in ED heart failure", kind: "calculator",
+    keywords: ["ehmrg", "heart failure", "mortality", "emergency department", "ed"],
+    fields: [num("age", "Age", "years"), num("sbp", "Systolic BP", "mmHg"), num("hr", "Heart rate", "bpm"), num("sat", "Lowest initial O₂ saturation", "%"), num("cr", "Creatinine", "mg/dL"), sel("k", "Potassium", [["≤ 3.9 mmol/L", 5], ["4.0–4.5 mmol/L", 0], ["≥ 4.6 mmol/L", 30]]), chk("ems", "Transported by EMS", 0), chk("trop", "Troponin > ULN", 0), chk("ca", "Active cancer", 0), chk("met", "Home metolazone", 0)],
+    compute: (v) => {
+      const age = v.n("age"), sbp = v.n("sbp"), hr = v.n("hr"), sat = v.n("sat"), cr = v.n("cr");
+      if (!v.allSelected() || !ok(age, sbp, hr, sat, cr)) return null;
+      const s = r(2 * age + 60 * +v.c("ems") - Math.min(sbp, 160) + Math.min(Math.max(hr, 80), 120) - 2 * Math.min(sat, 92) + 20 * cr + v.s("k") + 60 * +v.c("trop") + 45 * +v.c("ca") + 60 * +v.c("met") + 12, 1);
+      const [g, m, tone]: [string, string, Tone] = s <= -49.1 ? ["1", "0.5", "ok"] : s <= -15.9 ? ["2", "0.3", "ok"] : s <= 17.9 ? ["3", "0.7", "ok"] : s <= 56.5 ? ["4", "2.1", "warn"] : s <= 89.3 ? ["5a", "3.3", "danger"] : ["5b", "8.5", "danger"];
+      return { value: `EHMRG ${s}`, detail: `Risk group ${g}: 7-day mortality ${m}%. Not for dialysis patients.`, tone };
+    },
+    reference: "Lee DS et al. Ann Intern Med 2012;156:767-75"
+  },
+  {
+    id: "framingham-hf", number: 81, name: "Framingham Heart Failure Diagnostic Criteria", purpose: "Clinical diagnosis of heart failure", kind: "score",
+    keywords: ["framingham", "heart failure", "diagnostic criteria", "chf"],
+    fields: [chk("M1", "Major: acute pulmonary oedema", 0), chk("M2", "Major: cardiomegaly", 0), chk("M3", "Major: hepatojugular reflux", 0), chk("M4", "Major: neck vein distension", 0), chk("M5", "Major: PND or orthopnoea", 0), chk("M6", "Major: rales", 0), chk("M7", "Major: S3 gallop", 0), chk("M8", "Major: weight loss > 4.5 kg in 5 days with treatment", 0), chk("m1", "Minor: ankle oedema", 0), chk("m2", "Minor: dyspnoea on exertion", 0), chk("m3", "Minor: hepatomegaly", 0), chk("m4", "Minor: nocturnal cough", 0), chk("m5", "Minor: pleural effusion", 0), chk("m6", "Minor: tachycardia (HR > 120)", 0)],
+    compute: (v) => {
+      const ma = nc(v, ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"]), mi = nc(v, ["m1", "m2", "m3", "m4", "m5", "m6"]);
+      return ma >= 2 || (ma >= 1 && mi >= 2) ? { value: "Criteria met", detail: `${ma} major, ${mi} minor: clinical diagnosis of heart failure.`, tone: "danger" } : { value: "Criteria not met", detail: `${ma} major, ${mi} minor: HF not established by these criteria.`, tone: "ok" };
+    },
+    reference: "McKee PA et al. N Engl J Med 1971;285:1441-6"
+  },
+  {
+    id: "gillmore-attr", number: 85, name: "Gillmore Staging System for Transthyretin Amyloid Cardiomyopathy (ATTR-CM)", purpose: "Prognostic stage of ATTR-CM from NT-proBNP and eGFR", kind: "score",
+    keywords: ["gillmore", "attr", "amyloid", "transthyretin", "cardiomyopathy", "nt-probnp"],
+    fields: [num("bnp", "NT-proBNP", "pg/mL"), num("gfr", "eGFR", "mL/min/1.73 m²")],
+    compute: (v) => ok(v.n("bnp"), v.n("gfr")) ? stage3(+(v.n("bnp") > 3000) + +(v.n("gfr") < 45), ["Median survival 69.2 months.", "Median survival 46.7 months.", "Median survival 24.1 months."]) : null,
+    reference: "Gillmore JD et al. Eur Heart J 2018;39:2799-806"
+  },
+  {
+    id: "grogan-attr", number: 87, name: "Grogan Staging System for Transthyretin Amyloid Cardiomyopathy (ATTR-CM)", purpose: "Prognostic stage of wild-type ATTR-CM from NT-proBNP and troponin T", kind: "score",
+    keywords: ["grogan", "attr", "amyloid", "transthyretin", "cardiomyopathy", "troponin t"],
+    fields: [num("bnp", "NT-proBNP", "pg/mL"), num("tnt", "Troponin T", "ng/mL")],
+    compute: (v) => ok(v.n("bnp"), v.n("tnt")) ? stage3(+(v.n("bnp") > 3000) + +(v.n("tnt") > 0.05), ["4-year overall survival 57%.", "4-year overall survival 42%.", "4-year overall survival 18%."]) : null,
+    reference: "Grogan M et al. J Am Coll Cardiol 2016;68:1014-20"
+  },
+  {
+    id: "hcm-risk-scd", number: 91, name: "HCM Risk-SCD", purpose: "5-year sudden cardiac death risk in hypertrophic cardiomyopathy", kind: "calculator",
+    keywords: ["hcm", "hypertrophic cardiomyopathy", "sudden cardiac death", "scd", "icd"],
+    fields: [num("age", "Age (≥ 16)", "years"), num("mwt", "Maximum wall thickness", "mm"), num("la", "Left atrial diameter", "mm"), num("lvot", "Maximum LVOT gradient (rest or Valsalva)", "mmHg"), chk("fh", "Family history of SCD", 0), chk("nsvt", "Non-sustained VT", 0), chk("syn", "Unexplained syncope", 0)],
+    compute: (v) => {
+      const age = v.n("age"), m = v.n("mwt"), la = v.n("la"), g = v.n("lvot");
+      if (!ok(age, m, la) || !fin(g)) return null;
+      const pi = 0.15939858 * m - 0.00294271 * m * m + 0.0259082 * la + 0.00446131 * g + 0.4583082 * +v.c("fh") + 0.82639195 * +v.c("nsvt") + 0.71650361 * +v.c("syn") - 0.01799934 * age;
+      const x = (1 - Math.pow(0.998, Math.exp(pi))) * 100;
+      return x < 4 ? { value: pct(x), detail: "< 4%: ICD generally not indicated.", tone: "ok" } : x < 6 ? { value: pct(x), detail: "4 to < 6%: ICD may be considered.", tone: "warn" } : { value: pct(x), detail: "≥ 6%: ICD should be considered.", tone: "danger" };
+    },
+    reference: "O'Mahony C et al. Eur Heart J 2014;35:2010-20"
+  },
+  {
+    id: "hear", number: 92, name: "HEAR Score", purpose: "Very-low-risk chest pain without troponin", kind: "score",
+    keywords: ["hear", "heart score", "chest pain", "troponin", "low risk"],
+    fields: HEART_FIELDS.slice(0, 4),
+    compute: points([[1, "≤ 1 (non-ischaemic ECG, no known CAD): very low risk; troponin may be avoided or single troponin, discharge with return advice.", "ok"], [8, "≥ 2: not low risk; full HEART score / HEART Pathway with troponin.", "warn"]]),
+    reference: "Moumneh T et al. Intern Emerg Med 2018;13:1111-9"
+  },
+  {
+    id: "heart-pathway", number: 93, name: "HEART Pathway for Early Discharge in Acute Chest Pain", purpose: "HEART score plus serial troponin for early discharge", kind: "score",
+    keywords: ["heart pathway", "heart score", "chest pain", "early discharge", "troponin"],
+    fields: [...HEART_FIELDS, chk("t3", "Repeat troponin at 3 h abnormal", 0)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), low = s <= 3 && v.s("trop") === 0 && !v.c("t3");
+      return { value: low ? "Low risk" : "High risk", detail: `HEART ${s}. ${low ? "30-day MACE 0.9–1.7%: early discharge with outpatient follow-up." : "30-day MACE 12–65%: observe or admit, serial ECG/biomarkers, cardiology input."}`, tone: low ? "ok" : "danger" };
+    },
+    reference: "Mahler SA et al. Circ Cardiovasc Qual Outcomes 2015;8:195-203"
+  },
+  {
+    id: "hemorr2hages", number: 94, name: "HEMORR₂HAGES Score for Major Bleeding Risk", purpose: "Bleeding risk on warfarin in elderly AF", kind: "score",
+    keywords: ["hemorr2hages", "hemorrhages", "bleeding", "warfarin", "atrial fibrillation"],
+    fields: [chk("h", "Hepatic or renal disease"), chk("e", "Ethanol abuse"), chk("m", "Malignancy history"), chk("o", "Older (age > 75)"), chk("r", "Reduced platelet count or function (incl. aspirin)"), chk("r2", "Rebleeding risk (prior bleed)", 2), chk("ht", "Uncontrolled hypertension"), chk("a", "Anaemia (Hb < 13 men, < 12 women)"), chk("g", "Genetic factors (CYP2C9 variants)"), chk("fall", "Excessive fall risk"), chk("s", "Stroke history")],
+    compute: tally([[0, "0: 1.9 major bleeds per 100 patient-years; low risk.", "ok"], [1, "1: 2.5 per 100 patient-years; low risk.", "ok"], [2, "2: 5.3 per 100 patient-years; intermediate risk.", "warn"], [3, "3: 8.4 per 100 patient-years; intermediate risk.", "warn"], [4, "4: 10.4 per 100 patient-years; high risk.", "danger"], [12, "≥ 5: 12.3 per 100 patient-years; high risk.", "danger"]]),
+    reference: "Gage BF et al. Am Heart J 2006;151:713-9"
+  },
+  {
+    id: "he-macs", number: 102, name: "History and Electrocardiogram-only Manchester Acute Coronary Syndromes (HE-MACS)", purpose: "Probability of ACS without troponin", kind: "calculator",
+    keywords: ["he-macs", "hemacs", "manchester", "acs", "chest pain"],
+    fields: [num("age", "Age", "years"), sex, chk("sw", "Sweating observed", 0), chk("ecg", "Acute ECG ischaemia", 0), chk("ra", "Pain radiating to right arm or shoulder", 0), chk("vom", "Vomiting with pain", 0), chk("sbp", "Systolic BP < 100 mmHg", 0), chk("smk", "Current smoker", 0)],
+    compute: (v) => {
+      if (!v.allSelected() || !ok(v.n("age"))) return null;
+      const x = -(1.426 * +v.c("sw") + 1.838 * +v.c("ecg") + 0.734 * +v.c("ra") + 0.996 * +v.c("vom") + 1.353 * +v.c("sbp") + 0.675 * +v.c("smk") + 0.024 * v.n("age") + 0.462 * v.s("sex") - 4.416);
+      const p = 100 / (1 + Math.exp(x));
+      return p < 4 ? { value: pct(p), detail: "< 4% very low: ACS unlikely; consider discharge without biomarkers with caution.", tone: "ok" } : p < 7 ? { value: pct(p), detail: "4–6.9% low.", tone: "ok" } : p < 50 ? { value: pct(p), detail: "7–49.9% moderate.", tone: "warn" } : { value: pct(p), detail: "≥ 50% high.", tone: "danger" };
+    },
+    reference: "Alghamdi A et al. Eur J Emerg Med 2019;26:356-61"
+  },
+  {
+    id: "hope-ecls", number: 103, name: "Hypothermia Outcome Prediction after ECLS (HOPE) Score", purpose: "Survival after ECLS rewarming for hypothermic cardiac arrest", kind: "calculator",
+    keywords: ["hope", "hypothermia", "ecls", "ecmo", "cardiac arrest", "rewarming"],
+    fields: [sex, chk("asph", "Hypothermia with asphyxia (avalanche burial > 60 min with witnessed arrest: leave unticked)", 0), num("age", "Age", "years"), num("k", "Potassium", "mmol/L"), num("cpr", "CPR duration", "min"), num("t", "Temperature", "°C")],
+    compute: (v) => {
+      const age = v.n("age"), k = v.n("k"), cpr = v.n("cpr"), t = v.n("t");
+      if (!v.allSelected() || !ok(age, k, cpr, t)) return null;
+      const x = 2.44 - 1.55 * v.s("sex") - 1.95 * +v.c("asph") - 0.0191 * age - 2.07 * Math.log2(k) - 0.573 * Math.log2(cpr) + 0.937 * t - 0.0247 * t * t;
+      const p = 100 * Math.exp(x) / (1 + Math.exp(x));
+      return p < 10 ? { value: pct(p), detail: "< 10%: ECLS unlikely to benefit; consider withholding.", tone: "danger" } : { value: pct(p), detail: "≥ 10%: proceed to ECLS rewarming.", tone: "ok" };
+    },
+    reference: "Pasquier M et al. Resuscitation 2018;126:58-64"
+  },
+  {
+    id: "interchest", number: 109, name: "INTERCHEST Clinical Prediction Rule for Chest Pain in Primary Care", purpose: "Unstable CAD as the cause of chest pain in primary care", kind: "score",
+    keywords: ["interchest", "chest pain", "primary care", "coronary artery disease"],
+    fields: [chk("cad", "History of CAD"), chk("age", "Female ≥ 65 or male ≥ 55"), chk("eff", "Chest pain related to effort"), chk("palp", "Pain reproducible by palpation", -1), chk("ser", "Physician initially suspected a serious condition"), chk("pr", "Chest discomfort feels like pressure")],
+    compute: tally([[1, "≤ 1 low (~2.1%; NPV ~98%): elective outpatient work-up.", "ok"], [5, "≥ 2 not low (~43%): further urgent evaluation.", "danger"]]),
+    reference: "Aerts M et al. J Clin Epidemiol 2017;81:120-8"
+  },
+  {
+    id: "killip", number: 113, name: "Killip Classification for Heart Failure", purpose: "Heart failure class and mortality in ACS", kind: "score",
+    keywords: ["killip", "heart failure", "acs", "myocardial infarction", "cardiogenic shock"],
+    fields: [sel("cls", "Killip class", [["I: no signs of congestion", 1], ["II: S3 and/or basal rales", 2], ["III: acute pulmonary oedema", 3], ["IV: cardiogenic shock", 4]])],
+    compute: classOf([["30-day mortality 2–3% (historical in-hospital < 6%).", "ok"], ["30-day mortality 5–12% (historical < 17%).", "warn"], ["30-day mortality 10–20% (historical 38%).", "danger"], ["Historical mortality 81%.", "danger"]]),
+    reference: "Killip T, Kimball JT. Am J Cardiol 1967;20:457-64; Khot UN et al. JAMA 2003;290:2174-81"
+  },
+  {
+    id: "marburg", number: 118, name: "Marburg Heart Score (MHS)", purpose: "CAD as the cause of chest pain in primary care", kind: "score",
+    keywords: ["marburg", "mhs", "chest pain", "primary care", "coronary artery disease"],
+    fields: [chk("age", "Female ≥ 65 or male ≥ 55"), chk("vd", "Known CAD, cerebrovascular or peripheral vascular disease"), chk("ex", "Pain worse with exercise"), chk("np", "Pain not reproducible with palpation"), chk("pt", "Patient assumes pain is cardiac")],
+    compute: tally([[2, "0–2: CAD ~3%; outpatient evaluation as needed.", "ok"], [5, "≥ 3: CAD ~23%; consider urgent evaluation.", "danger"]]),
+    reference: "Bösner S et al. CMAJ 2010;182:1295-300"
+  },
+  {
+    id: "mets-ir", number: 121, name: "Metabolic Score for Insulin Resistance (METS-IR)", purpose: "Insulin resistance index and type 2 diabetes risk", kind: "calculator",
+    keywords: ["mets-ir", "insulin resistance", "metabolic", "diabetes risk", "triglycerides"],
+    fields: [num("glu", "Fasting glucose", "mg/dL"), num("tg", "Triglycerides", "mg/dL"), num("bmi", "BMI", "kg/m²"), num("hdl", "HDL cholesterol", "mg/dL")],
+    compute: (v) => {
+      const g = v.n("glu"), tg = v.n("tg"), b = v.n("bmi"), h = v.n("hdl");
+      if (!ok(g, tg, b, h) || h <= 1) return null;
+      const x = r(Math.log(2 * g + tg) * b / Math.log(h), 2);
+      return x <= 50.39 ? { value: `METS-IR ${x}`, detail: "≤ 50.39: low risk of incident type 2 diabetes.", tone: "ok" } : { value: `METS-IR ${x}`, detail: "> 50.39: high risk; lifestyle prevention (not a diagnostic test).", tone: "warn" };
+    },
+    reference: "Bello-Chavolla OY et al. Eur J Endocrinol 2018;178:533-44"
+  },
+  {
+    id: "mews", number: 123, name: "Modified Early Warning Score (MEWS) for Clinical Deterioration", purpose: "Bedside early warning of deterioration", kind: "score",
+    keywords: ["mews", "early warning", "deterioration", "vital signs", "ward"],
+    fields: [sel("sbp", "Systolic BP", [["≤ 70", 3], ["71–80", 2], ["81–100", 1], ["101–199", 0], ["≥ 200", 2]]), sel("hr", "Heart rate", [["< 40", 2], ["41–50", 1], ["51–100", 0], ["101–110", 1], ["111–129", 2], ["≥ 130", 3]]), sel("rr", "Respiratory rate", [["< 9", 2], ["9–14", 0], ["15–20", 1], ["21–29", 2], ["≥ 30", 3]]), sel("t", "Temperature", [["< 35 °C", 2], ["35.0–38.4 °C", 0], ["≥ 38.5 °C", 2]]), sel("avpu", "AVPU", [["Alert", 0], ["Voice", 1], ["Pain", 2], ["Unresponsive", 3]])],
+    compute: points([[4, "< 5: continue routine observations (confirm local thresholds).", "ok"], [14, "≥ 5: increased risk of death or ICU/HDU admission; urgent medical review.", "danger"]]),
+    reference: "Subbe CP et al. QJM 2001;94:521-6"
+  },
+  {
+    id: "modified-sgarbossa", number: 124, name: "Modified Sgarbossa's Criteria for MI in Left Bundle Branch Block", purpose: "Acute coronary occlusion in LBBB or paced rhythm", kind: "score",
+    keywords: ["modified sgarbossa", "smith", "sgarbossa", "lbbb", "paced", "stemi", "occlusion mi"],
+    fields: [chk("ce", "Concordant ST elevation ≥ 1 mm in any lead with a positive QRS"), chk("cd", "Concordant ST depression ≥ 1 mm in any of V1–V3"), chk("dis", "Excessively discordant STE: ≥ 1 mm and ST/S ratio ≤ −0.25 in any lead")],
+    compute: (v) => v.total() > 0 ? { value: "Positive", detail: "Acute coronary occlusion MI likely (sensitivity ~80%, specificity ~99%): reperfusion pathway.", tone: "danger" } : { value: "Negative", detail: "Does not exclude MI: serial ECGs, troponin, echo.", tone: "warn" },
+    reference: "Smith SW et al. Ann Emerg Med 2012;60:766-76; Meyers HP et al. Am Heart J 2015;170:1255-64"
+  },
+  {
+    id: "nrpe", number: 126, name: "Natriuretic Response Prediction Equation (NRPE)", purpose: "Predicted 6-hour natriuresis after IV loop diuretic", kind: "calculator",
+    keywords: ["nrpe", "natriuresis", "diuretic", "urine sodium", "heart failure", "diuretic resistance"],
+    fields: [num("gfr", "eGFR", "mL/min/1.73 m²"), num("ht", "Height", "cm"), num("wt", "Weight", "kg"), num("scr", "Serum creatinine", "µmol/L"), num("ucr", "Urine creatinine", "µmol/L"), num("una", "Urine sodium", "mmol/L")],
+    compute: (v) => {
+      const g = v.n("gfr"), ht = v.n("ht"), wt = v.n("wt"), sc = v.n("scr"), uc = v.n("ucr"), un = v.n("una");
+      if (!ok(g, ht, wt, sc, uc, un)) return null;
+      const uo = g * (0.007184 * Math.pow(ht, 0.725) * Math.pow(wt, 0.425) / 1.73) * (sc / uc) * 60 * 3.25, na = r(uo * un / 1000, 0);
+      const d = `Predicted urine output ${Math.round(uo)} mL.`;
+      return na <= 50 ? { value: `${na} mmol Na`, detail: `≤ 50 mmol: poor response; escalate (double loop dose, add thiazide/acetazolamide). ${d}`, tone: "danger" } : na <= 100 ? { value: `${na} mmol Na`, detail: `> 50 to ≤ 100 mmol: suboptimal; optimise dose/frequency. ${d}`, tone: "warn" } : { value: `${na} mmol Na`, detail: `> 100 mmol: excellent; continue. ${d}`, tone: "ok" };
+    },
+    reference: "Testani JM et al. Circ Heart Fail 2016;9:e002370"
+  },
+  {
+    id: "nyha", number: 127, name: "New York Heart Association (NYHA) Functional Classification for Heart Failure", purpose: "Symptom class of heart failure", kind: "score",
+    keywords: ["nyha", "new york heart association", "heart failure", "functional class"],
+    fields: [sel("cls", "NYHA class", [["I: no limitation of ordinary activity", 1], ["II: slight limitation; ordinary activity causes symptoms", 2], ["III: marked limitation; less than ordinary activity causes symptoms", 3], ["IV: symptoms at rest", 4]])],
+    compute: classOf([["No limitation of physical activity.", "ok"], ["Slight limitation; comfortable at rest.", "warn"], ["Marked limitation; comfortable at rest.", "danger"], ["Symptoms at rest; any activity increases discomfort.", "danger"]]),
+    reference: "Criteria Committee of the NYHA, 1964 (9th ed. 1994)"
+  },
+  {
+    id: "orbit", number: 131, name: "ORBIT Bleeding Risk Score for Atrial Fibrillation", purpose: "Major bleeding risk on anticoagulation in AF", kind: "score",
+    keywords: ["orbit", "bleeding", "atrial fibrillation", "anticoagulation"],
+    fields: [chk("hb", "Low Hb/Hct (Hb < 13 or Hct < 40% men; Hb < 12 or Hct < 36% women)", 2), chk("age", "Age > 74"), chk("bl", "Bleeding history", 2), chk("gfr", "eGFR < 60 mL/min/1.73 m²"), chk("ap", "Antiplatelet treatment")],
+    compute: tally([[2, "0–2 low: 2.4 major bleeds per 100 patient-years.", "ok"], [3, "3 medium: 4.7 per 100 patient-years.", "warn"], [7, "4–7 high: 8.1 per 100 patient-years.", "danger"]]),
+    reference: "O'Brien EC et al. Eur Heart J 2015;36:3258-64"
+  },
+  {
+    id: "ottawa-hf", number: 132, name: "Ottawa Heart Failure Risk Scale (OHFRS)", purpose: "Serious adverse events in ED heart failure", kind: "score",
+    keywords: ["ottawa", "ohfrs", "heart failure", "emergency department", "admission"],
+    fields: [chk("st", "Stroke or TIA"), chk("int", "Intubation for respiratory distress (ever)", 2), chk("hr", "Heart rate ≥ 110 on arrival", 2), chk("sat", "SaO₂ < 90% on arrival"), chk("walk", "HR ≥ 110 during 3-minute walk, or too ill to walk"), chk("ecg", "New ischaemic ECG changes", 2), chk("urea", "Urea ≥ 12 mmol/L (BUN ≥ 33 mg/dL)"), chk("co2", "Serum CO₂ ≥ 35 mmol/L", 2), chk("trop", "Troponin elevated to MI level", 2), chk("bnp", "NT-proBNP ≥ 5000 ng/L (optional)")],
+    compute: (v) => {
+      const s = v.total(), risk = ["2.8", "5.1", "9.2", "15.9", "26.1", "39.8", "55.3", "69.8", "81.2", "89.0"];
+      return { value: `${s} ${s === 1 ? "point" : "points"}`, detail: `Serious adverse event risk ${risk[Math.min(s, 9)]}%${s > 9 ? " or more" : ""}. Admission threshold typically > 1 or > 2.`, tone: s === 0 ? "ok" : s <= 2 ? "warn" : "danger" };
+    },
+    reference: "Stiell IG et al. Acad Emerg Med 2013;20:17-26; CMAJ 2017;189:E1218"
+  },
+  {
+    id: "pcp-hf", number: 136, name: "Pooled Cohort Equations to Prevent Heart Failure (PCP-HF) Risk Score", purpose: "10-year incident heart failure risk, age 30–79", kind: "calculator",
+    keywords: ["pcp-hf", "pooled cohort", "heart failure", "10-year risk", "prevention"],
+    fields: [sel("grp", "Sex and race", [["White male", 0], ["White female", 1], ["Black male", 2], ["Black female", 3]]), num("age", "Age (30–79)", "years"), chk("smk", "Current smoker", 0), num("bmi", "BMI", "kg/m²"), num("sbp", "Systolic BP", "mmHg"), chk("bpt", "On antihypertensive treatment", 0), num("glu", "Fasting glucose", "mg/dL"), chk("dmt", "On diabetes medication", 0), num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("qrs", "QRS duration", "ms")],
+    compute: (v) => {
+      const age = v.n("age"), bmi = v.n("bmi"), sbp = v.n("sbp"), glu = v.n("glu"), tc = v.n("tc"), hdl = v.n("hdl"), qrs = v.n("qrs");
+      if (!v.allSelected() || !ok(age, bmi, sbp, glu, tc, hdl, qrs)) return null;
+      const g = v.s("grp"), c = (...x: number[]) => x[g], sm = +v.c("smk"), la = Math.log(age), lb = Math.log(bmi), ls = Math.log(sbp), lg2 = Math.log(glu), bt = v.c("bpt"), dt = v.c("dmt");
+      const x = c(41.94, 20.55, 2.88, 51.75) * la + c(-0.88, 0, 0, 0) * la * la + c(0.74, 11.02, 1.66, 0.76) * sm + c(37.2, 1.33, 1.16, 21.24) * lb
+        + (bt ? c(1.03, 12.95, 2.31, 29.0) : c(0.91, 11.86, 2.17, 28.18)) * ls + (dt ? c(0.9, 1.04, 0.64, 0.97) : c(0.78, 0.91, 0.58, 0.8)) * lg2
+        + c(0.49, 0, 0, 0.32) * Math.log(tc) + c(-0.44, -0.07, -0.81, 0) * Math.log(hdl) + c(0.63, 1.06, 0.73, 1.27) * Math.log(qrs)
+        + c(-8.83, 0, 0, -5.0) * la * lb + (bt ? c(0, -2.96, 0, -6.59) : c(0, -2.73, 0, -6.42)) * la * ls + c(0, -2.5, -0.25, 0) * la * sm;
+      const p = (1 - Math.pow(c(0.98752, 0.99348, 0.98295, 0.9926), Math.exp(x - c(171.5, 99.73, 28.73, 233.9)))) * 100;
+      return { value: pct(p), detail: "10-year incident heart failure risk; higher risk: optimise BP, glucose and weight, consider SGLT2i where indicated.", tone: p < 5 ? "ok" : p < 10 ? "warn" : "danger" };
+    },
+    reference: "Khan SS et al. J Am Coll Cardiol 2019;73:2388-97"
+  },
+  {
+    id: "reynolds", number: 144, name: "Reynolds Risk Score for Cardiovascular Risk in Women", purpose: "10-year cardiovascular risk including hsCRP and family history", kind: "calculator",
+    keywords: ["reynolds", "cardiovascular risk", "hscrp", "crp", "10-year risk", "women"],
+    fields: [sex, num("age", "Age", "years"), num("sbp", "Systolic BP", "mmHg"), num("crp", "hsCRP", "mg/L"), num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("a1c", "HbA1c (women with diabetes only; else leave blank)", "%"), chk("smk", "Current smoker", 0), chk("fh", "Parent with MI before 60", 0)],
+    compute: (v) => {
+      const age = v.n("age"), sbp = v.n("sbp"), crp = v.n("crp"), tc = v.n("tc"), hdl = v.n("hdl"), a1c = Number.isFinite(v.n("a1c")) ? v.n("a1c") : 0;
+      if (!v.allSelected() || !ok(age, sbp, crp, tc, hdl)) return null;
+      const sm = +v.c("smk"), fh = +v.c("fh");
+      const p = v.s("sex") === 1
+        ? 1 - Math.pow(0.899, Math.exp(4.385 * Math.log(age) + 2.607 * Math.log(sbp) + 0.102 * Math.log(crp) + 0.963 * Math.log(tc) - 0.772 * Math.log(hdl) + 0.405 * sm + 0.541 * fh - 33.097))
+        : 1 - Math.pow(0.98634, Math.exp(0.0799 * age + 3.137 * Math.log(sbp) + 0.18 * Math.log(crp) + 1.382 * Math.log(tc) - 1.172 * Math.log(hdl) + 0.134 * a1c + 0.818 * sm + 0.438 * fh - 22.325));
+      const x = p * 100;
+      return x < 5 ? { value: pct(x), detail: "< 5% low risk.", tone: "ok" } : x < 10 ? { value: pct(x), detail: "5 to < 10% low-moderate risk.", tone: "ok" } : x < 20 ? { value: pct(x), detail: "10 to < 20% moderate-high risk.", tone: "warn" } : { value: pct(x), detail: "≥ 20% high risk.", tone: "danger" };
+    },
+    reference: "Ridker PM et al. JAMA 2007;297:611-9; Circulation 2008;118:2243-51"
+  },
+  {
+    id: "sampson-ldl", number: 150, name: "Sampson Equation for Low-Density Lipoprotein Cholesterol (LDL-C)", purpose: "Calculated LDL-C valid up to TG 800 mg/dL", kind: "calculator",
+    keywords: ["sampson", "nih equation", "ldl", "ldl-c", "cholesterol", "triglycerides"],
+    fields: [num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("tg", "Triglycerides", "mg/dL")],
+    compute: (v) => {
+      const tc = v.n("tc"), hdl = v.n("hdl"), tg = v.n("tg");
+      if (!ok(tc, hdl, tg)) return null;
+      if (tg > 800) return { value: "Not reportable", detail: "TG > 800 mg/dL: measure LDL directly.", tone: "warn" };
+      const nh = tc - hdl, x = tc / 0.948 - hdl / 0.971 - (tg / 8.56 + tg * nh / 2140 - tg * tg / 16100) - 9.44, mod = nh - tg / 8.37 - tg * nh / 2640 + tg * tg / 17400;
+      const b = ldlBand(x);
+      return { ...b, detail: `${b.detail} Modified Sampson (2025): ${r(mod, 0)} mg/dL.` };
+    },
+    reference: "Sampson M et al. JAMA Cardiol 2020;5:540-8; Clin Chem 2025"
+  },
+  {
+    id: "sgarbossa", number: 156, name: "Sgarbossa's Criteria for MI in Left Bundle Branch Block", purpose: "Acute MI in the presence of LBBB", kind: "score",
+    keywords: ["sgarbossa", "lbbb", "left bundle branch block", "stemi", "mi"],
+    fields: [chk("ce", "Concordant ST elevation ≥ 1 mm in leads with positive QRS", 5), chk("cd", "Concordant ST depression ≥ 1 mm in V1, V2 or V3", 3), chk("dis", "Excessively discordant ST elevation ≥ 5 mm in leads with negative QRS", 2)],
+    compute: tally([[2, "< 3: does not rule out MI (low sensitivity); use the Modified Sgarbossa (Smith) criteria.", "warn"], [10, "≥ 3: specific for acute MI (~90–98%); reperfusion pathway.", "danger"]]),
+    reference: "Sgarbossa EB et al. N Engl J Med 1996;334:481-7"
+  },
+  {
+    id: "shanghai", number: 157, name: "Shanghai Score", purpose: "Diagnostic probability of Brugada syndrome", kind: "score",
+    keywords: ["shanghai", "brugada syndrome", "brs", "type 1 pattern", "sudden death"],
+    fields: [sel("ecg", "ECG (one must apply)", [["Spontaneous type 1 Brugada pattern", 3.5], ["Fever-induced type 1 pattern", 3], ["Type 2/3 pattern converting with drug challenge", 2]]), sel("hx", "Clinical history", [["None", 0], ["Unexplained cardiac arrest or documented VF/polymorphic VT", 3], ["Nocturnal agonal respirations", 2], ["Suspected arrhythmic syncope", 2], ["Syncope of unclear mechanism", 1], ["AF/flutter < 30 y without alternative cause", 0.5]]), sel("fh", "Family history", [["None", 0], ["1st/2nd-degree relative with definite BrS", 2], ["Suspicious SCD in 1st/2nd-degree relative", 1], ["Unexplained SCD < 45 y with negative autopsy", 0.5]]), sel("gen", "Genetic test", [["None", 0], ["Probable pathogenic BrS mutation", 0.5]])],
+    compute: points([[1.5, "< 2: non-diagnostic.", "ok"], [3, "2–3: possible Brugada syndrome.", "warn"], [12, "≥ 3.5: probable/definite Brugada syndrome.", "danger"]]),
+    reference: "Antzelevitch C et al. Heart Rhythm 2016;13:e295-e324"
+  },
+  {
+    id: "subtle-anterior-stemi", number: 161, name: "Subtle Anterior STEMI Calculator (4-Variable)", purpose: "LAD occlusion versus benign early repolarisation", kind: "calculator",
+    keywords: ["subtle anterior stemi", "lad occlusion", "early repolarization", "benign early repolarisation", "stemi"],
+    fields: [num("qtc", "QTc (Bazett)", "ms"), num("qrs", "QRS amplitude in V2", "mm"), num("rv4", "R-wave amplitude in V4", "mm"), num("ste", "ST elevation 60 ms after J point in V3", "mm")],
+    compute: (v) => {
+      const q = v.n("qtc"), a = v.n("qrs"), b = v.n("rv4"), s = v.n("ste");
+      if (!ok(q) || !fin(a, b, s)) return null;
+      const x = r(0.052 * q - 0.151 * a - 0.268 * b + 1.062 * s, 2);
+      return x >= 18.2 ? { value: `${x}`, detail: "≥ 18.2: likely LAD occlusion (sensitivity 83%, specificity 88%).", tone: "danger" } : { value: `${x}`, detail: "< 18.2: likely benign early repolarisation.", tone: "ok" };
+    },
+    reference: "Driver BE et al. J Electrocardiol 2017;50:561-9"
+  },
+  {
+    id: "score2-diabetes", number: 162, name: "Systematic Coronary Risk Evaluation 2-Diabetes (SCORE2-Diabetes)", purpose: "10-year CVD risk in type 2 diabetes, age 40–69 (ESC)", kind: "calculator",
+    keywords: ["score2-diabetes", "score2", "diabetes", "esc", "cardiovascular risk"],
+    fields: [sex, num("age", "Age (40–69)", "years"), chk("smk", "Current smoker", 0), num("sbp", "Systolic BP", "mmHg"), num("dx", "Age at diabetes diagnosis", "years"), num("tc", "Total cholesterol", "mmol/L"), num("hdl", "HDL cholesterol", "mmol/L"), num("a1c", "HbA1c", "mmol/mol"), num("gfr", "eGFR", "mL/min/1.73 m²"), REGION],
+    compute: (v) => {
+      const age = v.n("age"), sbp = v.n("sbp"), dx = v.n("dx"), tc = v.n("tc"), hdl = v.n("hdl"), a1c = v.n("a1c"), gfr = v.n("gfr");
+      if (!v.allSelected() || !ok(age, sbp, dx, tc, hdl, a1c, gfr)) return null;
+      const m = v.s("sex"), sm = +v.c("smk"), ca = (age - 60) / 5, cs = (sbp - 120) / 20, ct = tc - 6, ch = (hdl - 1.3) / 0.5, cd = (dx - 50) / 5, cg = (a1c - 31) / 9.34, ce = (Math.log(gfr) - 4.5) / 0.15;
+      const b = m ? [0.5368, 0.4774, 0.1322, 0.6457, 0.1102, -0.1087, -0.0672, -0.0268, -0.0983, -0.0181, 0.0095, -0.0998, 0.0955, -0.0591, 0.0058, -0.0134, 0.0115]
+        : [0.6624, 0.6139, 0.1421, 0.8096, 0.1127, -0.1568, -0.1122, -0.0167, -0.1272, -0.02, 0.0186, -0.118, 0.1173, -0.064, 0.0062, -0.0196, 0.0169];
+      const t = [ca, sm, cs, 1, ct, ch, sm * ca, cs * ca, ca, ct * ca, ch * ca, cd, cg, ce, ce * ce, cg * ca, ce * ca];
+      const x = b.reduce((acc, bi, i) => acc + bi * t[i], 0);
+      const risk = calib(1 - Math.pow(m ? 0.9605 : 0.9776, Math.exp(x)), S2_SCALE[m][v.s("reg")]);
+      return risk < 5 ? { value: pct(risk), detail: "< 5% low risk.", tone: "ok" } : risk < 10 ? { value: pct(risk), detail: "5 to < 10% moderate risk.", tone: "warn" } : risk < 20 ? { value: pct(risk), detail: "10 to < 20% high risk.", tone: "danger" } : { value: pct(risk), detail: "≥ 20% very high risk.", tone: "danger" };
+    },
+    reference: "SCORE2-Diabetes Working Group. Eur Heart J 2023;44:2544-56"
+  },
+  {
+    id: "score2-op", number: 163, name: "Systematic Coronary Risk Evaluation 2-Older Persons (SCORE2-OP)", purpose: "10-year CVD risk age ≥ 70 without CVD (ESC)", kind: "calculator",
+    keywords: ["score2-op", "score2", "older persons", "elderly", "esc", "cardiovascular risk"],
+    fields: [sex, num("age", "Age (≥ 70)", "years"), chk("dm", "Diabetes", 0), chk("smk", "Current smoker", 0), num("sbp", "Systolic BP", "mmHg"), num("tc", "Total cholesterol", "mmol/L"), num("hdl", "HDL cholesterol", "mmol/L"), REGION],
+    compute: (v) => {
+      const age = v.n("age"), sbp = v.n("sbp"), tc = v.n("tc"), hdl = v.n("hdl");
+      if (!v.allSelected() || !ok(age, sbp, tc, hdl)) return null;
+      const m = v.s("sex"), dm = +v.c("dm"), sm = +v.c("smk"), ca = age - 73, cs = sbp - 150, ct = tc - 6, ch = hdl - 1.4;
+      const b = m ? [0.0634, 0.4245, 0.3524, 0.0094, 0.085, -0.3564, -0.0174, -0.0247, -0.0005, 0.0073, 0.0091] : [0.0789, 0.601, 0.4921, 0.0102, 0.0605, -0.304, -0.0107, -0.0255, -0.0004, -0.0009, 0.0154];
+      const t = [ca, dm, sm, cs, ct, ch, dm * ca, sm * ca, cs * ca, ct * ca, ch * ca];
+      const x = b.reduce((acc, bi, i) => acc + bi * t[i], 0);
+      const sc: [number, number][] = m ? [[-0.34, 1.19], [0.01, 1.25], [0.08, 1.15], [0.05, 0.7]] : [[-0.52, 1.01], [-0.1, 1.1], [0.38, 1.09], [0.38, 0.69]];
+      const risk = calib(1 - Math.pow(m ? 0.7576 : 0.8082, Math.exp(x - (m ? 0.0929 : 0.229))), sc[v.s("reg")]);
+      return risk < 7.5 ? { value: pct(risk), detail: "< 7.5% low-to-moderate risk.", tone: "ok" } : risk < 15 ? { value: pct(risk), detail: "7.5 to < 15% high risk.", tone: "warn" } : { value: pct(risk), detail: "≥ 15% very high risk.", tone: "danger" };
+    },
+    reference: "SCORE2-OP working group. Eur Heart J 2021;42:2455-67"
+  },
+  {
+    id: "timi-stemi", number: 167, name: "TIMI Risk Score for STEMI", purpose: "30-day mortality in STEMI", kind: "score",
+    keywords: ["timi", "stemi", "mortality", "myocardial infarction", "acs"],
+    fields: [sel("age", "Age", [["< 65", 0], ["65–74", 2], ["≥ 75", 3]]), chk("hx", "Diabetes, hypertension or angina"), chk("sbp", "SBP < 100 mmHg", 3), chk("hr", "Heart rate > 100", 2), chk("kil", "Killip class II–IV", 2), chk("wt", "Weight < 67 kg"), chk("ant", "Anterior STE or LBBB"), chk("time", "Time to treatment > 4 h")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), m = ["0.8", "1.6", "2.2", "4.4", "7.3", "12.4", "16.1", "23.4", "26.8"];
+      return { value: `${s} ${s === 1 ? "point" : "points"}`, detail: `30-day mortality ${s > 8 ? "35.9" : m[s]}%.`, tone: s <= 2 ? "ok" : s <= 4 ? "warn" : "danger" };
+    },
+    reference: "Morrow DA et al. Circulation 2000;102:2031-7"
+  },
+  {
+    id: "timi-nstemi", number: 168, name: "TIMI Risk Score for UA/NSTEMI", purpose: "14-day adverse events in UA/NSTEMI", kind: "score",
+    keywords: ["timi", "nstemi", "unstable angina", "ua", "acs"],
+    fields: [chk("age", "Age ≥ 65"), chk("rf", "≥ 3 CAD risk factors (family history, hypertension, hypercholesterolaemia, diabetes, smoker)"), chk("cad", "Known CAD (stenosis ≥ 50%)"), chk("asa", "Aspirin use in past 7 days"), chk("ang", "Severe angina (≥ 2 episodes in 24 h)"), chk("st", "ST deviation ≥ 0.5 mm"), chk("mk", "Positive cardiac marker")],
+    compute: tally([[1, "0–1: 14-day death, MI or urgent revascularisation 4.7%.", "ok"], [2, "2: 8.3%.", "ok"], [3, "3: 13.2%; favours early invasive strategy.", "warn"], [4, "4: 19.9%; favours early invasive strategy.", "danger"], [5, "5: 26.2%; favours early invasive strategy.", "danger"], [7, "6–7: 40.9%; favours early invasive strategy.", "danger"]]),
+    reference: "Antman EM et al. JAMA 2000;284:835-42"
+  },
+  {
+    id: "vancouver-chest-pain", number: 173, name: "Vancouver Chest Pain Rule", purpose: "Early discharge of low-risk chest pain", kind: "score",
+    keywords: ["vancouver", "chest pain", "early discharge", "acs"],
+    fields: [chk("a1", "Step 1: abnormal initial ECG (STE, ST depression > 0.5 mm, Q waves, LVH, paced, LBBB)", 0), chk("a2", "Step 1: positive troponin at 2 h", 0), chk("a3", "Step 1: prior ACS or nitrate use", 0), chk("b", "Step 2: palpation reproduces pain", 0), chk("c1", "Step 3: age ≥ 50", 0), chk("c2", "Step 3: pain radiates to neck, jaw or left arm", 0)],
+    compute: (v) => {
+      const notLow = nc(v, ["a1", "a2", "a3"]) > 0 || (!v.c("b") && nc(v, ["c1", "c2"]) > 0);
+      return notLow ? { value: "Not low risk", detail: "Standard chest pain pathway.", tone: "warn" } : { value: "Low risk", detail: "Early discharge (30-day ACS ~0%, sensitivity ~99%).", tone: "ok" };
+    },
+    reference: "Scheuermeyer FX et al. CJEM 2014;16:106-19"
+  },
+  {
+    id: "virsta", number: 177, name: "VIRSTA Score", purpose: "Risk of infective endocarditis in S. aureus bacteraemia", kind: "score",
+    keywords: ["virsta", "staphylococcus aureus", "bacteremia", "bacteraemia", "endocarditis", "echocardiography"],
+    fields: [chk("emb", "Cerebral or peripheral emboli", 5), chk("men", "Meningitis", 5), chk("dev", "Permanent intracardiac device or previous IE", 4), chk("vd", "Pre-existing native valve disease", 3), chk("ivdu", "Intravenous drug use", 4), chk("pers", "Persistent bacteraemia at 48 h", 3), chk("osteo", "Vertebral osteomyelitis", 2), chk("comm", "Community or non-nosocomial healthcare-associated acquisition", 2), chk("sep", "Severe sepsis or shock"), chk("crp", "CRP > 190 mg/L")],
+    compute: tally([[2, "< 3: low risk of IE (NPV ~98.8%); echo may be deferred.", "ok"], [30, "≥ 3: high risk; urgent echocardiography (TTE then TEE).", "danger"]]),
+    reference: "Tubiana S et al. J Infect 2016;72:544-53"
+  },
+  reuse(rehab, "cockcroft-gault", "card-cockcroft-gault", 1),
+  reuse(pedsCritical, "map", "card-map", 2),
+  reuse(neurology, "cha2ds2-vasc", "card-cha2ds2-vasc", 4),
+  reuse(toxicology, "qtc", "card-qtc", 5),
+  reuse(tools, "calcium-correction", "card-calcium-correction", 6),
+  reuse(pulmonology, "wells-pe", "card-wells-pe", 7),
+  reuse(pharmacy, "ascvd-pce", "card-ascvd-pce", 8),
+  reuse(anesthesiology, "rcri", "card-rcri", 9),
+  reuse(orthopedics, "wells-dvt", "card-wells-dvt", 11),
+  reuse(tools, "maintenance-fluids", "card-maintenance-fluids", 13),
+  reuse(pulmonology, "perc", "card-perc", 14),
+  reuse(neurology, "has-bled", "card-has-bled", 15),
+  reuse(palliative, "dasi", "card-dasi", 16),
+  reuse(cardiothoracic, "gupta-mica", "card-gupta-mica", 17),
+  reuse(palliative, "charlson", "card-charlson", 19),
+  reuse(neurology, "cha2ds2-va", "card-cha2ds2-va", 20),
+  reuse(pharmacy, "ascvd-statin", "card-ascvd-statin", 24),
+  reuse(pulmonology, "pesi", "card-pesi", 25),
+  reuse(neurology, "ischemic-stroke-collection", "card-ischemic-stroke-collection", 27),
+  reuse(cardiothoracic, "duke-iscvid", "card-duke-iscvid", 28),
+  reuse(pulmonology, "4peps", "card-4peps", 29),
+  reuse(neurology, "six-mwd", "card-six-mwd", 30),
+  reuse(tools, "aap-hypertension", "card-aap-hypertension", 31),
+  reuse(neurology, "arc-hbr", "card-arc-hbr", 32),
+  reuse(pulmonology, "adhere", "card-adhere", 36),
+  reuse(cardiothoracic, "thakar-arf", "card-thakar-arf", 37),
+  reuse(pulmonology, "age-adjusted-d-dimer", "card-age-adjusted-d-dimer", 39),
+  reuse(neurosurgery, "aub-has2", "card-aub-has2", 41),
+  reuse(radiology, "ascod", "card-ascod", 42),
+  reuse(neurology, "astral", "card-astral", 43),
+  reuse(neurology, "atria-bleeding", "card-atria-bleeding", 44),
+  reuse(neurology, "atria-stroke", "card-atria-stroke", 45),
+  reuse(neurology, "boston-syncope", "card-boston-syncope", 46),
+  reuse(sleep, "cage", "card-cage", 48),
+  reuse(neurology, "canadian-syncope", "card-canadian-syncope", 51),
+  reuse(cardiothoracic, "fick-cardiac-output", "card-fick-cardiac-output", 54),
+  reuse(neurology, "chads2", "card-chads2", 59),
+  reuse(neurology, "cp-sss", "card-cp-sss", 60),
+  reuse(neurology, "ivt-contraindications", "card-ivt-contraindications", 62),
+  reuse(neurology, "acep-asymptomatic-bp", "card-acep-asymptomatic-bp", 64),
+  reuse(pulmonology, "dash-vte", "card-dash-vte", 69),
+  reuse(neurology, "dapt-score", "card-dapt-score", 71),
+  reuse(neurology, "egsys", "card-egsys", 74),
+  reuse(cardiothoracic, "euromacs-rhf", "card-euromacs-rhf", 78),
+  reuse(cardiothoracic, "euroscore-ii", "card-euroscore-ii", 79),
+  reuse(obgyn, "vaco", "card-vaco-patients", 80),
+  reuse(neurology, "garfield-af", "card-garfield-af", 82),
+  reuse(generalSurgery, "geneva-vte-prophylaxis", "card-geneva-vte-prophylaxis", 83),
+  reuse(obgyn, "geneva-revised", "card-geneva-revised", 84),
+  reuse(rehab, "go-far", "card-go-far", 86),
+  reuse(pulmonology, "gwtg-hf", "card-gwtg-hf", 88),
+  reuse(cardiothoracic, "h2fpef", "card-h2fpef", 89),
+  reuse(pulmonology, "hacor", "card-hacor", 90),
+  reuse(cardiothoracic, "hestia", "card-hestia", 95),
+  reuse(radiationOncology, "hfa-icos-anthracycline", "card-hfa-icos-anthracycline", 96),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "card-hfa-icos-raf-mek", 97),
+  reuse(radiationOncology, "hfa-icos-her2", "card-hfa-icos-her2", 98),
+  reuse(radiationOncology, "hfa-icos-cml", "card-hfa-icos-cml", 99),
+  reuse(radiationOncology, "hfa-icos-myeloma", "card-hfa-icos-myeloma", 100),
+  reuse(radiationOncology, "hfa-icos-vegf", "card-hfa-icos-vegf", 101),
+  reuse(pulmonology, "impede-vte", "card-impede-vte", 104),
+  reuse(pulmonology, "improve-vte", "card-improve-vte", 105),
+  reuse(pulmonology, "improvedd", "card-improvedd", 106),
+  reuse(cardiothoracic, "itas2010", "card-itas2010", 107),
+  reuse(cardiothoracic, "isth-dic", "card-isth-dic", 110),
+  reuse(neurology, "jones-arf", "card-jones-arf", 111),
+  reuse(tools, "kawasaki", "card-kawasaki", 112),
+  reuse(pulmonology, "lace-index", "card-lace-index", 114),
+  reuse(pulmonology, "lights-criteria", "card-lights-criteria", 115),
+  reuse(pharmacy, "cholesterol-management", "card-cholesterol-management", 117),
+  reuse(radiology, "mehran", "card-mehran", 120),
+  reuse(pulmonology, "mmrc", "card-mmrc", 122),
+  reuse(neurology, "msoar", "card-msoar", 125),
+  reuse(radiology, "newsom", "card-newsom", 128),
+  reuse(neurology, "oesil", "card-oesil", 130),
+  reuse(tools, "pews", "card-pews", 133),
+  reuse(neurology, "pascal", "card-pascal", 134),
+  reuse(neurology, "plan-score", "card-plan-score", 135),
+  reuse(pharmacy, "cvd-primary-prevention", "card-cvd-primary-prevention", 139),
+  reuse(cardiothoracic, "papi", "card-papi", 140),
+  reuse(cardiothoracic, "readmits", "card-readmits", 141),
+  reuse(pulmonology, "reveal-2", "card-reveal-2", 143),
+  reuse(cardiothoracic, "ribscore", "card-ribscore", 145),
+  reuse(pulmonology, "riete-bleeding", "card-riete-bleeding", 146),
+  reuse(neurology, "rope", "card-rope", 147),
+  reuse(neurology, "rose-syncope", "card-rose-syncope", 149),
+  reuse(neurology, "sf-syncope", "card-sf-syncope", 151),
+  reuse(cardiothoracic, "save-ecmo", "card-save-ecmo", 152),
+  reuse(cardiothoracic, "scarf", "card-scarf", 154),
+  reuse(pulmonology, "spesi", "card-spesi", 158),
+  reuse(cardiothoracic, "stumbl", "card-stumbl", 160),
+  reuse(neurology, "tnk-dosing", "card-tnk-dosing", 164),
+  reuse(orthopedics, "trip-cast", "card-trip-cast", 165),
+  reuse(cardiothoracic, "tisdale-qt", "card-tisdale-qt", 169),
+  reuse(neurology, "tpa-dosing", "card-tpa-dosing", 170),
+  reuse(tools, "urine-output", "card-urine-output", 172),
+  reuse(anesthesiology, "vexus", "card-vexus", 174),
+  reuse(obgyn, "vaco", "card-vaco", 175),
+  reuse(radiology, "villalta", "card-villalta", 176),
+  reuse(pulmonology, "vte-bleed", "card-vte-bleed", 178),
+  reuse(pulmonology, "years-pe", "card-years-pe", 179)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
 
 export const TOOLS: Tool[] = [
   ...tools.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
@@ -6412,7 +8750,12 @@ export const TOOLS: Tool[] = [
   ...neonatalCritical.map((t) => ({ ...t, specialty: "Neonatal Critical Care" as const })),
   ...omfs.map((t) => ({ ...t, specialty: "Oral and Maxillofacial Surgery" as const })),
   ...dermatology.map((t) => ({ ...t, specialty: "Dermatology" as const })),
-  ...pathology.map((t) => ({ ...t, specialty: "Pathology" as const }))
+  ...pathology.map((t) => ({ ...t, specialty: "Pathology" as const })),
+  ...pharmacy.map((t) => ({ ...t, specialty: "Pharmacy" as const })),
+  ...psychiatry.map((t) => ({ ...t, specialty: "Psychiatry" as const })),
+  ...pulmonology.map((t) => ({ ...t, specialty: "Pulmonology" as const })),
+  ...generalSurgery.map((t) => ({ ...t, specialty: "General Surgery" as const })),
+  ...cardiology.map((t) => ({ ...t, specialty: "Cardiology" as const }))
 ];
 
 export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[] = [
@@ -6440,7 +8783,12 @@ export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[]
   { id: "neonatal-critical-care", name: "Neonatal Critical Care", placeholder: "e.g. febrile infant" },
   { id: "oral-maxillofacial-surgery", name: "Oral and Maxillofacial Surgery", placeholder: "e.g. facial trauma" },
   { id: "dermatology", name: "Dermatology", placeholder: "e.g. psoriasis" },
-  { id: "pathology", name: "Pathology", placeholder: "e.g. myelofibrosis" }
+  { id: "pathology", name: "Pathology", placeholder: "e.g. myelofibrosis" },
+  { id: "pharmacy", name: "Pharmacy", placeholder: "e.g. renal dosing" },
+  { id: "psychiatry", name: "Psychiatry", placeholder: "e.g. depression" },
+  { id: "pulmonology", name: "Pulmonology", placeholder: "e.g. pulmonary embolism" },
+  { id: "general-surgery", name: "General Surgery", placeholder: "e.g. appendicitis" },
+  { id: "cardiology", name: "Cardiology", placeholder: "e.g. chest pain" }
 ];
 
 export const findSpecialty = (id: string) => SPECIALTIES.find((s) => s.id === id);
@@ -6513,7 +8861,12 @@ const ALIASES: Record<string, string> = {
   "neonatal-critical-care": "neonatal critical care nicu neonate newborn febrile infant sepsis apgar bilirubin abstinence airway",
   "oral-maxillofacial-surgery": "oral and maxillofacial surgery omfs maxillofacial facial trauma jaw dental tooth extraction head and neck",
   dermatology: "dermatology skin rash psoriasis eczema urticaria mastocytosis melanoma cellulitis drug reaction",
-  pathology: "pathology histology biopsy myelofibrosis lymphoma mastocytosis leukemia gleason"
+  pathology: "pathology histology biopsy myelofibrosis lymphoma mastocytosis leukemia gleason",
+  pharmacy: "pharmacy pharmacist drug dosing renal dosing medication conversion",
+  psychiatry: "psychiatry psychiatric mental health depression anxiety addiction suicide",
+  pulmonology: "pulmonology pulmonary pulmonologist lung chest respiratory",
+  "general-surgery": "general surgery surgeon surgical abdomen abdominal appendicitis pancreatitis cholecystitis hernia trauma",
+  cardiology: "cardiology cardiologist cardiac heart coronary arrhythmia atrial fibrillation heart failure"
 };
 /** Subsections whose name or aliases contain every typed word (prefix match). */
 export function searchSpecialties(query: string) {

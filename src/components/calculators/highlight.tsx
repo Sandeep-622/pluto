@@ -34,10 +34,12 @@ export function highlight(text: string, mode: Mode = "text"): ReactNode[] {
 
 /** Splits a score-range line into result (score/range), probable diagnosis and the remaining note. */
 export function splitRange(line: string): { score?: string; dx: string; note: string } {
-  const m = line.match(/^([^:]{1,40}):\s+(.*)$/);
-  if (!m || !/\d|[<>≥≤]/.test(m[1])) return { dx: "", note: line };
+  // Any short "label: output" line splits, so every row of the box lines up in two columns.
+  const m = line.match(/^([^:]{1,80}):\s+(.+)$/);
+  if (!m || /\.\s/.test(m[1])) return { dx: "", note: line };
   const rest = m[2];
   const d = rest.match(/^(.+?)(\s*(?:—|;|,(?=\s)|\(|$)[\s\S]*)$/);
   if (!d || !/[a-z]/i.test(d[1])) return { score: m[1], dx: "", note: rest };
   return { score: m[1], dx: d[1].replace(/^≈\s*/, (x) => x), note: d[2] };
 }
+
