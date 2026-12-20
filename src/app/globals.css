@@ -690,20 +690,22 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 .calc-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
 .calc-toolbar .calc-filters { margin: 0; }
 .spec-picker { position: relative; display: grid; gap: 6px; margin-left: auto; }
-.spec-picker-label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+.spec-picker-label { padding-left: 10px; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
 .spec-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 230px; box-sizing: border-box; height: 36px; padding: 0 12px 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .spec-picker-trigger svg { color: var(--faint); transform: rotate(90deg); transition: transform .15s; }
 .spec-picker-trigger:hover { border-color: var(--chip-active-border); }
 .spec-picker-trigger.open { border-color: var(--chip-active-border); box-shadow: 0 0 0 3px var(--surface-active); }
 .spec-picker-trigger.open svg { transform: rotate(-90deg); }
-.spec-picker-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 40; box-sizing: border-box; padding: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
-.spec-picker-panel .calc-search { margin: 0 0 6px; }
-.spec-picker-panel ul { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
-.spec-picker-panel li button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--copy); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.spec-picker-panel li button span { flex: 1; }
-.spec-picker-panel li button small { color: var(--faint); font-size: 11px; }
+.spec-picker-panel { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 40; box-sizing: border-box; padding: 6px 0 6px 8px; overflow: hidden; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-card); }
+.spec-picker-panel .calc-search { margin: 0 8px 6px 0; }
+.spec-picker-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; scrollbar-gutter: stable; max-height: 260px; overflow-y: auto; overflow-x: hidden; }
+.spec-picker-panel li button { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; height: 36px; padding: 0 10px 0 12px; border: 0; border-radius: 8px; background: none; color: var(--copy); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.spec-picker-panel li button span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spec-picker-panel li button small { color: var(--faint); font-size: 11px; min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.spec-picker-check { display: inline-flex; justify-content: center; width: 13px; flex: none; }
 .spec-picker-panel li button:hover { background: var(--surface-pill); }
 .spec-picker-panel li button.selected { background: var(--surface-active); color: var(--accent-text); }
+.spec-picker-panel li button.selected small { color: var(--accent-text); }
 .spec-picker-panel li button svg { color: var(--accent-text); }
 .spec-picker-empty { padding: 10px; color: var(--faint); font-size: 12px; }
 @media (max-width: 600px) { .spec-picker { margin-left: 0; width: 100%; } .spec-picker-trigger { width: 100%; } }
@@ -740,3 +742,14 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions, ht
 
 /* Tools used count: plain muted number, like the counts in the Tools menu */
 .calc-history-count { min-width: 0; height: auto; padding: 0; margin-left: 4px; border-radius: 0; background: none; color: var(--faint); font-size: 10px; line-height: 1; }
+
+/* Sidebar Tools flyout: one list scroll, styled like the Speciality dropdown */
+.tools-panel.sidebar-flyout { overflow: hidden; padding-right: 0; }
+.sidebar-flyout .tools-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; padding-right: 0; }
+/* Every scroll bar: always visible, thin inset pill with a low-contrast thumb */
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-track { background: transparent; margin: 6px 0; }
+::-webkit-scrollbar-thumb { background-color: var(--line-strong); border: 2.5px solid transparent; border-radius: 999px; background-clip: padding-box; min-height: 36px; }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: var(--faint); }

@@ -1,4 +1,4 @@
-export type Specialty = "Pediatrics" | "Sports Medicine" | "Transfusion Medicine" | "Rehabilitation Medicine" | "Sleep Medicine";
+export type Specialty = "Pediatrics" | "Sports Medicine" | "Transfusion Medicine" | "Rehabilitation Medicine" | "Sleep Medicine" | "Ophthalmology" | "Urology" | "Radiology" | "Palliative Care" | "Allergy and Immunology" | "Obstetrics and Gynecology" | "Toxicology" | "Neurology" | "Anesthesiology" | "Neurosurgery" | "Orthopedics";
 
 export type ToolKind = "calculator" | "score";
 

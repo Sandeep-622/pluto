@@ -38,7 +38,7 @@ export function SpecialtyPicker({ value, onChange }: { value: Specialty; onChang
         {list.map((s) => <li key={s.id} role="option" aria-selected={s.name === value}>
           <button type="button" className={s.name === value ? "selected" : ""} onClick={() => { setOpen(false); if (s.name !== value) onChange(s.id); }}>
             <span>{s.name}</span><small>{toolsIn(s.name).length}</small>
-            {s.name === value && <Icon name="check" size={13}/>}
+            <i className="spec-picker-check" aria-hidden="true">{s.name === value && <Icon name="check" size={13}/>}</i>
           </button>
         </li>)}
       </ul>

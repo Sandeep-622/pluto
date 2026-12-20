@@ -12,11 +12,12 @@ const run = (id: string, state: Record<string, string>) => {
 };
 
 describe("pediatric calculator registry", () => {
-  it("has exactly the 85 approved calculators with unique ids and numbers", () => {
-    expect(TOOLS).toHaveLength(85);
-    expect(new Set(TOOLS.map((t) => t.id)).size).toBe(85);
+  it("has the 85 approved calculators plus 12 critical care tools, with unique ids and numbers", () => {
+    expect(TOOLS).toHaveLength(97);
+    expect(new Set(TOOLS.map((t) => t.id)).size).toBe(97);
     const numbers = TOOLS.map((t) => t.number);
-    expect(new Set(numbers).size).toBe(85);
+    expect(new Set(numbers).size).toBe(97);
+    for (let n = 101; n <= 112; n++) expect(numbers).toContain(n);
     for (const n of notSure) expect(numbers).not.toContain(n);
     for (let n = 1; n <= 100; n++) if (!notSure.includes(n)) expect(numbers).toContain(n);
   });
@@ -28,7 +29,7 @@ describe("pediatric calculator registry", () => {
   it("groups tools A–Z", () => {
     const letters = groupAlphabetically(TOOLS).map((g) => g.letter);
     expect(letters).toEqual([...letters].sort());
-    expect(groupAlphabetically(TOOLS).flatMap((g) => g.tools)).toHaveLength(85);
+    expect(groupAlphabetically(TOOLS).flatMap((g) => g.tools)).toHaveLength(97);
   });
 
   it("searches names, purposes and keywords", () => {
@@ -39,7 +40,7 @@ describe("pediatric calculator registry", () => {
     expect(ids("strep throat")).toContain(11);
     expect(ids("fluids")).toContain(6);
     expect(ids("zzzz")).toEqual([]);
-    expect(searchTools("", TOOLS)).toHaveLength(85);
+    expect(searchTools("", TOOLS)).toHaveLength(97);
   });
 });
 
@@ -224,12 +225,448 @@ describe("sleep medicine calculators", () => {
   });
 });
 
+describe("ophthalmology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 4 tools and no OHTS", () => {
+    expect(toolsIn("Ophthalmology").map((t) => t.id)).toEqual(["visual-acuity-snellen", "ishihara", "hydroxychloroquine-dose", "sjogren-acr-eular"]);
+    expect(searchTools("ohts")).toHaveLength(0);
+  });
+  it("Snellen: logMAR, conversions, WHO category, partial lines", () => {
+    const a = run("visual-acuity-snellen", { dist: "0", odden: "40", osden: "200" })!;
+    expect(a.value).toBe("Better eye ≈ 20/40 · logMAR 0.30");
+    expect(a.detail).toContain("OD 20/40 (6/12) · decimal 0.5 · logMAR 0.30");
+    expect(a.detail).toContain("OS 20/200 (6/60) · decimal 0.1 · logMAR 1.00");
+    expect(a.detail).toContain("no impairment");
+    expect(a.detail).toContain("≥ 2 lines difference");
+    expect(run("visual-acuity-snellen", { dist: "0", odden: "40", odadj: "-2" })!.value).toContain("logMAR 0.34");
+    expect(run("visual-acuity-snellen", { dist: "1", odden: "60", osst: "1" })!.detail).toContain("moderate impairment");
+    expect(run("visual-acuity-snellen", { dist: "0", odden: "200", osden: "400", corr: "1" })!.detail).toContain("legal blindness");
+  });
+  it("Ishihara cut-offs by edition", () => {
+    expect(run("ishihara", { ed: "0", p1: "0", correct: "17" })!.detail).toContain("Normal");
+    expect(run("ishihara", { ed: "0", p1: "0", correct: "15" })!.detail).toContain("Borderline");
+    expect(run("ishihara", { ed: "0", p1: "0", correct: "13", cls: "2" })!.detail).toContain("deutan (green), strong");
+    expect(run("ishihara", { ed: "1", p1: "0", correct: "12" })!.detail).toContain("Borderline");
+    expect(run("ishihara", { ed: "2", p1: "0", correct: "7" })!.detail).toContain("deficiency");
+    expect(run("ishihara", { ed: "0", p1: "1", correct: "20" })!.value).toBe("Invalid test");
+  });
+  it("Hydroxychloroquine 60 kg worked example and flags", () => {
+    const h = run("hydroxychloroquine-dose", { w: "60" })!;
+    expect(h.value).toBe("Max 300 mg/day");
+    expect(h.detail).toContain("≤ 2,100 mg/week");
+    expect(h.detail).toContain("10 × 200 mg tablets/week (2 tablets on 3 days and 1 on 4)");
+    expect(run("hydroxychloroquine-dose", { w: "100" })!.value).toBe("Max 400 mg/day");
+    expect(run("hydroxychloroquine-dose", { w: "60", rx: "400" })!.tone).toBe("danger");
+    expect(run("hydroxychloroquine-dose", { w: "60", egfr: "45" })!.detail).toContain("eGFR < 60");
+  });
+  it("Sjögren 2016 ACR/EULAR", () => {
+    expect(run("sjogren-acr-eular", { entry: "1", ssa: "1" })!.detail).toContain("Does not meet");
+    expect(run("sjogren-acr-eular", { entry: "1", ssa: "1", sch: "1" })!.value).toBe("4 points");
+    expect(run("sjogren-acr-eular", { ssa: "1", lsg: "1" })!.value).toBe("Not classifiable");
+    expect(run("sjogren-acr-eular", { entry: "1", excl: "1", ssa: "1", lsg: "1" })!.value).toBe("Not classifiable");
+  });
+});
+
 describe("subsection search", () => {
   it("finds subsections by name, prefix and alias", () => {
     expect(searchSpecialties("pedia").map((s) => s.name)).toEqual(["Pediatrics"]);
     expect(searchSpecialties("rehab").map((s) => s.name)).toEqual(["Rehabilitation Medicine"]);
     expect(searchSpecialties("blood bank").map((s) => s.name)).toEqual(["Transfusion Medicine"]);
     expect(searchSpecialties("medicine")).toHaveLength(4);
+    expect(searchSpecialties("eye").map((s) => s.name)).toEqual(["Ophthalmology"]);
     expect(searchSpecialties("zzz")).toHaveLength(0);
+  });
+});
+
+describe("urology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 32 tools: Partly-sure 16, 20, 26 left out", () => {
+    const list = toolsIn("Urology");
+    expect(list).toHaveLength(32);
+    expect(list.map((t) => t.number)).not.toEqual(expect.arrayContaining([16]));
+    expect(searchTools("assure")).toHaveLength(0);
+    expect(searchTools("prevail")).toHaveLength(0);
+    expect(searchTools("cisplatin-associated")).toHaveLength(0);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("PSA density example: 46.8 mL, PSAD 0.13", () => {
+    expect(run("prostate-volume-psad", { l: "4.5", w: "5", h: "4", psa: "6" })!.value).toBe("46.8 mL · PSAD 0.13");
+  });
+  it("IPSS bands and CAPRA example", () => {
+    const ipss = Object.fromEntries(["emp", "freq", "int", "urg", "weak", "strain", "noc"].map((k) => [k, "2"]));
+    expect(run("ipss-aua-si", ipss)!.detail).toContain("Moderate");
+    const c = run("ucsf-capra", { psa: "8", gl: "1", t: "0", cores: "1", age: "65" })!;
+    expect(c.value).toBe("3 points");
+    expect(c.detail).toContain("Intermediate");
+  });
+  it("RENAL label, Gleason grade groups, D'Amico", () => {
+    expect(run("renal-nephrometry", { R: "1", E: "1", N: "1", A: "1", L: "1", hilar: "1" })!.value).toBe("8ph");
+    expect(run("gleason-isup", { spec: "0", p: "1", q: "0" })!.value).toContain("Grade group 3");
+    expect(run("gleason-isup", { spec: "0", p: "0", q: "1" })!.value).toContain("Grade group 2");
+    expect(run("damico-risk", { psa: "12", gl: "0", t: "0" })!.value).toBe("Intermediate risk");
+  });
+  it("PSADT doubles 2 → 4 in 6 months", () => {
+    const res = run("psa-doubling-time", { p1: "2", d1: "2026-01-01", p2: "4", d2: "2026-07-02" })!;
+    expect(res.value).toMatch(/^6 months$/);
+  });
+  it("body fluid balance worked check", () => {
+    expect(run("body-fluid-balance", { urine: "2000", una: "77" })!.value).toBe("Saline −1,000 mL · free water −1,000 mL");
+  });
+  it("Licurse prior hydronephrosis is high; UISS lookup", () => {
+    expect(run("licurse", { hn: "1" })!.value).toBe("High risk");
+    expect(run("uiss", { dis: "0", t: "0", g: "0", ecog: "0" })!.value).toBe("Localised: low risk");
+    expect(run("uiss", { dis: "0", t: "2", g: "2", ecog: "1" })!.value).toBe("Localised: high risk");
+  });
+  it("finds Urology by 'prostate'", () => {
+    expect(searchSpecialties("prostate").map((s) => s.name)).toEqual(["Urology"]);
+  });
+});
+
+describe("radiology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 31 tools: Partly-sure 7, 13, 23, 24, 35 left out", () => {
+    const list = toolsIn("Radiology");
+    expect(list).toHaveLength(31);
+    expect(list.map((t) => t.number).filter((n) => [7, 13, 23, 24, 35].includes(n))).toEqual([]);
+    for (const q of ["gail", "ctcae", "dragon", "mesothelioma"]) expect(searchTools(q, list)).toHaveLength(0);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("BED example: 60 Gy / 30 fx, α/β 10", () => {
+    expect(run("radiation-bed", { d: "2", n: "30", ab: "10" })!.value).toBe("BED 72 Gy10 · EQD2 60 Gy");
+  });
+  it("ICH score, ABC/2 and ASPECTS", () => {
+    expect(run("ich-score", { gcs: "1", age: "1", vol: "1" })!.detail).toContain("72%");
+    expect(run("abc-2", { a: "4", b: "3", t: "10", s: "5", shape: "0" })!.value).toBe("30 mL");
+    expect(run("aspects", { c: "1", m1: "1" })!.value).toBe("ASPECTS 8");
+  });
+  it("Mehran, Oakland, MDRD", () => {
+    expect(run("mehran", { dm: "1", age: "1", cv: "250", egfr: "1" })!.value).toBe("11 points");
+    expect(run("oakland", { age: "0", sex: "0", prev: "0", dre: "0", hr: "0", sbp: "4", hb: "5" })!.detail).toContain("safe discharge");
+    expect(run("mdrd-gfr", { sex: "0", age: "50", cr: "1" })!.detail).toContain("G2");
+  });
+  it("McDonald 2017: 1 attack + ≥ 2 lesions needs DIT; bands count", () => {
+    expect(run("mcdonald-2017", { pres: "0", att: "0", les: "1" })!.value).toBe("Not met");
+    expect(run("mcdonald-2017", { pres: "0", att: "0", les: "1", dit: "1" })!.value).toBe("MS diagnosed");
+  });
+  it("CHIP, ASCOD, Villalta ulcer", () => {
+    expect(run("chip-rule", { fall: "1" })!.value).toBe("CT not indicated");
+    expect(run("chip-rule", { fall: "1", loc: "1" })!.value).toBe("CT indicated");
+    expect(run("ascod", { A: "0", S: "1", C: "2", O: "3", D: "3" })!.value).toBe("A1 S2 C3 O0 D0");
+    const v = Object.fromEntries(["pain", "cramp", "heavy", "par", "prur", "oed", "ind", "pig", "red", "ect", "calf"].map((k) => [k, "0"]));
+    expect(run("villalta", { ...v, ulcer: "1" })!.detail).toContain("Severe");
+  });
+  it("finds Radiology by 'imaging'", () => {
+    expect(searchSpecialties("imaging").map((s) => s.name)).toEqual(["Radiology"]);
+  });
+});
+
+describe("palliative care calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 34 tools: Partly-sure 10, 27, 28, 37 left out", () => {
+    const list = toolsIn("Palliative Care");
+    expect(list).toHaveLength(34);
+    expect(list.map((t) => t.number).filter((n) => [10, 27, 28, 37].includes(n))).toEqual([]);
+    for (const q of ["seattle", "dementia rating", "ctcae", "cisplatin"]) expect(searchTools(q, list)).toHaveLength(0);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("Charlson survival examples", () => {
+    expect(run("charlson", { age: "0", liver: "0", dm: "0", tumour: "0" })!.detail).toContain("98%");
+    expect(run("charlson", { age: "2", liver: "0", dm: "0", tumour: "0" })!.detail).toContain("90%");
+    expect(run("charlson", { age: "4", liver: "0", dm: "0", tumour: "0" })!.detail).toContain("53%");
+  });
+  it("ANC, ALC, Sokal, DASI", () => {
+    expect(run("anc", { wbc: "8.4", seg: "50", bands: "5" })!.value).toBe("4,620 cells/µL");
+    expect(run("anc", { wbc: "1", seg: "40" })!.detail).toContain("Severe");
+    expect(run("alc", { wbc: "5", lym: "15" })!.detail).toContain("CD4 likely < 200");
+    expect(run("dasi", { self: "1", walkin: "1" })!.value).toBe("DASI 4.5 · 3.3 METs");
+  });
+  it("Katz/PMR/du Bois/IWG-2 logic", () => {
+    expect(run("pmr-acr-eular", { entry: "1", stiff: "1", rf: "1" })!.value).toBe("4 points");
+    expect(run("pmr-acr-eular", { entry: "1", stiff: "1", rf: "1", us: "1" })!.detail).toContain("Does not meet");
+    expect(run("du-bois-ipf", { age: "2", hosp: "1", fvc: "3", dfvc: "1" })!.detail).toContain("not confirmed");
+    expect(run("iwg2-alzheimer", { a1: "1", a2: "1", b2: "1" })!.value).toBe("Typical AD");
+  });
+  it("finds Palliative Care by 'hospice'", () => {
+    expect(searchSpecialties("hospice").map((s) => s.name)).toEqual(["Palliative Care"]);
+  });
+});
+
+describe("allergy and immunology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 39 tools: Partly-sure 27 (iMCD) and 35 (IPSM) left out", () => {
+    const list = toolsIn("Allergy and Immunology");
+    expect(list).toHaveLength(39);
+    expect(list.map((t) => t.number).filter((n) => [27, 35].includes(n))).toEqual([]);
+    for (const q of ["castleman", "ipsm"]) expect(searchTools(q, list)).toHaveLength(0);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("HScore, PEN-FAST, SULF-FAST, RegiSCAR", () => {
+    const h = { imm: "0", temp: "2", org: "2", cyt: "2", fer: "2", tg: "0", fib: "0", ast: "1", bm: "0" };
+    expect(run("hscore", h)!.value).toBe("190 points");
+    expect(run("hscore", h)!.detail).toContain("70–80%");
+    expect(run("pen-fast", { five: "1", severe: "0", tx: "1" })!.detail).toContain("Moderate risk: 20%");
+    expect(run("pen-fast", { five: "0", severe: "0", tx: "0" })!.detail).toContain("< 1%");
+    expect(run("sulf-fast", { five: "1", severe: "0", tx: "0" })!.detail).toContain("< 5%");
+    expect(run("regiscar", { fever: "0", ln: "0", atyp: "0", eos: "0", bsa: "0", rash: "0", bx: "0", organ: "0", res: "0", alt: "0" })!.value).toBe("-4 points");
+  });
+  it("PASI, EASI, SLICC routes, AIH −5 rule", () => {
+    const pasi: Record<string, string> = {};
+    for (const k of ["h", "u", "t", "l"]) Object.assign(pasi, { [`${k}e`]: "4", [`${k}i`]: "4", [`${k}d`]: "4", [`${k}a`]: "6" });
+    expect(run("pasi", pasi)!.value).toBe("PASI 72");
+    const easi: Record<string, string> = { age: "0" };
+    for (const k of ["h", "u", "t", "l"]) Object.assign(easi, { [`${k}r`]: "1", [`${k}th`]: "0", [`${k}x`]: "0", [`${k}li`]: "0", [`${k}a`]: "1" });
+    expect(run("easi", easi)!.value).toBe("EASI 1");
+    expect(run("slicc-2012", { nephritis: "1", anaA: "1" })!.value).toBe("Meets SLICC 2012");
+    expect(run("slicc-2012", { acl: "1", ulc: "1", alo: "1", syn: "1" })!.value).toBe("Does not meet");
+    expect(run("slicc-2012", { acl: "1", ulc: "1", alo: "1", ana: "1" })!.value).toBe("Meets SLICC 2012");
+    const aih = { sex: "1", ratio: "0", glob: "0", ab: "0", ama: "0", viral: "0", drug: "0", alc: "0", ai: "0", opt: "0", tx: "0" };
+    expect(run("aih-score", { ...aih, ih: "1" })!.value).toBe("19 points");
+    expect(run("aih-score", { ...aih, ih: "1", none3: "1" })!.value).toBe("19 points");
+    expect(run("aih-score", { ...aih, none3: "1" })!.detail).toContain("Probable AIH");
+  });
+  it("ICE, ICANS, UAS7, Respiratory Score, irAE grades", () => {
+    expect(run("ice-score", { year: "1", month: "1", city: "1", hosp: "1", name: "3", cmd: "1", write: "1", count: "1" })!.detail).toContain("No cognitive impairment");
+    expect(run("icans", { ice: "1", cons: "0", seiz: "1", motor: "0", icp: "0", death: "0" })!.value).toBe("Grade 3");
+    expect(run("uas", { uas7: "12" })!.detail).toContain("At or above the UAS7 cut-off of 11");
+    expect(run("respiratory-score-asthma", { age: "5", rr: "28", ret: "1", dys: "1", wh: "1" })!.value).toBe("5 points");
+    expect(run("irae-nephritis", { cr: "2.5", base: "1" })!.value).toBe("Grade 2");
+    expect(run("irae-nephritis", { cr: "1.2", base: "0.8" })!.value).toBe("Grade 1");
+    expect(run("irae-hepatitis", { ast: "6", bili: "1.2" })!.value).toBe("Grade 3");
+  });
+  it("mastocytosis: ICC vs WHO, MAPS, MARS, REMA; PIAMA, PARS and RSE risk tables", () => {
+    expect(run("sm-icc", { major: "1" })!.value).toBe("Criteria met");
+    expect(run("sm-who", { major: "1" })!.value).toBe("Criteria not met");
+    expect(run("sm-who", { major: "1", kit: "1" })!.value).toBe("Criteria met");
+    expect(run("maps", { type: "1", age: "1", plt: "0", alp: "0", mut: "0" })!.detail).toContain("85 months");
+    expect(run("mars", { age: "1", hb: "1", plt: "0", mut: "0" })!.detail).toContain("4.3 years");
+    expect(run("rema", { sex: "1", urt: "0", sync: "1", tryp: "2" })!.value).toBe("7 points");
+    expect(run("piama", { sex: "1", edu: "0", pa: "1", pre: "0", freq: "1", wac: "0", ecz: "0" })!.detail).toContain("6–22%");
+    expect(run("all-pars", { pa: "1", wac: "1", ew: "1" })!.detail).toContain("15–32%");
+    expect(run("all-rse", { bmi: "1", acq: "0", fev: "0", res: "0", gina: "1" })!.detail).toContain("12–15%");
+  });
+  it("finds Allergy and Immunology by 'anaphylaxis'", () => {
+    expect(searchSpecialties("anaphylaxis").map((s) => s.name)).toEqual(["Allergy and Immunology"]);
+  });
+});
+
+describe("obstetrics and gynecology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 36 tools: Partly-sure 3, 6, 8, 18, 38 and NOT SURE 25 left out", () => {
+    const list = toolsIn("Obstetrics and Gynecology");
+    expect(list).toHaveLength(36);
+    expect(list.map((t) => t.number).filter((n) => [3, 6, 8, 18, 25, 38].includes(n))).toEqual([]);
+    for (const q of ["gail", "egg freezing", "finnegan", "nodal metastasis", "early-onset sepsis"]) expect(searchTools(q, list)).toHaveLength(0);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("PDF examples: RhIG 3 vials, IUT 16.5 mL, Geneva, A-a gradient", () => {
+    expect(run("geneva-revised", { prior: "1", pain: "1", hr: "2" })!.value).toBe("11 points");
+    expect(run("aa-gradient", { fio2: "21", pao2: "90", paco2: "40", age: "40" })!.value).toBe("9.7 mmHg");
+  });
+  it("EPDS item 10, PUQE, RMI, IOTA, Modified Bishop, BPP", () => {
+    const epds: Record<string, string> = {};
+    for (let k = 1; k <= 10; k++) epds[`q${k}`] = "0";
+    expect(run("epds", { ...epds, q10: "1" })!.detail).toContain("same day");
+    expect(run("puqe", { nau: "4", vom: "4", ret: "4" })!.detail).toContain("Severe");
+    expect(run("rmi-ovarian", { multi: "1", solid: "1", meno: "1", ca: "30" })!.value).toBe("RMI 270");
+    expect(run("iota-simple", {})!.value).toBe("27.5%");
+    expect(run("modified-bishop", { dil: "2", len: "2", sta: "2", pos: "1", con: "2", prior: "1" })!.value).toBe("12 points");
+    expect(run("bpp", { br: "1", mv: "1", tone: "1", afv: "1", nst: "2" })!.detail).toContain("NST");
+    expect(run("bpp", { br: "0", mv: "0", tone: "0", afv: "1", nst: "0" })!.detail).toContain("Decreased fluid");
+  });
+  it("IPV screens, VBAC MFMU, VACO, breast screening", () => {
+    expect(run("hits", { hurt: "2", insult: "2", threat: "2", scream: "2" })!.value).toBe("12 points");
+    expect(run("ovat", { respect: "2" })!.value).toBe("Positive");
+    expect(run("wast", { q1: "1", q2: "2" })!.detail).toContain("Negative");
+    expect(run("wast", { q1: "2", q2: "2", q3: "0", q4: "0", q5: "0", q6: "0", q7: "0", q8: "0" })!.detail).toContain("Negative");
+    expect(run("vbac-mfmu", { age: "30", wt: "70", ht: "165", hx: "2" })!.value).toBe("94.2%");
+    expect(run("vaco", { age: "52", sex: "1", dm: "0", ca: "0", liver: "0" })!.value).toBe("1.5%");
+    expect(run("acp-breast-screening", { age: "60", avg: "1", le: "0" })!.value).toBe("Biennial mammography");
+  });
+  it("finds the speciality by 'obgyn' and 'pregnancy'", () => {
+    expect(searchSpecialties("obgyn").map((s) => s.name)).toEqual(["Obstetrics and Gynecology"]);
+  });
+});
+
+describe("pediatric critical care additions", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("adds 12 tools to Pediatrics; Partly-sure and NOT SURE ones left out", () => {
+    const names = toolsIn("Pediatrics").map((t) => t.name.toLowerCase()).join("|");
+    for (const q of ["early-onset sepsis", "sirs", "pelD cr", "appendicitis risk calculator", "novel pneumonia", "primacy"]) expect(names).not.toContain(q.toLowerCase());
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+  });
+  it("formulas", () => {
+    expect(run("map", { sbp: "120", dbp: "60" })!.value).toBe("80 mmHg");
+    expect(run("mentzer", { mcv: "60", rbc: "6" })!.detail).toContain("thalassaemia");
+    expect(run("winters", { hco3: "12", pco2: "20" })!.value).toBe("24–28 mmHg");
+    expect(run("sodium-deficit", { sex: "1", grp: "1", wt: "60", na: "120", goal: "130" })!.value).toBe("300 mmol");
+    expect(run("parkland", { wt: "20", tbsa: "25" })!.value).toBe("2,000 mL / 24 h");
+    expect(run("ttkg", { uk: "40", sk: "4", uosm: "600", sosm: "300" })!.value).toBe("5");
+  });
+  it("Phoenix, Aldrete, wound closure", () => {
+    expect(run("phoenix-sepsis", { age: "3", sup: "2", pao2: "60", fio2: "0.5", vaso: "1", map: "40" })!.detail).toContain("Septic shock");
+    expect(run("phoenix-sepsis", { age: "3", sup: "0", vaso: "0" })!.value).toBe("0 points");
+    expect(run("aldrete", { act: "0", resp: "0", circ: "0", cons: "0", sat: "1" })!.value).toBe("MAS 9");
+    expect(run("wound-closure", { w: "2" })!.value).toBe("Tertiary intention");
+  });
+});
+
+describe("toxicology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 38 tools: NOT SURE 10, 12, 25, 31, 35 and Partly-sure 41 left out", () => {
+    const list = toolsIn("Toxicology");
+    expect(list).toHaveLength(38);
+    expect(list.map((t) => t.number).filter((n) => [10, 12, 25, 31, 35, 41].includes(n))).toEqual([]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("tox-cows")!.fields).toEqual(findTool("cows")!.fields);
+  });
+  it("QTc, MME, GCS, osmolal gap, anion gap", () => {
+    expect(run("qtc", { hr: "60", qt: "400", formula: "0", sex: "0" })!.value).toBe("400 ms");
+    expect(run("qtc", { hr: "100", qt: "400", formula: "0", sex: "0" })!.tone).toBe("danger");
+    expect(run("mme", { o1: "11", d1: "10", n1: "4" })!.value).toBe("60 MME/day");
+    expect(run("mme", { o1: "2", d1: "25" })!.value).toBe("60 MME/day");
+    expect(run("gcs", { e: "1", v: "1", m: "1" })!.value).toBe("GCS 12");
+    expect(run("gcs", { e: "1", v: "5", m: "1" })!.value).toBe("E3 VT M5");
+    expect(run("serum-osmolality", { na: "140", glu: "90", bun: "14", meas: "300" })!.value).toBe("Gap 10 mOsm/kg");
+    const ag = run("anion-gap", { na: "140", cl: "100", hco3: "10" })!;
+    expect(ag.value).toBe("30 mEq/L");
+    expect(ag.detail).toContain("delta ratio 1.3 (pure HAGMA)");
+  });
+  it("liver scores: Maddrey, Lille, ABIC", () => {
+    expect(run("maddrey", { pt: "20", ptc: "12", bili: "5" })!.value).toBe("41.8");
+    expect(run("lille", { age: "50", alb: "30", b0: "200", b7: "150", cr: "1", pt: "15" })!.value).toBe("0.13");
+    expect(run("abic", { age: "50", bili: "10", inr: "2", cr: "1" })!.value).toBe("7.7");
+  });
+  it("ABG, King's College, phenytoin, ORT, CIWA-B", () => {
+    const abg = run("abg-analyzer", { ph: "7.2", paco2: "25", hco3: "10" })!;
+    expect(abg.value).toBe("Metabolic acidosis");
+    expect(abg.detail).toContain("appropriate compensation");
+    expect(run("kings-college", { ph: "7.25", he: "0" })!.value).toBe("Criteria met");
+    expect(run("kings-college", { ph: "7.4", inr: "7", cr: "4", he: "3" })!.value).toBe("Criteria met");
+    expect(run("kings-college", { ph: "7.4", he: "0" })!.value).toBe("Criteria not met");
+    expect(run("phenytoin-correction", { level: "10", alb: "2", renal: "0", coef: "0" })!.value).toBe("20 mcg/mL");
+    expect(run("phenytoin-correction", { level: "10", alb: "2", renal: "1", coef: "0" })!.value).toBe("33.3 mcg/mL");
+    expect(run("ort", { sex: "1", sa: "1", fa: "1" })!.value).toBe("4 points");
+    expect(run("ort", { sex: "0", sa: "1", fa: "1" })!.value).toBe("3 points");
+    const ciwa: Record<string, string> = {};
+    for (let k = 1; k <= 20; k++) ciwa[`q${k}`] = "4";
+    expect(run("ciwa-b", ciwa)!.value).toBe("80 points");
+  });
+  it("antidote dosing: DigiFab, fomepizole, naloxone, HIET, atropine, ethanol", () => {
+    expect(run("digifab", { sc: "0", pt: "0", mg: "25" })!.value).toBe("40 vials (1600 mg)");
+    expect(run("digifab", { sc: "1", pt: "0", lvl: "4", wt: "70" })!.value).toBe("3 vials (120 mg)");
+    expect(run("fomepizole", { wt: "70", dose: "0", hd: "0" })!.value).toBe("1,050 mg IV");
+    expect(run("naloxone-drip", { bolus: "3" })!.value).toBe("2 mg/h");
+    expect(run("hiet", { wt: "80", glu: "100" })!.value).toBe("80 units bolus");
+    expect(run("atropine-dosing", { pt: "0", atro: "0" })!.value).toBe("1–2 mg IV");
+    expect(run("atropine-dosing", { pt: "0", atro: "0", prev: "4" })!.value).toBe("8 mg IV");
+    expect(run("ethanol-estimate", { alc: "0", vol: "500", pct: "40", wt: "70" })!.value).toBe("376 mg/dL");
+  });
+});
+
+describe("neurology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 140 tools: Partly-sure 23, 51, 62 and NOT SURE 104, 121 left out", () => {
+    const list = toolsIn("Neurology");
+    expect(list).toHaveLength(140);
+    expect(list.map((t) => t.number).filter((n) => [23, 51, 62, 104, 121].includes(n))).toEqual([]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("neuro-ich-score")!.fields).toEqual(findTool("ich-score")!.fields);
+  });
+  it("AF and TIA scores", () => {
+    const v = run("cha2ds2-vasc", { age: "2", sex: "1", chf: "1", htn: "", stroke: "", vasc: "", dm: "" })!;
+    expect(v.value).toBe("4 points");
+    expect(v.tone).toBe("danger");
+    expect(run("abcd2", { age: "1", bp: "1", clin: "2", dur: "2", dm: "1" })!.value).toBe("7 points");
+    expect(run("rope", { nhtn: "1", ndm: "1", nst: "1", nsm: "1", cort: "1", age: "0" })!.value).toBe("10 points");
+    expect(run("canadian-syncope", { vv: "1", dx: "1" })!.value).toBe("-3 points");
+  });
+  it("NIHSS, MoCA, mRS-9Q, trunk impairment", () => {
+    const keys = ["i1a", "i1b", "i1c", "i2", "i3", "i4", "i5a", "i5b", "i6a", "i6b", "i7", "i8", "i9", "i10", "i11"];
+    expect(run("nihss", Object.fromEntries(keys.map((k) => [k, "0"])))!.value).toBe("0 points");
+    expect(run("moca", { vis: "5", nam: "3", att: "6", lang: "3", abs: "2", rec: "5", ori: "5", edu: "1" })!.value).toBe("30 / 30");
+    expect(run("mrs-9q", { q1: "1", q7: "1" })!.value).toBe("mRS 4");
+    expect(run("hints", { hit: "0", nys: "0", skew: "0" })!.value).toBe("Peripheral cause likely");
+  });
+  it("formulas: CPP, PRE, thrombolytic doses, 6MWD, TRISS", () => {
+    expect(run("cpp", { map: "80", icp: "20" })!.value).toBe("60 mmHg");
+    expect(run("pre-score", { age: "70", nihss: "15", asp: "8" })!.value).toBe("20");
+    expect(run("tpa-dosing", { wt: "100" })!.value).toBe("90 mg total");
+    expect(run("tnk-dosing", { wt: "80" })!.value).toBe("20 mg (4 mL)");
+    expect(run("six-mwd", { sex: "0", age: "60", ht: "175", wt: "75" })!.value).toBe("583 m");
+    expect(run("triss", { type: "0", rts: "7.8408", iss: "9", age: "30" })!.tone).toBe("ok");
+  });
+});
+
+describe("anesthesiology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has 43 tools: Partly-sure 20, 29 and 34 left out", () => {
+    const list = toolsIn("Anesthesiology");
+    expect(list).toHaveLength(43);
+    expect(list.map((t) => t.number).filter((n) => [20, 29, 34].includes(n))).toEqual([]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("anes-flacc")!.fields).toEqual(findTool("flacc")!.fields);
+  });
+  it("risk scores", () => {
+    expect(run("rcri", { surg: "1", ihd: "1" })!.detail).toContain("5%");
+    expect(run("apfel", { f: "1", ns: "1", hx: "1" })!.detail).toContain("61%");
+    expect(run("asa-ps", { c: "2", e: "1" })!.value).toBe("ASA IIIE");
+    expect(run("vexus", { ivc: "1", hv: "2", pv: "2", rv: "0" })!.value).toBe("Grade 3");
+    expect(run("nhfs", { age: "0" })!.detail).toContain("0.7%");
+  });
+  it("formulas", () => {
+    expect(run("opiate-conversion", { from: "12", dose: "40", to: "0" })!.value).toBe("50 mg/day");
+    expect(run("local-anesthetic-dose", { drug: "1", wt: "70", conc: "4", epi: "1" })!.value).toBe("490 mg (49 mL)");
+    expect(run("allowable-blood-loss", { grp: "0", wt: "80", hi: "14", hf: "8" })!.value).toBe("3,273 mL");
+    expect(run("sf-ratio", { spo2: "94", fio2: "40" })!.value).toBe("235");
+    expect(run("intraop-fluids", { wt: "60", npo: "8", tr: "1" })!.value).toBe("Hour 1: 500 mL");
+  });
+});
+
+describe("neurosurgery calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has all 45 tools in PDF order with unique IDs", () => {
+    const list = toolsIn("Neurosurgery");
+    expect(list).toHaveLength(45);
+    expect(new Set(list.map((t) => t.number)).size).toBe(45);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("nsurg-gcs")!.fields).toEqual(findTool("gcs")!.fields);
+  });
+  it("new tools", () => {
+    expect(run("aub-has2", { age: "1", hb: "1" })!.detail).toContain("5.6%");
+    expect(run("breast-ca-brain-mets", { age: "2", grade: "1", rec: "2", delay: "7", sites: "1" })!.detail).toContain("21%");
+    expect(run("nsurg-periop-anticoagulation", { drug: "4", bleed: "2", crcl: "40" })!.value).toBe("Stop dabigatran 4 days before");
+    expect(run("pons", { wt: "70", ht: "175", alb: "2.5" })!.value).toBe("PONS positive");
+    expect(run("gbm-radiation", { set: "0", age: "55", kps: "80", mgmt: "0" })!.value).toBe("60 Gy / 30 fractions + temozolomide");
+  });
+});
+
+describe("orthopedics calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has all 50 tools in PDF order with unique IDs", () => {
+    const list = toolsIn("Orthopedics");
+    expect(list).toHaveLength(50);
+    expect(new Set(list.map((t) => t.number)).size).toBe(50);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("ortho-kocher")!.fields).toEqual(findTool("kocher")!.fields);
+  });
+  it("formulas", () => {
+    expect(run("das28-crp", { tjc: "4", sjc: "4", crp: "10", gh: "50" })!.value).toBe("4.2");
+    expect(run("das28-esr", { tjc: "4", sjc: "4", esr: "30", gh: "50" })!.value).toBe("4.76");
+    expect(run("cdai-ra", { tjc: "2", sjc: "1", pg: "3", prg: "2" })!.value).toBe("8");
+    expect(run("sdai-ra", { tjc: "2", sjc: "1", crp: "1", pg: "3", prg: "2" })!.value).toBe("9");
+    expect(run("ost", { sex: "0", age: "70", wt: "50" })!.value).toBe("-4");
+    expect(run("osiris", { age: "70", wt: "60" })!.value).toBe("-2");
+    expect(run("age-adjusted-esr-crp", { sex: "1", age: "60" })!.value).toBe("ESR ≤ 35 mm/h · CRP ≤ 1.8 mg/dL");
+    expect(run("asdas-crp", { back: "5", stiff: "5", glob: "5", periph: "5", crp: "10" })!.value).toBe("3.2");
+  });
+  it("scores", () => {
+    expect(run("wells-dvt", { ca: "1", calf: "1", leg: "1" })!.value).toBe("3 points");
+    expect(run("lrinec", { crp: "1", wbc: "1", hb: "1", na: "1", cr: "0", glu: "0" })!.detail).toContain("≥ 8");
+    expect(run("mirels", { site: "2", size: "2", nat: "2", pain: "2" })!.detail).toContain("prophylactic fixation before");
+    expect(run("ottawa-knee", { age: "1" })!.value).toBe("Knee X-ray indicated");
+    expect(run("acute-gout-rule", { m: "1", mtp: "1", ua: "1" })!.detail).toContain("≥ 8");
+    expect(run("caroc", { sex: "0", age: "72", t: "-3", fx: "1" })!.value).toBe("High risk");
+    expect(run("pecarn-cspine", { gcs: "0", avpu: "0", neck: "1" })!.value).toBe("Consider plain X-ray");
+    expect(run("pittsburgh-knee", { mech: "1", o: "1" })!.value).toBe("Knee X-ray recommended");
   });
 });

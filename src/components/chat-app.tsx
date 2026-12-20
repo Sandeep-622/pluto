@@ -1233,8 +1233,8 @@ export function ChatApp() {
           <nav className="history-list" aria-label="Study groups">
             {groupConversations.map((item) => {
               const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
-              return <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-                <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
+              return <div className={`history-item ${item.id === activeId && calcView === null ? "active" : ""}`} key={item.id}>
+                <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="user" size={15}/><span>{item.title}</span>{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}<small className="group-count">{item.memberCount ?? 1}</small></button>
               </div>;
             })}
           </nav>
@@ -1243,8 +1243,8 @@ export function ChatApp() {
           <div className="history-heading">YOUR CONVERSATIONS<span>{directConversations.length.toString().padStart(2, "0")}</span></div>
           <nav className="history-list" aria-label="Saved conversations">
             {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
-            {directConversations.map((item) => <div className={`history-item ${item.id === activeId ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+            {directConversations.map((item) => <div className={`history-item ${item.id === activeId && calcView === null ? "active" : ""}`} key={item.id}>
+              <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
               <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
             </div>)}
           </nav>

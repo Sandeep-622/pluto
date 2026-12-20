@@ -291,7 +291,7 @@ export const TOOL_INFO: Record<string, ToolInfo> = {
     "Not for ill-appearing or premature infants or those with prior antibiotics."),
   "pars": i("PARS (Pediatric Asthma Risk Score) predicts asthma by age 7 from early-life factors.",
     "Mark each risk factor.",
-    ["< 6: lower risk", "≥ 6: higher risk", "Risk rises from ≈ 3% (0) to ≈ 79% (14)"],
+    ["0–4: low risk (3–11%)", "5–8: moderate (15–32%)", "9–14: high (40–79%)"],
     "Young children with wheeze or eczema.",
     "Most helpful in mild–moderate risk children."),
   "pediatric-asthma-score": i("PAS (Pediatric Asthma Score) grades acute asthma severity using respiratory rate by age, retractions, dyspnoea, auscultation and SpO₂.",
@@ -366,9 +366,9 @@ export const TOOL_INFO: Record<string, ToolInfo> = {
     "Middle band is inferred; follow AAP 2022 rebound check guidance."),
   "rse": i("RSE (Risk Score for Asthma Exacerbation) predicts future asthma exacerbations in children.",
     "Mark each risk factor.",
-    ["Higher score = higher exacerbation risk"],
-    "Children with established asthma at review.",
-    "No table converts the score to a risk percentage."),
+    ["0–10: 5% risk in 6 months", "41–50: 12–15%", "91–100: 37–45%"],
+    "Patients with established asthma at review.",
+    "Derived in trial populations with poorly controlled asthma; not externally validated."),
   "rochester": i("Rochester criteria identify febrile infants ≤ 60 days at low risk of serious bacterial infection.",
     "Mark each low-risk criterion.",
     ["All met: low risk — outpatient care may be considered", "Any not met: full evaluation"],
@@ -594,3 +594,885 @@ TOOL_INFO["stanford-sleepiness"] = i("SSS (Stanford Sleepiness Scale) is a singl
 TOOL_INFO["rehab-bee"] = TOOL_INFO["sports-bee"];
 TOOL_INFO["rehab-wat-1"] = TOOL_INFO["wat-1"];
 TOOL_INFO["rehab-ndi"] = TOOL_INFO["ndi"];
+TOOL_INFO["visual-acuity-snellen"] = i("VA (visual acuity) with the Snellen chart: test distance over the smallest line read (20/x ft or 6/x m), converted to decimal, MAR (minimum angle of resolution) and logMAR (log10 of MAR).",
+  "Test each eye (OD right, OS left) and optionally both (OU) at 20 ft / 6 m. Enter the smallest line read and any letters missed (−) or extra (+) on it, or CF (counts fingers), HM (hand motion), LP (light perception) or NLP. Choose uncorrected (sc), corrected (cc) or pinhole (ph).",
+  ["20/20 (6/6, logMAR 0.0): normal; 20/15 or better is common in young adults", "6/12 (20/40) or better: no impairment (WHO, better eye)", "Worse than 6/12 to 6/18 (20/40–20/70): mild impairment", "Worse than 6/18 to 6/60 (20/70–20/200): moderate impairment", "Worse than 6/60 to 3/60 (20/200–20/400): severe impairment", "Worse than 3/60 (logMAR > 1.3): blindness", "Best-corrected 20/200 or worse in the better eye: US legal blindness"],
+  "Routine eye examination, screening, driving and occupational standards, and tracking change over time.",
+  "Partial-line correction assumes 5 letters per line (0.02 logMAR per letter). CF/HM conversions are research approximations; LP/NLP are not converted. A ≥ 2-line difference between eyes or pinhole improvement needs further testing. Driving rules vary locally.");
+TOOL_INFO["ishihara"] = i("Ishihara pseudo-isochromatic plates screen for congenital red-green colour vision deficiency (protan = red, deutan = green).",
+  "Test in good daylight at about 75 cm, about 3 s per plate. Choose the edition, record whether plate 1 (demonstration) was read, and count the screening plates read correctly. Optionally record what was seen on the classification plates.",
+  ["Plate 1 not read: invalid test", "38-plate: ≥ 17 of 21 normal · 14–16 borderline · ≤ 13 deficient", "24-plate: ≥ 13 of 15 normal · 10–12 borderline · ≤ 9 deficient", "14-plate: ≥ 10 of 11 normal · 8–9 borderline · ≤ 7 deficient", "Classification plates: right number only = protan, left only = deutan; both with one fainter = mild form"],
+  "Screening for congenital red-green deficiency in clinics, schools and occupational checks; prevalence about 8% of males and 0.5% of females.",
+  "Does not detect tritan (blue-yellow) defects and is not a severity grade. Acquired defects (optic neuropathy, drug toxicity) and a new asymmetry between eyes need further testing. Confirm cut-offs against the booklet of your edition.");
+TOOL_INFO["hydroxychloroquine-dose"] = i("HCQ (hydroxychloroquine, Plaquenil) maximum dose by actual body weight to reduce the risk of retinopathy (AAO, American Academy of Ophthalmology, 2016).",
+  "Enter actual body weight and tablet strength (200 mg if left blank). Optionally enter the prescribed daily dose and risk factors to flag over-dosing and screening needs.",
+  ["Maximum ≤ 5.0 mg/kg/day actual weight (often also capped at 400 mg/day)", "Weekly maximum = 7 × daily maximum (35 mg/kg/week), shown as tablets per week", "Risk at ≤ 5 mg/kg/day: < 1% in 5 years, < 2% up to 10 years, about 20% after 20 years", "Prescribed > 5 mg/kg/day: above the limit, risk rises steeply", "Major risk factors: > 5 mg/kg/day, > 5 years of use, eGFR < 60, tamoxifen, macular disease"],
+  "Starting or reviewing hydroxychloroquine (lupus, rheumatoid arthritis and others) and planning retinal screening.",
+  "Use real, not ideal, body weight (the 2011 6.5 mg/kg ideal-weight rule is no longer recommended). Baseline exam in the first year; annual screening after 5 years, or from the start with major risk factors (10-2 field, 24-2/30-2 in Asian patients, plus SD-OCT). Chloroquine limit is ≤ 2.3 mg/kg/day.");
+TOOL_INFO["sjogren-acr-eular"] = i("2016 ACR/EULAR (American College of Rheumatology / European League Against Rheumatism) weighted criteria for classifying primary Sjögren's syndrome.",
+  "Confirm the entry criterion and that no exclusion applies, then tick each positive item. Stop anticholinergic drugs long enough before the dryness tests.",
+  ["Labial gland biopsy focus score ≥ 1: 3 points", "Anti-SSA/Ro positive: 3 points", "Ocular Staining Score ≥ 5 (or van Bijsterveld ≥ 4): 1 point", "Schirmer ≤ 5 mm/5 min: 1 point", "Unstimulated saliva flow ≤ 0.1 mL/min: 1 point", "Total ≥ 4 (range 0–9): meets criteria · < 4: does not", "Sensitivity 96%, specificity 95%"],
+  "Patients with dry eyes or mouth, or systemic features suggesting Sjögren's, being considered for classification or research enrolment.",
+  "Classification criteria for research and trials: they support but do not replace clinical diagnosis. Anti-SSA alone (3 points) needs at least one more positive item. Not applicable with an exclusion such as prior head/neck radiation or active hepatitis C.");
+TOOL_INFO["prostate-volume-psad"] = i("Prostate volume by the ellipsoid formula (length × width × height × 0.52, π/6) and PSAD (PSA density = PSA / volume) from TRUS (transrectal ultrasound) or MRI.",
+  "Enter the three prostate dimensions in cm (divide mm by 10) and, optionally, the PSA.",
+  ["Volume: normal adult about 20–25 mL · > 30 mL enlarged · > 80 mL large", "PSAD ≥ 0.15 ng/mL/cc: higher risk of clinically significant cancer, supports biopsy", "With PI-RADS 3: PSAD 0.10–0.15 favours biopsy · < 0.10 low risk"],
+  "Raised PSA, biopsy decisions, BPH surgery planning.",
+  "The ellipsoid formula can misestimate large or irregular glands. 1 mL = 1 cc.");
+TOOL_INFO["uro-urine-output"] = i("Urine output rate (mL/kg/h), 24-hour output and simple fluid balance (intake − urine output), graded by KDIGO (Kidney Disease: Improving Global Outcomes) AKI (acute kidney injury) criteria.",
+  "Enter weight, urine collected and the collection period (24 h if blank). Add intake for a balance.",
+  ["< 0.5 mL/kg/h for ≥ 6 h: oliguria, KDIGO stage 1", "< 0.5 for ≥ 12 h: stage 2", "< 0.3 for ≥ 24 h or anuria ≥ 12 h: stage 3", "Adult 24 h: < 400 mL oliguria · < 100 mL anuria · > 3,000 mL polyuria", "Children: < 1 mL/kg/h oliguria"],
+  "Monitoring hospitalised, postoperative or critically ill patients.",
+  "Balance excludes insensible losses (about 500–800 mL/day in adults).");
+TOOL_INFO["ipss-aua-si"] = i("AUA-SI (American Urological Association Symptom Index) / IPSS (International Prostate Symptom Score): 7 symptom questions over the past month; IPSS adds a separate QoL (quality of life) question.",
+  "Choose an answer for each of the 7 symptoms; the QoL item is optional and not added.",
+  ["0–7: mild", "8–19: moderate", "20–35: severe", "Storage subscore = frequency + urgency + nocturia; voiding = the rest", "Change of about 3 points: smallest change patients notice"],
+  "Men with LUTS (lower urinary tract symptoms), suspected BPH (benign prostatic hyperplasia), and treatment follow-up.",
+  "The score does not diagnose BPH; exclude infection, cancer and neurogenic bladder.");
+TOOL_INFO["renal-nephrometry"] = i("R.E.N.A.L. nephrometry score grades renal mass anatomical complexity: Radius, Exophytic/endophytic, Nearness to collecting system, Anterior/posterior, Location to polar lines, with an h suffix if hilar.",
+  "Score each item from contrast CT or MRI; A is a letter only (a, p or x).",
+  ["4–6: low complexity", "7–9: moderate complexity", "10–12: high complexity", "Label example: 8p, 10ah"],
+  "Planning partial nephrectomy, ablation or radical nephrectomy.",
+  "Describes anatomy, not cancer risk.");
+TOOL_INFO["twist"] = i("TWIST (Testicular Workup for Ischemia and Suspected Torsion) score estimates the risk of testicular torsion in acute scrotal pain.",
+  "Tick each finding: swelling and hard testis 2 points each; others 1.",
+  ["0–2: low risk", "3–4: intermediate risk, scrotal Doppler ultrasound", "5–7: high risk, urgent surgical exploration", "Paediatric validation (Sheth 2016): low 0, high ≥ 6"],
+  "Acute scrotal pain in children and adults.",
+  "Clinical judgement overrides the score; do not delay surgery when torsion is likely.");
+TOOL_INFO["psa-doubling-time"] = i("PSADT (PSA doubling time) from the least-squares slope of ln(PSA) against time: PSADT = ln 2 / slope (months). PSA velocity is also shown.",
+  "Enter 2–4 PSA values with their dates, ideally ≥ 3 values, ≥ 4 weeks apart, within about 12 months, with no change in therapy.",
+  ["< 3 months: very high risk of metastasis and death", "≤ 10 months in non-metastatic castration-resistant disease: high risk", "After prostatectomy: > 12 months (ISUP < 4) EAU low-risk recurrence · < 12 months high risk", "Slope ≤ 0: no doubling (PSA not rising)"],
+  "Biochemical recurrence and castration-resistant prostate cancer.",
+  "Very low PSA values (< 0.2) and few points make the estimate unstable.");
+TOOL_INFO["imdc-heng"] = i("IMDC (International Metastatic RCC Database Consortium, Heng criteria) model for survival in metastatic RCC (renal cell carcinoma) at the start of first-line systemic therapy.",
+  "Tick each risk factor present (1 point each). Corrected Ca = Ca + 0.8 × (4.0 − albumin).",
+  ["0: favourable, median OS not reached", "1–2: intermediate, median OS about 27 months", "3–6: poor, median OS about 8.8 months"],
+  "Choosing first-line therapy and counselling in metastatic RCC.",
+  "Derived in the VEGF-targeted era; survival with modern immunotherapy is better.");
+TOOL_INFO["uro-urine-anion-gap"] = i("UAG (urine anion gap) = (Na + K) − Cl in spot urine, an indirect marker of urinary NH4+ (ammonium) excretion.",
+  "Enter spot urine sodium, potassium and chloride (mEq/L).",
+  ["Negative (typically −20 to −50): extrarenal cause (diarrhoea) or proximal (type 2) RTA", "Positive: distal (type 1) RTA, type 4 RTA or renal failure"],
+  "Normal anion gap (hyperchloraemic) metabolic acidosis only.",
+  "Unreliable with unmeasured anions (ketones, hippurate, penicillins), volume depletion (urine Na < 20) or polyuria; use the urine osmolal gap.");
+TOOL_INFO["leibovich-2018"] = i("2018 Leibovich model: PFS (progression-free survival) and CSS (cancer-specific survival) after surgery for non-metastatic RCC, by subtype: ccRCC (clear cell) points, papRCC (papillary) and chrRCC (chromophobe) groups.",
+  "Pick the RCC type from final pathology, then fill the items marked for that type (cc, pap, chr).",
+  ["ccRCC PFS score 0 → 98/97/96% at 5/10/15 y · ≥ 15 → 1/<1/<1%", "ccRCC CSS score 0 → 99/99/98% · ≥ 18 → 10/3/1%", "papRCC group 1/2/3 PFS at 5 y: 97% / 89% / 60%", "chrRCC group 1/2/3 PFS at 5 y: 94% / 71% / 13%"],
+  "Surveillance planning, adjuvant therapy and trial eligibility after nephrectomy.",
+  "Only for non-metastatic disease with final pathology.");
+TOOL_INFO["stone-score-ureteral"] = i("STONE score (Sex, Timing, Origin, Nausea, Erythrocytes) estimates the probability of an uncomplicated ureteral stone in flank pain.",
+  "Choose an option for each of the five items.",
+  ["0–5: low probability (about 9–10%)", "6–9: moderate (about 51%)", "10–13: high (about 89%); alternative serious diagnosis about 1.6%"],
+  "Adults with flank pain and no signs of infection or trauma, to decide on CT.",
+  "The race item is controversial; follow local policy. Validation performance is modest in some cohorts.");
+TOOL_INFO["body-fluid-balance"] = i("Body fluid balance by inputs and outputs: each fluid's sodium content splits its volume into a 0.9% saline equivalent and a free-water remainder (Kaptein 2016).",
+  "Enter the volume (mL) of each loss and input over the period; enter urine [Na+] if measured (65 if blank) and [Na+] for TPN, enteral feeds and other fluids.",
+  ["Losses: saline = −[Na] × volume / 154; water = −volume − saline", "Inputs: saline = [Na] × volume / 154; water = volume − saline", "Packed RBCs: about 2.8 mL saline per mL, no free water", "Example: 2 L urine, Na 77 → saline −1,000 mL, water −1,000 mL"],
+  "Hospitalised patients with sodium or volume disorders.",
+  "Hypernatraemia: replace half the free-water deficit (lower Na < 8–10 mEq/L per day) plus ongoing losses. Hyponatraemia: restrict free water.");
+TOOL_INFO["damico-risk"] = i("D'Amico classification groups localised prostate cancer by PSA, biopsy Gleason score and clinical T stage.",
+  "Enter PSA, Gleason score and T stage; the highest category met applies.",
+  ["Low: PSA ≤ 10, Gleason ≤ 6, T1c–T2a (5-year recurrence < 25%)", "Intermediate: PSA > 10–20, Gleason 7 or T2b (25–50%)", "High: PSA > 20, Gleason ≥ 8 or T2c–T3a (> 50%)"],
+  "Counselling at diagnosis of localised prostate cancer.",
+  "Modern guidelines use NCCN / AUA groups with more categories.");
+TOOL_INFO["ucsf-capra"] = i("UCSF-CAPRA (University of California San Francisco Cancer of the Prostate Risk Assessment) score from PSA, Gleason pattern, T stage, % positive cores and age.",
+  "Enter PSA and age, then choose the other items.",
+  ["PSA ≤ 6: 0 · 6.1–10: 1 · 10.1–20: 2 · 20.1–30: 3 · > 30: 4", "Age < 50: 1 point", "0–2: low · 3–5: intermediate · 6–10: high risk"],
+  "Prognosis at diagnosis of prostate cancer.",
+  "Each 2-point rise roughly doubles the risk of recurrence.");
+TOOL_INFO["stone-nephrolithometry"] = i("S.T.O.N.E. nephrolithometry score (Size, Tract length, Obstruction, Number of calyces, Essence/density) from non-contrast CT before PCNL (percutaneous nephrolithotomy).",
+  "Choose each item from CT; size is the stone area (length × width × π × 0.25) summed for all stones.",
+  ["5–6: low complexity", "7–8: moderate", "9–13: high complexity"],
+  "Planning PCNL and counselling on stone-free rates.",
+  "Predicts stone-free status after PCNL, not stone recurrence (the source sheet's purpose was relabelled).");
+TOOL_INFO["periop-anticoagulation"] = i("Perioperative anticoagulation plan (ACCP 2022, American College of Chest Physicians; PAUSE protocol) for warfarin and DOACs (direct oral anticoagulants).",
+  "Choose the anticoagulant and the procedure's bleeding risk; add CrCl for dabigatran and thrombotic risk for warfarin.",
+  ["Minimal bleeding risk: continue", "Apixaban / rivaroxaban / edoxaban: stop 1 day (low–moderate) or 2 days (high) before", "Dabigatran: CrCl ≥ 50 → 1 or 2 days; < 50 → 2 or 4 days", "Resume DOAC 24 h (low–moderate) or 48–72 h (high) after", "Warfarin: stop 5 days before; INR < 1.5; LMWH bridge only for high thrombotic risk"],
+  "Planning elective urological and other surgery.",
+  "Decision support, not a substitute for local protocols; discuss stents and DAPT with cardiology.");
+TOOL_INFO["prostate-cancer-roach"] = i("Prostate cancer collection: links to the prostate tools, plus Roach formulas estimating lymph node, seminal vesicle (SV) and extracapsular extension (ECE) risk.",
+  "Enter PSA and Gleason score for the Roach estimates; open the other tools from Urology.",
+  ["Node risk = (2/3) × PSA + (Gleason − 6) × 10", "SV risk = PSA + (Gleason − 6) × 10", "ECE risk = (3/2) × PSA + (Gleason − 3) × 10", "Node risk > 15%: pelvic nodal irradiation traditionally considered"],
+  "Radiotherapy field planning and as a starting point for prostate cancer tools.",
+  "Roach formulas predate MRI and PSMA staging; results are clamped to 0–100%.");
+TOOL_INFO["mskcc-motzer"] = i("MSKCC (Memorial Sloan-Kettering Cancer Center) / Motzer score for survival in metastatic RCC before first-line therapy.",
+  "Tick each risk factor present (1 point each).",
+  ["0: favourable, median OS about 30 months", "1–2: intermediate, about 14 months", "3–5: poor, about 5 months"],
+  "Prognosis in metastatic RCC.",
+  "Derived in the interferon era; IMDC is preferred for targeted / immunotherapy.");
+TOOL_INFO["gleason-isup"] = i("Gleason score (primary + secondary pattern) and ISUP (International Society of Urological Pathology) grade group for prostate cancer.",
+  "Choose the specimen and the primary and secondary patterns (biopsy: secondary = highest remaining pattern).",
+  ["GG1: ≤ 6 (3+3)", "GG2: 3+4 · GG3: 4+3", "GG4: 8 (4+4, 3+5, 5+3)", "GG5: 9–10", "5-year BCR-free after prostatectomy: GG1 96% · GG2 88% · GG3 63% · GG4 48% · GG5 26%"],
+  "Grading prostate biopsy and prostatectomy specimens.",
+  "Tertiary higher patterns at prostatectomy are reported separately.");
+TOOL_INFO["ssign"] = i("SSIGN (Stage, Size, Grade and Necrosis) score predicts cancer-specific survival after radical nephrectomy for clear cell RCC.",
+  "Choose each pathology item (2002 TNM).",
+  ["0–3: low risk", "4–7: intermediate", "≥ 8: high risk", "5-year CSS: 0–1 about 99% · 5 about 72% · ≥ 10 about 7%"],
+  "Surveillance planning after nephrectomy for clear cell RCC.",
+  "Per-score survival is approximate (Frank 2002).");
+TOOL_INFO["uro-vurx"] = i("VURx (Vesicoureteral Reflux Index) from the VCUG (voiding cystourethrogram) in children with primary VUR (vesicoureteral reflux).",
+  "Choose sex, reflux timing, ureteral anomaly and grade.",
+  ["Range 1–6", "Higher score: lower chance of spontaneous resolution and higher risk of breakthrough febrile UTI"],
+  "Counselling and follow-up planning in primary VUR.",
+  "Risk-group cut-offs are not shown because they were not verified against the source.");
+TOOL_INFO["ruis"] = i("RUIS (Revised Urinary Incontinence Scale): 5 items on leakage bother, frequency and amount.",
+  "Answer each of the 5 items.",
+  ["0–3: no or minimal", "4–8: mild", "9–12: moderate", "13–16: severe"],
+  "Assessing urinary incontinence and monitoring treatment response.",
+  "A symptom scale, not a diagnosis of incontinence type.");
+TOOL_INFO["uiss"] = i("UISS (UCLA Integrated Staging System) combines TNM, Fuhrman grade and ECOG (Eastern Cooperative Oncology Group) performance status for RCC after nephrectomy.",
+  "Choose localised or metastatic, then the T or N/M item, grade and ECOG.",
+  ["Localised 5-year survival: low 91.1% · intermediate 80.4% · high 54.7%", "Metastatic: low 32% · intermediate 19.5% · high 0%"],
+  "Surveillance intensity after nephrectomy and trial stratification.",
+  "Uses 1997 TNM; T4 localised disease is graded high risk (per Zisman).");
+TOOL_INFO["mskcc-recurrence"] = i("MSKCC (Kattan) postoperative nomogram: 5-year probability of recurrence after nephrectomy for localised RCC.",
+  "Choose symptoms, histology and pathologic stage; enter tumour size.",
+  ["Result: 5-year recurrence % and recurrence-free %", "Concordance about 0.74"],
+  "Follow-up intensity, adjuvant therapy discussion and trial entry.",
+  "Does not include necrosis, sarcomatoid / rhabdoid features or rare variants. Not for metastatic disease.");
+TOOL_INFO["fuhrman-grade"] = i("Fuhrman nuclear grade for clear cell RCC by nuclear size, outline and nucleoli (highest grade present).",
+  "Choose the highest grade seen on H&E.",
+  ["Grade 1: about 90%+ 5-year CSS", "Grade 2: about 85%", "Grade 3: about 60%", "Grade 4: about 30–40%"],
+  "Pathology reporting; feeds SSIGN, UISS and Leibovich.",
+  "Now replaced by WHO/ISUP grading for clear cell and papillary RCC.");
+TOOL_INFO["licurse"] = i("Licurse score predicts hydronephrosis and the need for urologic intervention in hospitalised adults with AKI, to guide renal ultrasound.",
+  "Tick prior hydronephrosis (makes the risk high directly), otherwise answer the 6 items.",
+  ["≤ 2: low, hydronephrosis 4.0%, intervention 1.1%", "3: medium, 6.8%, 0.5%", "≥ 4: high, 20.9%, 4.9%", "NPV about 97–99% for hydronephrosis needing intervention"],
+  "New or worsening AKI in hospital.",
+  "Image anyway if obstruction is strongly suspected or with a renal anomaly or transplant. Use the race item with caution.");
+TOOL_INFO["asymptomatic-bacteriuria"] = i("IDSA (Infectious Diseases Society of America) 2019 guideline on screening and treating ASB (asymptomatic bacteriuria).",
+  "Confirm there are no symptoms or systemic signs, then choose the population.",
+  ["Screen and treat: pregnancy (4–7 days); before endourologic procedures with mucosal trauma", "Do not screen or treat: healthy women, older adults, diabetes, transplant > 1 month, catheters, spinal cord injury, children, non-urologic surgery", "No recommendation: high-risk neutropenia, transplant < 1 month"],
+  "Positive urine culture without urinary symptoms.",
+  "Delirium or a fall alone is not a reason to treat bacteriuria.");
+TOOL_INFO["small-renal-masses"] = i("ASCO (American Society of Clinical Oncology) 2017 guideline for small renal masses (≤ 4 cm, cT1a).",
+  "Read the summary points for work-up and management.",
+  ["Surveillance: comorbid or limited life expectancy", "Partial nephrectomy: standard when feasible", "Ablation: < 3 cm", "Nephrology referral: eGFR < 45, proteinuria, diabetes with CKD"],
+  "Newly found small renal masses.",
+  "Guideline summary; individualise to the patient.");
+TOOL_INFO["aua-renal-mass"] = i("AUA (American Urological Association) 2021 guideline for renal masses and localised renal cancer.",
+  "Read the summary points for evaluation, biopsy, management and survivorship.",
+  ["cT1a ≤ 4 cm · cT1b 4–7 · cT2 > 7 · cT3", "Genetic counselling: age ≤ 46, multifocal / bilateral, family history"],
+  "Solid or complex cystic renal masses.",
+  "Guideline summary; individualise to the patient.");
+TOOL_INFO["aua-localized-prostate"] = i("AUA/ASTRO/SUO (American Urological Association / American Society for Radiation Oncology / Society of Urologic Oncology) 2022 risk groups and treatment for localised prostate cancer.",
+  "Enter PSA, grade group and T stage; add % positive cores, > 50% core involvement and PSA density to separate very low risk.",
+  ["Very low: PSA < 10, GG1, T1–T2a, < 34% cores, no core > 50%, PSAD < 0.15", "Low: PSA < 10, GG1, T1–T2a", "Favourable intermediate: GG1 PSA 10–20, or GG2 PSA < 10", "Unfavourable intermediate: GG2 PSA 10–20 or T2b–c, GG3, or ≥ 50% cores", "High: PSA > 20, GG4–5 or ≥ T3"],
+  "Treatment decisions in clinically localised prostate cancer.",
+  "Very low risk needs cores and PSA density; without them low risk is shown.");
+TOOL_INFO["aua-mibc"] = i("AUA/ASCO/ASTRO/SUO 2017 (amended 2020) guideline for non-metastatic MIBC (muscle-invasive bladder cancer), starting with cisplatin eligibility.",
+  "Tick any cisplatin-ineligibility criterion present.",
+  ["Any criterion: cisplatin-ineligible → cystectomy without delay", "None: cisplatin-based neoadjuvant chemotherapy, then cystectomy within 12 weeks"],
+  "cT2–T4a N0 M0 urothelial bladder cancer.",
+  "Guideline summary; individualise to the patient.");
+TOOL_INFO["mekhail-motzer"] = i("Mekhail (Cleveland Clinic) extension of the Motzer score for metastatic RCC, adding prior radiotherapy and ≥ 2 metastatic sites.",
+  "Tick each risk factor present (1 point each).",
+  ["0–1: favourable, median OS about 28 months", "2: intermediate, about 14 months", "≥ 3: poor, about 7 months"],
+  "Prognosis in metastatic RCC.",
+  "Derived before modern immunotherapy.");
+TOOL_INFO["eau-mibc-metastatic"] = i("EAU (European Association of Urology) 2023 guideline for muscle-invasive and metastatic bladder cancer.",
+  "Read the summary points by stage.",
+  ["Non-metastatic: neoadjuvant cisplatin + cystectomy, or trimodality therapy", "Metastatic first line: platinum chemotherapy then avelumab maintenance", "EAU 2024+: enfortumab vedotin + pembrolizumab preferred first line"],
+  "Staging and treatment planning in MIBC and metastatic bladder cancer.",
+  "Guideline summary; check the latest EAU update.");
+TOOL_INFO["rad-cockcroft-gault"] = TOOL_INFO["cockcroft-gault"];
+TOOL_INFO["rad-sins"] = TOOL_INFO["sins"];
+TOOL_INFO["rad-catch"] = TOOL_INFO["catch"];
+TOOL_INFO["rad-nexus-ii-peds"] = TOOL_INFO["nexus-ii-peds"];
+TOOL_INFO["rad-fuhrman-grade"] = TOOL_INFO["fuhrman-grade"];
+TOOL_INFO["mdrd-gfr"] = i("MDRD (Modification of Diet in Renal Disease) 4-variable IDMS (isotope dilution mass spectrometry) equation: eGFR = 175 × Cr^−1.154 × age^−0.203 (× 0.742 female, × 1.212 Black).",
+  "Enter sex, age and standardised creatinine (mg/dL; divide µmol/L by 88.4). Race is optional.",
+  ["G1 ≥ 90", "G2 60–89", "G3a 45–59", "G3b 30–44", "G4 15–29", "G5 < 15 (mL/min/1.73 m²)"],
+  "Chronic kidney disease staging and contrast-risk screening.",
+  "Not for AKI; less accurate above 60 (CKD-EPI preferred). The race coefficient is no longer recommended in many settings.");
+TOOL_INFO["ich-score"] = i("ICH (Intracerebral Hemorrhage) score predicts 30-day mortality from GCS (Glasgow Coma Scale), age, volume, IVH (intraventricular haemorrhage) and infratentorial origin.",
+  "Choose the GCS band and tick each feature present. Volume can be measured with ABC/2.",
+  ["0: 0%", "1: 13%", "2: 26%", "3: 72%", "4: 97%", "5: 100%", "6: about 100% (30-day mortality)"],
+  "Spontaneous intracerebral haemorrhage at presentation.",
+  "Do not use alone to limit or withdraw care.");
+TOOL_INFO["oakland"] = i("Oakland score predicts safe discharge in LGIB (lower gastrointestinal bleeding) from age, sex, previous admission, DRE (digital rectal exam), heart rate, systolic BP and haemoglobin.",
+  "Choose the band for each item.",
+  ["≤ 8: about 95% probability of safe discharge", "> 8: higher risk of rebleeding, transfusion, intervention, readmission or death"],
+  "Adults presenting with lower GI bleeding.",
+  "Use with clinical judgement; not for upper GI bleeding.");
+TOOL_INFO["mehran"] = i("Mehran score predicts CIN (contrast-induced nephropathy) after PCI (percutaneous coronary intervention).",
+  "Tick each risk factor, enter the contrast volume (1 point per 100 mL) and choose the eGFR band.",
+  ["≤ 5: low, CIN 7.5%, dialysis 0.04%", "6–10: moderate, CIN 14.0%, dialysis 0.12%", "11–15: high, CIN 26.1%, dialysis 1.09%", "≥ 16: very high, CIN 57.3%, dialysis 12.6%"],
+  "Planning or reviewing coronary angiography / PCI.",
+  "CIN: creatinine rise ≥ 25% or ≥ 0.5 mg/dL within 48 h. The original paper also allows creatinine > 1.5 mg/dL (4 points) in place of eGFR.");
+TOOL_INFO["mayo-spn"] = i("Mayo Clinic model for malignancy probability of an SPN (solitary pulmonary nodule), with optional Herder update using FDG-PET (fluorodeoxyglucose positron emission tomography) uptake.",
+  "Enter age and diameter, tick each risk feature, and add PET uptake if done.",
+  ["< 2%: watchful waiting with CT follow-up", "2–70%: biopsy or further testing", "> 70%: surgical resection"],
+  "Indeterminate solitary nodules 4–30 mm on chest imaging.",
+  "Exclude prior lung cancer and extrathoracic cancer within 5 years.");
+TOOL_INFO["nexus-head-ct"] = i("NEXUS II (National Emergency X-Radiography Utilization Study) head CT instrument for adults with blunt head trauma.",
+  "Tick each criterion present.",
+  ["Any present: head CT indicated", "None: low risk, CT can be avoided"],
+  "Adults ≥ 18 y with blunt head trauma within 24 h where CT is being considered.",
+  "Clinical judgement overrides the rule; give return precautions.");
+TOOL_INFO["radiation-bed"] = i("BED (biologically effective dose) and EQD2 (equivalent dose in 2 Gy fractions) by the linear-quadratic model.",
+  "Enter dose per fraction, number of fractions and the α/β ratio (10 if blank).",
+  ["BED = D × (1 + d / α/β)", "EQD2 = D × (d + α/β) / (2 + α/β)", "α/β: about 10 tumour, 3 late normal tissue, 2 spinal cord, 1.5 prostate", "Example: 60 Gy in 30 fractions, α/β 10 → BED 72 Gy10, EQD2 60 Gy"],
+  "Comparing fractionation schedules and summing courses.",
+  "Less reliable above about 8–10 Gy per fraction (SBRT). For several courses, add BED or EQD2 using the same α/β.");
+TOOL_INFO["abc-2"] = i("ABC/2 estimates ICH (intracerebral haemorrhage) volume on CT: A × B × C / 2 (÷ 3 for irregular shapes), where C = weighted slices × slice thickness.",
+  "Measure A and B on the slice with the largest bleed; count slices (≥ 75% of largest area = 1, 25–75% = 0.5, < 25% = 0); enter slice thickness in mm.",
+  ["≥ 30 mL: +1 on the ICH score", "FUNC bands: < 30 / 30–60 / > 60 mL", "> 60 mL with GCS ≤ 8: very high 30-day mortality"],
+  "Intracerebral haemorrhage on non-contrast CT.",
+  "Overestimates irregular or warfarin-related bleeds unless the ÷ 3 divisor is used.");
+TOOL_INFO["aspects"] = i("ASPECTS (Alberta Stroke Program Early CT Score) subtracts 1 point from 10 for each MCA (middle cerebral artery) region with early ischaemic change.",
+  "Tick each of the 10 regions with early ischaemic change on non-contrast CT.",
+  ["10: normal", "≥ 8 vs < 8: validated dichotomy", "≤ 7: poor outcome and higher sICH risk", "≥ 6: common thrombectomy threshold", "0: whole MCA territory"],
+  "Anterior circulation ischaemic stroke, for thrombolysis and thrombectomy decisions.",
+  "MCA territory only; inter-rater variability is significant.");
+TOOL_INFO["villalta"] = i("Villalta scale grades PTS (post-thrombotic syndrome) from 5 symptoms and 6 signs, each 0–3, plus venous ulcer.",
+  "Score each item in the affected leg at least 3–6 months after DVT; tick ulcer if present.",
+  ["0–4: no PTS", "5–9: mild", "10–14: moderate", "≥ 15 or any venous ulcer: severe"],
+  "Follow-up after deep vein thrombosis.",
+  "Score is not specific to PTS; other venous disease can raise it.");
+TOOL_INFO["denver-bcvi"] = i("Modified Denver criteria select blunt trauma patients for BCVI (blunt cerebrovascular injury) screening with CTA (CT angiography).",
+  "Tick each risk factor; tick signs / symptoms if present.",
+  ["Any risk factor: screen with neck CTA", "Signs / symptoms: urgent CTA, consider 4-vessel angiography", "None: screening not mandated"],
+  "High-energy blunt trauma.",
+  "Not 100% sensitive; image if mechanism or evolving neuro exam is concerning.");
+TOOL_INFO["fast-ed"] = i("FAST-ED (Field Assessment Stroke Triage for Emergency Destination) estimates the likelihood of LVO (large vessel occlusion) in the field.",
+  "Score facial palsy, arm weakness, speech, eye deviation and denial / neglect.",
+  ["≥ 4: high LVO probability, consider a thrombectomy-capable centre", "< 4: lower probability, nearest stroke centre"],
+  "Prehospital triage of suspected stroke.",
+  "Posterior circulation strokes can score low; do not use to rule out stroke.");
+TOOL_INFO["func-score"] = i("FUNC (Functional Outcome in Patients With Primary Intracerebral Hemorrhage) score predicts functional independence (GOS, Glasgow Outcome Scale ≥ 4) at 90 days.",
+  "Choose volume, age, location, GCS and pre-ICH cognition. Higher is better.",
+  ["0–4: 0%", "5–7: 13%", "8: 42%", "9–10: 66%", "11: 82% functionally independent"],
+  "Primary intracerebral haemorrhage, for counselling.",
+  "Not to be used alone to limit care.");
+TOOL_INFO["ascod"] = i("ASCOD (Atherosclerosis, Small-vessel disease, Cardiac pathology, Other cause, Dissection) phenotypes ischaemic stroke by grading each category.",
+  "Choose a grade for each category: 1 potentially causal, 2 uncertain, 3 unlikely but present, 0 absent, 9 work-up insufficient.",
+  ["Output string such as A1 S2 C3 O0 D0", "One or more grade 1: potential cause(s)", "No grade 1 or 2 with complete work-up: cryptogenic", "Any 9: incomplete work-up"],
+  "Ischaemic stroke classification, especially when the cause is unclear.",
+  "Descriptive phenotype; every category is reported so overlapping causes stay visible.");
+TOOL_INFO["lent"] = i("LENT score (pleural fluid LDH, ECOG performance status, NLR neutrophil-to-lymphocyte ratio, Tumour type) predicts survival in malignant pleural effusion.",
+  "Choose each item; LDH from the first thoracentesis.",
+  ["0–1: low risk, median 319 days", "2–4: moderate, 130 days", "5–7: high, 44 days"],
+  "Malignant pleural effusion, to plan pleural interventions.",
+  "Derived in mixed tumour types; use alongside clinical assessment.");
+TOOL_INFO["mcdonald-2010"] = i("2010 revised McDonald criteria for MS (multiple sclerosis) using DIS (dissemination in space) and DIT (dissemination in time) on MRI.",
+  "Choose relapsing or progressive presentation, then attacks and lesions, and tick the MRI / CSF findings.",
+  ["≥ 2 attacks + ≥ 2 lesions (or 1 + prior attack): MS", "≥ 2 attacks + 1 lesion: needs DIS", "1 attack + ≥ 2 lesions: needs DIT", "1 attack + 1 lesion (CIS): needs DIS and DIT", "PPMS: 1 year progression + 2 of brain lesion, ≥ 2 cord lesions, positive CSF"],
+  "Historical comparison; superseded by the 2017 revision.",
+  "Only after better explanations are excluded.");
+TOOL_INFO["chalice"] = i("CHALICE (Children's Head injury ALgorithm for the prediction of Important Clinical Events) selects children for head CT.",
+  "Tick any history, examination or mechanism criterion present.",
+  ["Any present: CT head indicated", "None: low risk", "Sensitivity 98%, specificity 87%"],
+  "Children < 16 y with head injury.",
+  "Derived in the UK; PECARN is more widely validated.");
+TOOL_INFO["brain-met-velocity"] = i("BMV (brain metastasis velocity) = new brain metastases per year since initial SRS (stereotactic radiosurgery).",
+  "Enter the number of new metastases and the time since initial SRS in years.",
+  ["< 4: low, median OS 12.4 months", "4–13: intermediate, 8.2 months", "> 13: high, 4.3 months"],
+  "Distant brain failure after SRS, to choose repeat SRS or WBRT (whole-brain radiotherapy).",
+  "Prognostic only; consider systemic disease and performance status.");
+TOOL_INFO["chip-rule"] = i("CHIP (CT in Head Injury Patients) rule selects adults with minor head injury (GCS 13–15) for CT.",
+  "Tick each major and minor criterion present.",
+  ["≥ 1 major or ≥ 2 minor: CT indicated", "Otherwise: CT not indicated"],
+  "Adults ≥ 16 y with blunt head trauma within 24 h.",
+  "Clinical judgement overrides the rule.");
+TOOL_INFO["figo-ovarian"] = i("FIGO (International Federation of Gynecology and Obstetrics) 2014 staging for ovarian, fallopian tube and primary peritoneal cancer.",
+  "Choose the description that matches the extent of disease.",
+  ["I: confined to ovaries / tubes (IA, IB, IC1–3)", "II: pelvic extension (IIA, IIB)", "III: retroperitoneal nodes and/or extrapelvic peritoneum (IIIA1–IIIC)", "IV: distant metastasis (IVA pleural, IVB other)"],
+  "Surgical-pathological staging to plan surgery and chemotherapy.",
+  "Histological type and grade are recorded separately.");
+TOOL_INFO["hat-score"] = i("HAT (Hemorrhage After Thrombolysis) score predicts symptomatic ICH after IV tPA (tissue plasminogen activator).",
+  "Choose diabetes / glucose, NIHSS (National Institutes of Health Stroke Scale) band and early CT hypodensity.",
+  ["0: 2%", "1: 5%", "2: 10%", "3: 15%", "> 3: 44% symptomatic ICH"],
+  "Ischaemic stroke being treated with thrombolysis.",
+  "NIHSS bands follow the original paper (15–20 and > 20).");
+TOOL_INFO["mcdonald-2017"] = i("2017 McDonald criteria for MS: DIS and DIT by MRI or clinical attacks; CSF-specific oligoclonal bands can substitute for DIT; symptomatic and cortical lesions count.",
+  "Choose relapsing or progressive presentation, then attacks and lesions, and tick the findings present.",
+  ["≥ 2 attacks + ≥ 2 lesions (or 1 + prior attack): MS", "≥ 2 attacks + 1 lesion: needs DIS", "1 attack + ≥ 2 lesions: needs DIT or oligoclonal bands", "1 attack + 1 lesion: needs DIS and DIT", "PPMS: 1 year progression + 2 of brain lesion, ≥ 2 cord lesions, CSF bands"],
+  "Suspected MS or CIS (clinically isolated syndrome).",
+  "No better explanation must exist; typical presentation required.");
+TOOL_INFO["newsom"] = i("Newsom score (modified Rothrock criteria) identifies adults with non-traumatic chest pain who do not need a chest X-ray.",
+  "Tick each criterion present.",
+  ["None: low risk, CXR can be omitted (sensitivity 92.9%, NPV 98.4%)", "Any: obtain chest X-ray"],
+  "Adult ED patients with non-traumatic chest pain.",
+  "Can miss pneumonia or effusion; image if suspicion is high.");
+TOOL_INFO["palchak"] = i("Palchak (UC Davis, University of California Davis) rule identifies children at low risk of intracranial injury after blunt head trauma.",
+  "Tick each criterion present (scalp haematoma only counts at age ≤ 2 y).",
+  ["None: low risk, consider observation", "Any: CT should be strongly considered"],
+  "Children < 18 y with blunt head trauma.",
+  "PECARN is the most widely validated paediatric rule.");
+TOOL_INFO["rads-inhalation"] = i("RADS (Radiologist's Score) grades smoke inhalation lung injury on admission CT: each of 8 quadrants per slice scored 0 normal, 1 interstitial markings, 2 ground-glass, 3 consolidation, averaged per slice.",
+  "Add the quadrant scores across all slices read, enter the number of slices and whether bronchoscopy was positive.",
+  ["Per-slice RADS 0–24", "RADS > 8 with positive bronchoscopy: about 12.7-fold higher odds of pneumonia, ALI/ARDS or death"],
+  "Burn patients with suspected inhalation injury.",
+  "Use with bronchoscopy, ABG and clinical findings; not a stand-alone decision tool.");
+TOOL_INFO["wisconsin-facial-ct"] = i("Wisconsin criteria (Sitzman 2011) identify trauma patients who need maxillofacial CT.",
+  "Tick each criterion present.",
+  ["Any present: obtain maxillofacial CT", "None: dedicated facial CT can usually be avoided"],
+  "Trauma patients being assessed for facial injury.",
+  "Not the Wisconsin cervical spine rule; use clinical judgement.");
+for (const id of ["steroid-conversion", "curb-65", "berg-balance", "sins", "go-far", "katz-adl", "lansky", "ssign"]) TOOL_INFO[`pal-${id}`] = TOOL_INFO[id];
+TOOL_INFO["dasi"] = i("DASI (Duke Activity Status Index): 12 yes/no activity questions estimating peak VO2 (0.43 × DASI + 9.6) and METs (metabolic equivalents).",
+  "Tick each activity the patient can do.",
+  ["Range 0–58.2", "Higher = better functional capacity", "< 4 METs: poor functional capacity (preoperative risk)"],
+  "Preoperative assessment and functional capacity in heart and lung disease.",
+  "Self-reported; may overestimate capacity.");
+TOOL_INFO["charlson"] = i("CCI (Charlson Comorbidity Index) weights age and 16 comorbidities to estimate 10-year survival (0.983^(e^(0.9 × CCI))).",
+  "Choose the age band, tick each condition, and choose one level for liver disease, diabetes and solid tumour.",
+  ["CCI 0: about 98% 10-year survival", "2: about 90%", "4: about 53%", "≥ 6: about 2%"],
+  "Estimating long-term prognosis and comorbidity burden.",
+  "AIDS weight is from pre-ART data. Never score both levels of liver disease or diabetes.");
+TOOL_INFO["anc"] = i("ANC (Absolute Neutrophil Count) = 10 × WBC (×10³/µL) × (% segmented neutrophils + % bands).",
+  "Enter WBC in thousands (8.4, not 8400) and the neutrophil and band percentages.",
+  ["> 7,700: neutrophilia", "1,500–7,700: normal", "1,000–1,500: mild neutropenia", "500–999: moderate", "< 500: severe"],
+  "Fever in patients on chemotherapy and other suspected neutropenia.",
+  "Some populations have benign lower counts (e.g. Duffy-null).");
+TOOL_INFO["cows"] = i("COWS (Clinical Opiate Withdrawal Scale): 11 signs and symptoms of opioid withdrawal.",
+  "Choose the level for each item at the time of assessment.",
+  ["< 5: no active withdrawal", "5–12: mild", "13–24: moderate", "25–36: moderately severe", "> 36: severe"],
+  "Assessing withdrawal and timing buprenorphine induction.",
+  "Some items reflect other illnesses (fever, anxiety); interpret in context.");
+TOOL_INFO["clinical-frailty"] = i("CFS (Clinical Frailty Scale) from the CSHA (Canadian Study of Health and Aging): the original 7-point scale or the 9-point scale, with ED survival by CTAS (Canadian Triage and Acuity Scale).",
+  "Choose the setting, then the level that best fits the patient's state about 2 weeks before illness.",
+  ["7-point: CFS 1–3 survival 89% at 30 months · 6–7: 60%", "9-point with CTAS 1–2: CFS 1–4 30-day survival 99% · 7–9: 47%", "9-point with CTAS 3–5: CFS 1–4 95% · 7–9: 68%"],
+  "Older adults in hospital, ED and clinic, for prognosis and care planning.",
+  "Rate baseline function, not the acute illness. Not validated in younger people with stable disabilities.");
+TOOL_INFO["ecog-ps"] = i("ECOG (Eastern Cooperative Oncology Group) performance status grades function 0–5.",
+  "Choose the description that fits.",
+  ["0 fully active", "1 light work", "2 self-care, up > 50%", "3 > 50% in bed", "4 bedbound", "5 dead", "Karnofsky: 0 ≈ 90–100, 1 ≈ 70–80, 2 ≈ 50–60"],
+  "Oncology treatment decisions and trial eligibility.",
+  "Clinician-rated; patients often rate themselves better.");
+TOOL_INFO["ipi-dlbcl"] = i("IPI (International Prognostic Index) and R-IPI (revised, rituximab era) for DLBCL (diffuse large B-cell lymphoma).",
+  "Tick each adverse factor.",
+  ["R-IPI 0: very good, 4-year OS 94%", "R-IPI 1–2: good, 79%", "R-IPI 3–5: poor, 55%", "IPI groups shown for comparison"],
+  "Newly diagnosed DLBCL.",
+  "IPI 'high' shows higher OS than 'high-intermediate' in the R-CHOP-era figures as printed; R-IPI is recommended.");
+TOOL_INFO["karnofsky"] = i("KPS (Karnofsky Performance Status) rates function from 100 (normal) to 0 (dead).",
+  "Choose the description that fits.",
+  ["80–100: able to work", "50–70: unable to work, lives at home with help", "0–40: unable to care for self", "ECOG: 90–100 → 0, 70–80 → 1, 50–60 → 2, 30–40 → 3, 10–20 → 4"],
+  "Oncology prognosis and treatment tolerance; hospice eligibility.",
+  "Lower KPS means poorer tolerance of therapy and shorter survival.");
+TOOL_INFO["west-haven"] = i("West Haven criteria grade HE (hepatic encephalopathy) from minimal (0) to coma (4).",
+  "Choose the clinical picture that fits.",
+  ["0–1: covert HE", "2–4: overt HE", "3–4: usually inpatient / ICU care, assess airway"],
+  "Cirrhosis or liver failure with altered mental status.",
+  "Exclude other causes of confusion (sepsis, hypoglycaemia, bleeding, drugs).");
+TOOL_INFO["alc"] = i("ALC (Absolute Lymphocyte Count) = WBC × 1000 × % lymphocytes; predicts CD4 count in HIV.",
+  "Enter WBC in thousands and the lymphocyte percentage.",
+  ["< 1,000: CD4 likely < 200", "1,000–2,000: cannot predict", "> 2,000: CD4 likely > 200"],
+  "Estimating immune status when CD4 is not available.",
+  "Not a substitute for a CD4 count.");
+TOOL_INFO["painad"] = i("PAINAD (Pain Assessment in Advanced Dementia): 5 observed behaviours, each 0–2.",
+  "Observe for about 5 minutes and choose the level for each item.",
+  ["0: no pain", "1–3: mild", "4–6: moderate", "7–10: severe"],
+  "Pain assessment in people with advanced dementia who cannot self-report.",
+  "Distress from other causes can raise the score; reassess after treatment.");
+TOOL_INFO["rdos"] = i("RDOS (Respiratory Distress Observation Scale): 8 observed signs of respiratory distress.",
+  "Observe and choose the level for each sign.",
+  ["0–2: no distress", "3: mild", "4–6: moderate", "≥ 7: severe"],
+  "Patients who cannot report dyspnoea, especially near end of life; titrating opioids.",
+  "Not validated in infants or with neuromuscular paralysis.");
+TOOL_INFO["sokal"] = i("Sokal index for CML (chronic myeloid leukaemia) from age, spleen size, platelets and blasts at diagnosis.",
+  "Enter values at diagnosis, before treatment.",
+  ["< 0.8: low risk", "0.8–1.2: intermediate", "> 1.2: high"],
+  "Prognosis at CML diagnosis.",
+  "Survival figures are pre-imatinib; ELTS score is preferred with TKIs.");
+TOOL_INFO["scorten"] = i("SCORTEN (Severity-of-Illness Score for Toxic Epidermal Necrolysis) predicts mortality in SJS/TEN (Stevens-Johnson syndrome / toxic epidermal necrolysis); Re-SCORTEN adds 2 points if RDW/Hb ≥ 1.19.",
+  "Tick each factor within 24 h of admission; add RDW and haemoglobin for Re-SCORTEN.",
+  ["0–1: about 3.2%", "2: 12.1%", "3: 35.3%", "4: 58.3%", "≥ 5: about 90%"],
+  "SJS/TEN at admission, to guide burn unit or ICU care.",
+  "Recalculate on day 3 for better accuracy.");
+TOOL_INFO["esas-r"] = i("ESAS-r (Edmonton Symptom Assessment System-revised): 9 patient-rated symptoms, each 0–10.",
+  "Ask the patient to rate each symptom now.",
+  ["Total 0–90; physical 0–60; emotional 0–20", "Per item: 0 none · 1–3 mild · 4–6 moderate · 7–10 severe"],
+  "Routine symptom screening in palliative care and oncology.",
+  "The trend over time matters more than one value.");
+TOOL_INFO["pmr-acr-eular"] = i("2012 ACR/EULAR (American College of Rheumatology / European League Against Rheumatism) classification criteria for PMR (polymyalgia rheumatica).",
+  "Confirm the entry criteria, then tick each item; tick ultrasound done to include the ultrasound items.",
+  ["Without ultrasound: ≥ 4 of 6 = PMR", "With ultrasound: ≥ 5 of 8 = PMR"],
+  "Patients ≥ 50 with new bilateral shoulder pain and raised inflammatory markers.",
+  "Classification, not diagnostic criteria.");
+TOOL_INFO["gap-ipf"] = i("GAP index (Gender, Age, Physiology) stages IPF (idiopathic pulmonary fibrosis) mortality.",
+  "Choose sex, age, FVC and DLCO bands.",
+  ["0–3: stage I, 1-year mortality 5.6%", "4–5: stage II, 16.2%", "6–8: stage III, 39.2%"],
+  "Prognosis in idiopathic pulmonary fibrosis.",
+  "Derived before antifibrotic therapy.");
+TOOL_INFO["abbey-pain"] = i("Abbey Pain Scale: 6 observed indicators of pain in dementia, each 0–3.",
+  "Observe the patient and choose the level for each item.",
+  ["0–2: no pain", "3–7: mild", "8–13: moderate", "≥ 14: severe"],
+  "People with dementia who cannot verbalise pain.",
+  "Reassess about 1 hour after an intervention.");
+TOOL_INFO["asco-her2-negative"] = i("ASCO (American Society of Clinical Oncology) 2021 guideline, with 2022 and 2023 updates, for chemotherapy and targeted therapy in HER2-negative or unknown advanced breast cancer.",
+  "Choose TNBC or HR+, then the biomarkers, prior lines and disease tempo.",
+  ["TNBC PD-L1+: checkpoint inhibitor + chemotherapy first line", "Germline BRCA: PARP inhibitor", "≥ 2 prior lines: sacituzumab govitecan", "HER2-low after ≥ 1 chemotherapy: trastuzumab deruxtecan", "Single-agent rather than combination unless visceral crisis"],
+  "Metastatic HER2-negative breast cancer treatment planning.",
+  "Guideline summary; individualise and discuss goals of care early.");
+TOOL_INFO["c-diva"] = i("C-DIVA (Comprehensive Difficult IV Access) score predicts difficult peripheral IV access.",
+  "Choose the level for vein visibility, palpability, access history and clinical factors.",
+  ["0–3: low risk", "4–5: medium, competent practitioner / vascular access service", "6–8: high, consider CVC or IO"],
+  "Before peripheral IV cannulation.",
+  "MDCalc's listed reference is the A-DIVA paper.");
+TOOL_INFO["du-bois-ipf"] = i("du Bois score predicts 1-year mortality in IPF from age, respiratory hospitalisation, FVC and 24-week FVC change.",
+  "Choose each item.",
+  ["0–4: < 2%", "8–14: 2–5%", "16–21: 5–10%", "22–29: 10–20%", "30–43: 20–60%", "44–49: 60–80%", "> 50: > 80%"],
+  "Prognosis in idiopathic pulmonary fibrosis.",
+  "Totals 46 and 50 have no confirmed band in the source.");
+TOOL_INFO["iwg2-alzheimer"] = i("IWG-2 (International Working Group 2) criteria for typical Alzheimer's disease: amnestic phenotype plus an in-vivo biomarker.",
+  "Tick any exclusion, then the Part A and Part B items present.",
+  ["No exclusion + both Part A + ≥ 1 Part B: typical AD", "Any exclusion: not typical AD"],
+  "Specialist diagnosis of Alzheimer's disease.",
+  "Atypical, mixed and preclinical AD need separate IWG-2 rules.");
+TOOL_INFO["malt-ipi"] = i("MALT-IPI (Mucosa-Associated Lymphoid Tissue lymphoma International Prognostic Index): age ≥ 70, raised LDH, stage III–IV.",
+  "Tick each factor.",
+  ["0: low, 5-year OS 96.7%", "1: intermediate, 81.7%", "≥ 2: high, 64.9%"],
+  "Newly diagnosed MALT lymphoma.",
+  "Derived in the IELSG-19 trial population.");
+TOOL_INFO["manchester-sclc"] = i("Manchester score for SCLC (small cell lung cancer) from 6 pre-treatment factors.",
+  "Tick each adverse factor.",
+  ["0–1: good, 2-year survival 16.2%", "2–3: medium, 2.5%", "≥ 4: poor, 0%"],
+  "Prognosis in small cell lung cancer.",
+  "Historical survival figures (1979–1985 regimens).");
+TOOL_INFO["nincds-adrda"] = i("NINCDS-ADRDA (National Institute of Neurological and Communicative Disorders and Stroke / Alzheimer's Disease and Related Disorders Association) 1984 criteria for Alzheimer's disease.",
+  "Tick the probable criteria P1–P6, histopathology if available, or the possible criteria S1–S3.",
+  ["All P1–P6: probable AD", "Probable + histopathology: definite AD", "S1–S3 (not probable): possible AD", "Sensitivity about 83%, specificity about 84%"],
+  "Clinical diagnosis of Alzheimer's disease.",
+  "Older criteria; newer ones (NIA-AA, IWG-2) include biomarkers.");
+TOOL_INFO["nvps"] = i("NVPS (Nonverbal Pain Scale): 5 observed items, each 0–2, for patients unable to speak.",
+  "Choose the level for each item.",
+  ["0–2: no pain", "3–6: moderate", "7–10: severe", "≥ 3: consider analgesia; reassess about every 4 h"],
+  "ICU, sedated or ventilated patients who cannot report pain.",
+  "Correct sepsis, hypovolaemia and hypoxia before attributing changes to pain.");
+for (const id of ["steroid-conversion", "pram", "pediatric-asthma-score", "kawasaki", "api", "pass", "sjogren-acr-eular", "mapi", "immunization-schedule", "idsa-influenza", "pars", "rse", "scorma"]) TOOL_INFO[`all-${id}`] = TOOL_INFO[id];
+TOOL_INFO["hscore"] = i("HScore: 9 weighted clinical and laboratory features giving the probability of reactive hemophagocytic syndrome (secondary HLH).",
+  "Choose the band for each item; map measured values into the bands shown.",
+  ["Range 0–337", "≤ 90: < 1% · 169: best cut-off (sensitivity 93%, specificity 86%)", "≥ 241: > 99%"],
+  "Suspected secondary HLH in adults (infection, malignancy, autoimmune disease).",
+  "Derived in adults; not validated for primary (familial) HLH or children.");
+TOOL_INFO["sledai-2k"] = i("SLEDAI-2K (Systemic Lupus Erythematosus Disease Activity Index 2000): 24 weighted features present in the last 10 days.",
+  "Tick each feature present in the last 10 days.",
+  ["Range 0–105", "≥ 3–4: active disease linked to the need to increase therapy", "Higher = more active disease"],
+  "Tracking SLE activity at clinic visits and in trials.",
+  "Exclude other causes for each item. Severity within an item is not captured.");
+TOOL_INFO["pen-fast"] = i("PEN-FAST: three questions on the penicillin allergy history (Five years, Anaphylaxis/angioedema or SCAR, Treatment required).",
+  "Answer the three questions; choose Yes when the answer is unknown where offered.",
+  ["0: < 1% chance of a positive test", "1–2: 5%", "3: 20%", "4–5: 50%", "< 3: low risk (NPV 96%)"],
+  "Adults with a reported penicillin allergy, to find candidates for direct oral challenge.",
+  "Not for patients with a history of SJS/TEN, DRESS or other severe delayed reactions, who need specialist review.");
+TOOL_INFO["pasi"] = i("PASI (Psoriasis Area and Severity Index) = sum over 4 body regions of (erythema + induration + desquamation) × area score × region weight (0.1/0.2/0.3/0.4).",
+  "For each region, grade the three signs 0–4 and choose the area affected (palm without fingers ≈ 1% BSA).",
+  ["Range 0–72", "PASI 75/90/100 = 75/90/100% reduction from baseline"],
+  "Measuring psoriasis severity and response to treatment.",
+  "Insensitive in mild disease; does not capture symptoms or quality of life.");
+TOOL_INFO["easi"] = i("EASI (Eczema Area and Severity Index) = sum over 4 body regions of (redness + thickness + scratching + lichenification) × area score × region multiplier.",
+  "Choose the age group, then grade the four signs 0–3 and the area affected for each region.",
+  ["Range 0–72", "Higher = more severe atopic dermatitis", "Age 0–7 y uses head/neck 0.2 and lower limbs 0.3"],
+  "Measuring atopic dermatitis severity and response to treatment.",
+  "Signs only; does not include itch or sleep loss.");
+TOOL_INFO["regiscar"] = i("RegiSCAR score: 10 clinical, laboratory and course features that classify a suspected DRESS case.",
+  "Choose the answer for each item; unknown answers score as shown.",
+  ["< 2: no case", "2–3: possible", "4–5: probable", "> 5: definite"],
+  "Suspected drug reaction with eosinophilia and systemic symptoms.",
+  "Some items (resolution ≥ 15 days) are only known later; rescore as the course evolves.");
+TOOL_INFO["slicc-2012"] = i("SLICC 2012 criteria: SLE is classified by biopsy-proven lupus nephritis with ANA or anti-dsDNA (route A), or ≥ 4 criteria including ≥ 1 clinical and ≥ 1 immunological (route B).",
+  "Tick each criterion ever present; they need not be present at the same time.",
+  ["Route A: nephritis on biopsy + ANA or anti-dsDNA", "Route B: ≥ 4 of 17, with ≥ 1 of 11 clinical and ≥ 1 of 6 immunological"],
+  "Classifying SLE for research and supporting a clinical diagnosis.",
+  "Classification criteria, not diagnostic criteria; exclude other causes for each item.");
+TOOL_INFO["ice-score"] = i("ICE (Immune Effector Cell Encephalopathy) score: a 10-point screen of orientation, naming, commands, writing and attention.",
+  "Tick each item done correctly and choose how many of 3 objects are named.",
+  ["10: no impairment", "7–9: ICANS grade 1 domain", "3–6: grade 2", "0–2: grade 3 (4 if unarousable)"],
+  "Neurological checks during CAR T-cell and other immune effector cell therapy.",
+  "Feeds into ICANS grading with level of consciousness, seizures, motor findings and cerebral oedema.");
+TOOL_INFO["aih-score"] = i("Revised Original Score (IAIHG 1999) for autoimmune hepatitis: weighted clinical, serological and histological features, before or after treatment.",
+  "Choose each item; tick the histology findings; the −5 counts only when interface hepatitis, lymphoplasmacytic infiltrate and rosetting are all absent.",
+  ["Pre-treatment: > 15 definite, 10–15 probable, < 10 unlikely", "Post-treatment: > 17 definite, 12–17 probable, < 12 unlikely"],
+  "Suspected autoimmune hepatitis, especially atypical or overlap cases.",
+  "Designed for research; the simplified 2008 score is easier at the bedside.");
+TOOL_INFO["uas"] = i("UAS (Urticaria Activity Score): daily wheal score (0–3) + itch score (0–3); UAS7 is the sum over 7 consecutive days.",
+  "Choose today's wheal and itch levels, or enter a UAS7 total.",
+  ["Daily 0–6 · UAS7 0–42", "UAS7 cut-off 11 (sensitivity 74%, specificity 86%)", "Practice bands: 0 free, 1–6 well controlled, 7–15 mild, 16–27 moderate, 28–42 severe"],
+  "Chronic spontaneous urticaria activity and treatment response.",
+  "Patient-rated; the practice bands are not part of the MDCalc tool.");
+TOOL_INFO["respiratory-score-asthma"] = i("Respiratory Score (Seattle Children's): respiratory rate for age + retractions + dyspnoea + wheezing.",
+  "Choose the age band, enter the respiratory rate, and grade the other three items.",
+  ["1–4: low", "5–8: moderate", "9–12: high"],
+  "Children with acute asthma on an asthma pathway.",
+  "The respiratory rate item always scores at least 1, so the minimum total is 1.");
+TOOL_INFO["rema"] = i("REMA (Spanish Network on Mastocytosis) score predicts clonal mast cell disease from sex, symptoms during episodes, and baseline tryptase.",
+  "Choose each item.",
+  ["Range −4 to 7", "< 2: low probability", "≥ 2: high probability; consider bone marrow study"],
+  "Patients with mast cell activation symptoms (e.g. anaphylaxis) without skin lesions, before bone marrow biopsy.",
+  "Not for patients with mastocytosis in the skin.");
+TOOL_INFO["icans"] = i("ICANS (Immune effector Cell-Associated Neurotoxicity Syndrome) ASTCT consensus grade = the most severe of 6 domains.",
+  "Choose the finding in each domain not attributable to another cause.",
+  ["Grade 0: no ICANS", "1–2: mild to moderate", "3–4: severe to life-threatening", "5: death"],
+  "Adults receiving CAR T-cell or other immune effector cell therapy.",
+  "Tremor, myoclonus and intracranial haemorrhage are graded by CTCAE, not ICANS.");
+TOOL_INFO["maps"] = i("MAPS (Mayo Alliance Prognostic System): SM type, age, platelets, ALP and adverse mutations.",
+  "Choose each item.",
+  ["≤ 2: low (median OS 198 months)", "3: intermediate-1 (85)", "4: intermediate-2 (36)", "≥ 5: high (12)"],
+  "Prognosis in systemic mastocytosis.",
+  "Mutation status (ASXL1, RUNX1, NRAS) is needed for the full score.");
+TOOL_INFO["airq"] = i("AIRQ (Asthma Impairment and Risk Questionnaire): 7 impairment questions (past 2 weeks) and 3 risk questions (past 12 months).",
+  "Tick each question answered yes.",
+  ["0–1: well-controlled", "2–4: not well-controlled", "5–10: very poorly controlled"],
+  "Asthma control review in patients aged ≥ 12 years.",
+  "Self-reported.");
+TOOL_INFO["sulf-fast"] = i("SULF-FAST: the PEN-FAST questions applied to a reported sulfonamide antibiotic (trimethoprim-sulfamethoxazole) allergy.",
+  "Answer the three questions; choose Yes when the answer is unknown where offered.",
+  ["< 3: low risk (< 5% true allergy)", "≥ 3: elevated risk (> 20%)"],
+  "Adults with a reported sulfonamide antibiotic allergy, before considering oral challenge.",
+  "Not for patients with a history of severe delayed reactions, who need specialist review.");
+TOOL_INFO["irae-diabetes"] = i("Immune-related adverse event grade for checkpoint-inhibitor diabetes (CTCAE-style), with ASCO management advice.",
+  "Choose the row that fits the symptoms and fasting glucose.",
+  ["G1: glucose > 160 mg/dL, mild", "G2: 160–250 or ketosis/T1DM", "G3: 250–500", "G4: > 500"],
+  "Patients on immune checkpoint inhibitors with new hyperglycaemia.",
+  "Involve the prescribing oncology team in all cases.");
+TOOL_INFO["irae-hypothyroidism"] = i("Immune-related adverse event grade for checkpoint-inhibitor hypothyroidism, with ASCO management advice.",
+  "Choose the row that fits the TSH and symptoms.",
+  ["G1: TSH < 10, asymptomatic", "G2: TSH persistently > 10, moderate symptoms", "G3–4: severe symptoms"],
+  "Patients on immune checkpoint inhibitors with thyroid dysfunction.",
+  "Involve the prescribing oncology team in all cases.");
+TOOL_INFO["irae-hepatitis"] = i("Immune-related adverse event grade for checkpoint-inhibitor hepatitis = the highest grade met by AST/ALT, bilirubin or clinical features, with ASCO advice.",
+  "Enter AST, ALT and bilirubin as multiples of the upper limit of normal, and tick any clinical features.",
+  ["G1: AST/ALT ≤ 3× ULN or bilirubin ≤ 1.5×", "G2: ≤ 5× or ≤ 3×", "G3: 5–20× or 3–10×", "G4: > 20× or > 10×, or decompensation"],
+  "Patients on immune checkpoint inhibitors with raised liver tests.",
+  "Exclude other causes (viral, drugs, metastases). Involve the prescribing oncology team.");
+TOOL_INFO["irae-pneumonitis"] = i("Immune-related adverse event grade for checkpoint-inhibitor pneumonitis, with ASCO management advice.",
+  "Choose the row that fits the symptoms and extent on imaging.",
+  ["G1: < 25% of lung, asymptomatic", "G2: 25–50%, symptomatic", "G3: > 50% or oxygen", "G4: life-threatening"],
+  "Patients on immune checkpoint inhibitors with new respiratory symptoms or infiltrates.",
+  "Exclude infection. Involve the prescribing oncology team.");
+TOOL_INFO["irae-nephritis"] = i("Immune-related adverse event grade for checkpoint-inhibitor nephritis from creatinine against baseline, with ASCO management advice.",
+  "Enter the current and baseline creatinine, and tick dialysis or life-threatening if present.",
+  ["G1: 1.5–2× baseline or rise > 0.3 mg/dL", "G2: 2–3×", "G3: > 3× or > 4.0 mg/dL", "G4: dialysis or life-threatening"],
+  "Patients on immune checkpoint inhibitors with rising creatinine.",
+  "Look for other causes (contrast, drugs, fluids). Involve the prescribing oncology team.");
+TOOL_INFO["i-see"] = i("I-SEE (Index of Severity for Eosinophilic Esophagitis): symptoms and complications, inflammatory features and fibrostenotic features.",
+  "Choose each item from the history, endoscopy and histology.",
+  ["0: inactive", "1–6: mild", "7–14: moderate", "≥ 15: severe"],
+  "Grading EoE severity at diagnosis and follow-up.",
+  "Needs recent endoscopy and biopsy findings.");
+TOOL_INFO["sm-icc"] = i("ICC (International Consensus Classification, 2022) criteria for systemic mastocytosis: the major criterion alone, or ≥ 3 minor criteria.",
+  "Tick the major criterion and each minor criterion present.",
+  ["Major alone: meets", "≥ 3 minor: meets", "Otherwise: does not meet"],
+  "Suspected systemic mastocytosis after bone marrow or other tissue biopsy.",
+  "WHO needs the major criterion plus ≥ 1 minor. Without a KIT mutation (especially with eosinophilia) exclude tyrosine-kinase fusion genes.");
+TOOL_INFO["mars"] = i("MARS (Mutation-Adjusted Risk Score): age, haemoglobin, platelets and SRSF2/ASXL1/RUNX1 mutations.",
+  "Choose each item.",
+  ["0–1: low (OS not reached)", "2: intermediate (OS 4.3 years)", "3–5: high (OS 1.9 years)"],
+  "Prognosis in advanced systemic mastocytosis.",
+  "Needs mutation testing.");
+TOOL_INFO["piama"] = i("PIAMA (Prevention and Incidence of Asthma and Mite Allergy) risk score predicts asthma at school age in preschool children with asthma-like symptoms.",
+  "Choose each item.",
+  ["≤ 7: ≤ 5% risk", "8–15: 6–22%", "≥ 16: 25–60%"],
+  "Preschool children with wheeze or dyspnoea.",
+  "Derived in a Dutch birth cohort.");
+TOOL_INFO["sm-who"] = i("WHO (5th edition) criteria for systemic mastocytosis: the major criterion with ≥ 1 minor, or ≥ 3 minor criteria.",
+  "Tick the major criterion and each minor criterion present.",
+  ["Major + ≥ 1 minor: meets", "≥ 3 minor: meets", "Otherwise: does not meet"],
+  "Suspected systemic mastocytosis after bone marrow or other tissue biopsy.",
+  "ICC accepts the major criterion alone. Adjust tryptase for hereditary α-tryptasaemia.");
+for (const [id, src] of [["bmi-bsa", "bmi-bsa"], ["pregnancy-due-dates", "pregnancy-due-dates"], ["bishop", "bishop"], ["basal-energy", "basal-energy"], ["cage", "cage"], ["apgar", "apgar"], ["vbac-flamm", "vbac-flamm"], ["periop-anticoagulation", "periop-anticoagulation"], ["asco-her2-negative", "asco-her2-negative"], ["figo-ovarian", "figo-ovarian"], ["iut-volume", "iut-volume"], ["rhig-dose", "rhig-dose"]]) TOOL_INFO[`ob-${id}`] = TOOL_INFO[src];
+TOOL_INFO["geneva-revised"] = i("Revised Geneva score: 8 weighted clinical items giving the pretest probability of pulmonary embolism, with no gestalt item.",
+  "Tick each item present and choose the heart-rate band.",
+  ["0–3: low (consider PERC)", "4–10: intermediate (D-dimer)", "11–22: high (CTPA)"],
+  "Suspected PE in outpatients and ED patients.",
+  "Not validated as a stand-alone tool in pregnancy; consider pregnancy-adapted YEARS.");
+TOOL_INFO["aa-gradient"] = i("A-a gradient = alveolar PAO2 − arterial PaO2, where PAO2 = FiO2 × (Patm − 47) − PaCO2 / 0.8.",
+  "Enter FiO2 and the ABG values; atmospheric pressure defaults to 760 mmHg. Add age for the expected gradient (age / 4 + 4).",
+  ["Above expected: V/Q mismatch, shunt or diffusion defect", "Normal with hypoxaemia: hypoventilation or low inspired O2"],
+  "Working up hypoxaemia.",
+  "Less reliable at high FiO2.");
+TOOL_INFO["epds"] = i("EPDS (Edinburgh Postnatal Depression Scale): 10 self-rated items about the past 7 days.",
+  "Choose the answer closest to how the patient has felt in the past 7 days.",
+  ["< 10: negative", "≥ 10: positive, refer for evaluation", "Item 10 ≥ 1: same-day safety assessment"],
+  "Screening in pregnancy and after birth.",
+  "A screen, not a diagnosis; does not screen for bipolar disorder or psychosis.");
+TOOL_INFO["vbac-mfmu"] = i("MFMU VBAC calculator (2021, race-free): logistic model of age, pre-pregnancy weight, height, prior arrest disorder, obstetric history and treated chronic hypertension.",
+  "Enter the measurements and choose the obstetric history.",
+  ["Output: predicted chance of successful VBAC (%)"],
+  "Counselling on trial of labour after one low transverse caesarean (term singleton).",
+  "Supports counselling; does not decide eligibility.");
+TOOL_INFO["puqe"] = i("PUQE (Pregnancy-Unique Quantification of Emesis): nausea duration, vomiting and retching in the last 12 hours.",
+  "Choose each of the three items.",
+  ["≤ 6: mild", "7–12: moderate", "≥ 13: severe"],
+  "Nausea and vomiting of pregnancy.",
+  "PUQE-24 (24-hour recall) is a different version.");
+TOOL_INFO["rmi-ovarian"] = i("RMI (Risk of Malignancy Index, RMI III) = ultrasound score U × menopausal score M × CA-125.",
+  "Tick the ultrasound features, choose menopausal status and enter CA-125.",
+  ["U = 1 (0–1 features) or 3 (≥ 2)", "M = 1 premenopausal or 3 postmenopausal", "≥ 200: high risk"],
+  "Triage of adnexal masses before surgery.",
+  "Not validated in pregnancy or children. NICE uses RMI I ≥ 250.");
+TOOL_INFO["iota-simple"] = i("IOTA Simple Rules risk model: 5 benign and 5 malignant ultrasound features plus the type of centre, giving the risk of malignancy.",
+  "Tick each ultrasound feature present and whether the scan was done at an oncology centre.",
+  ["< 1%: very low", "1–10%: low", "10–30%: intermediate", "≥ 30%: high"],
+  "Adnexal masses on transvaginal ultrasound with colour Doppler.",
+  "Needs IOTA terminology; assess the most complex mass.");
+TOOL_INFO["reid-colposcopic"] = i("RCI (Reid's Colposcopic Index): margin, colour, vessels and iodine staining, each 0–2.",
+  "Choose the finding that fits for each item.",
+  ["0–2: HPV or CIN 1", "3–4: CIN 1 or 2", "5–8: CIN 2 or 3"],
+  "Grading cervical lesions at colposcopy.",
+  "Biopsy remains the reference.");
+TOOL_INFO["modified-bishop"] = i("Modified Bishop score: dilation (0/2/4/6), cervical length instead of effacement, station, position and consistency, plus clinical modifiers.",
+  "Choose each cervical item, enter prior vaginal deliveries and tick any modifiers.",
+  ["≤ 5: unfavourable", "6–7: indeterminate", "≥ 8: favourable"],
+  "Assessing the cervix before induction of labour.",
+  "Bands are taken from the original Bishop score.");
+TOOL_INFO["hits"] = i("HITS (Hurt, Insult, Threaten, Scream): 4 questions on how often a partner does each, scored 1–5.",
+  "Choose how often for each question; ask in private.",
+  ["≤ 10: negative", "> 10: positive (> 11 suggested for men)"],
+  "Screening for intimate partner violence.",
+  "A negative screen does not exclude abuse.");
+TOOL_INFO["aas"] = i("AAS (Abuse Assessment Screen): 5 yes/no questions on emotional, physical and sexual abuse, fear, and abuse in pregnancy.",
+  "Tick each question answered yes; ask in private.",
+  ["Any yes: positive"],
+  "Screening for abuse, including in pregnancy.",
+  "If concern continues after a negative screen, ask again later.");
+TOOL_INFO["bpp"] = i("BPP (Fetal Biophysical Profile): breathing, movement, tone, amniotic fluid and NST, each 0 or 2.",
+  "Choose each item from a 30-minute ultrasound and the NST (it can be skipped only if all ultrasound items score 2).",
+  ["10/10, 8/10 with normal fluid or 8/8: normal", "8/10 with low fluid: deliver", "6: possible asphyxia", "4: probable", "0–2: deliver"],
+  "Antenatal fetal surveillance.",
+  "Interpret with gestational age and the clinical picture.");
+TOOL_INFO["hark"] = i("HARK (Humiliation, Afraid, Rape, Kick): 4 yes/no questions about the last year.",
+  "Tick each question answered yes; ask only when the patient is alone.",
+  ["Any yes: positive"],
+  "Screening women for past-year intimate partner violence.",
+  "Not validated in men.");
+TOOL_INFO["ovat"] = i("OVAT (Ongoing Violence Assessment Tool): 3 yes/no questions and 1 frequency question about the past month.",
+  "Tick each yes and choose how often the partner showed no respect.",
+  ["Any yes, or 'occasionally' or more: positive"],
+  "ED screening for ongoing intimate partner violence.",
+  "May miss coercive control.");
+TOOL_INFO["swede"] = i("Swede score: aceto uptake, margins/surface, vessels, lesion size and iodine staining, each 0–2.",
+  "Choose the finding that fits for each item.",
+  ["< 8: biopsy on clinical suspicion", "≥ 8: likely CIN 2+; consider excision at the same visit"],
+  "Colposcopy of abnormal cervical screening.",
+  "Biopsy thresholds below 8 are debated.");
+TOOL_INFO["vaco"] = i("VACO Index: 30-day mortality after COVID-19 from age, sex, Charlson comorbidity and MI/PVD history.",
+  "Enter age and sex, and tick or choose each comorbidity.",
+  ["< 8.8%: lower", "8.8–16.0%: moderate", "16.1–21.2%: high", "≥ 21.3%: extreme"],
+  "Prognosis after a positive COVID-19 test in adults.",
+  "Derived early in the pandemic in VA patients; may overestimate current mortality.");
+TOOL_INFO["wast"] = i("WAST (Woman Abuse Screening Tool): 2 short-form questions, then 6 more if both short-form answers are the highest option.",
+  "Answer the two short-form questions; answer the rest only if prompted.",
+  ["< 13: negative", "≥ 13: positive"],
+  "Screening women for intimate partner violence.",
+  "Ask in private.");
+TOOL_INFO["acp-breast-screening"] = i("ACP 2019 guidance on breast cancer screening in average-risk women.",
+  "Enter age and answer the two questions.",
+  ["40–49: discuss", "50–74: biennial mammography", "≥ 75 or life expectancy ≤ 10 y: stop"],
+  "Average-risk women without symptoms.",
+  "USPSTF 2024 recommends biennial mammography from 40 to 74.");
+for (const [id, about, when] of [
+  ["asco-endocrine-hr", "ASCO 2019 guideline on adjuvant endocrine therapy for HR-positive early breast cancer.", "Choosing drug and duration after surgery."],
+  ["acep-early-pregnancy", "ACEP 2016 clinical policy on ED evaluation in early pregnancy.", "Symptomatic early pregnancy in the ED."],
+  ["esmo-hereditary-crc", "ESMO guideline (ASCO-endorsed) on testing and surveillance for hereditary colorectal cancer syndromes.", "CRC tumour testing and syndrome surveillance."],
+  ["acg-liver-pregnancy", "ACG 2016 guideline on liver disease in pregnancy.", "Abnormal liver tests or known liver disease in pregnancy."],
+  ["sgo-neoadjuvant-ovarian", "SGO/ASCO 2016 guideline on neoadjuvant chemotherapy for stage IIIC–IV ovarian cancer.", "Choosing primary surgery or neoadjuvant chemotherapy."],
+  ["astro-endometrial", "ASTRO 2023 guideline on postoperative radiation therapy for endometrial cancer.", "Adjuvant planning after hysterectomy."]
+]) TOOL_INFO[id] = i(about, "Read the key recommendations.", ["Guideline summary, not a score"], when, "Check the full guideline for the strength of each recommendation.");
+for (const [id, src] of [["ped-hscore", "hscore"], ["ped-respiratory-score", "respiratory-score-asthma"], ["ped-chalice", "chalice"]]) TOOL_INFO[id] = TOOL_INFO[src];
+TOOL_INFO["map"] = i("MAP (mean arterial pressure) = (SBP + 2 × DBP) / 3.", "Enter systolic and diastolic BP.", ["≥ 60 mmHg: generally adequate perfusion", "Adult septic shock target ≥ 65 mmHg", "Children: age-specific targets"], "Haemodynamic monitoring and shock.", "Targets depend on age and the cause.");
+TOOL_INFO["mentzer"] = i("Mentzer index = MCV / RBC count.", "Enter MCV (fL) and RBC count (×10¹²/L).", ["< 13: thalassaemia trait more likely", "> 13: iron deficiency more likely", "13: indeterminate"], "Microcytic anaemia.", "Screening only; confirm with iron studies or haemoglobin electrophoresis.");
+TOOL_INFO["winters"] = i("Winters' formula: expected PaCO2 = 1.5 × HCO3 + 8 ± 2.", "Enter bicarbonate, and the measured PaCO2 to compare.", ["Within range: appropriate compensation", "Above: added respiratory acidosis", "Below: added respiratory alkalosis"], "Primary metabolic acidosis.", "Not valid for other primary disorders.");
+TOOL_INFO["sodium-deficit"] = i("Sodium deficit = total body water × (desired − current sodium); TBW = weight × 0.6 (child or adult male) or 0.5 (adult female).", "Choose sex and age group, then enter weight and sodium values.", ["Output: sodium deficit in mmol", "Raise sodium ≤ 8–10 mmol/L per 24 h"], "Planning hyponatraemia correction.", "Correct for hyperglycaemia first; hypertonic saline only for severe symptoms.");
+TOOL_INFO["parkland"] = i("Parkland formula: 4 mL × weight (kg) × %TBSA of lactated Ringer's over 24 h, half in the first 8 h from the burn.", "Enter weight and the partial- plus full-thickness TBSA.", ["Output: 24-h volume and hourly rates"], "Initial burn resuscitation.", "Starting guide only: titrate to urine output; children also need maintenance fluid.");
+TOOL_INFO["phoenix-sepsis"] = i("Phoenix Sepsis Score (2024): respiratory, cardiovascular, coagulation and neurological dysfunction in children with suspected infection.", "Choose age, support and vasoactives, then enter the worst values in the first 24 h; missing values score 0.", ["≥ 2 points: sepsis", "Sepsis with cardiovascular ≥ 1: septic shock", "Range 0–13"], "Children < 18 y with suspected infection.", "Replaces the 2005 paediatric SIRS-based definitions.");
+TOOL_INFO["ttkg"] = i("TTKG (transtubular potassium gradient) = (urine K × serum osm) / (serum K × urine osm).", "Enter urine and serum potassium and osmolality; add urine sodium to check validity.", ["Normal diet ≈ 8–9", "Hypokalaemia: < 3 non-renal, > 7 renal", "Hyperkalaemia: < 7 suggests low aldosterone effect"], "Working up hypo- or hyperkalaemia.", "Only valid if urine osm > serum osm and urine Na > 25; its creator now advises caution.");
+TOOL_INFO["aldrete"] = i("Modified Aldrete Score (MAS): activity, respiration, circulation, consciousness and SpO2, each 0–2; PARSAP adds 5 ambulatory items.", "Choose each MAS item; add the PARSAP items for day-case discharge.", ["MAS ≥ 9: Phase II / ward", "PARSAP ≥ 18: discharge home"], "Recovery after anaesthesia.", "Thresholds vary by institution; check pain, PONV and bleeding separately.");
+TOOL_INFO["wound-closure"] = i("Wound closure classification: primary, secondary or tertiary (delayed primary) intention.", "Choose the description that fits the wound.", ["Clean: primary", "Tissue loss: secondary", "Contaminated: tertiary"], "Open, especially traumatic, wounds.", "Surgeon judgement guides type and timing.");
+for (const id of ["cockcroft-gault", "steroid-conversion", "cows", "winters", "pawss", "acetaminophen-nac", "cage", "pgcs", "wat-1", "bam", "dast-10", "crafft"]) TOOL_INFO[`tox-${id}`] = TOOL_INFO[id];
+TOOL_INFO["qtc"] = i("QTc corrects the QT interval for heart rate: Bazett QT/√RR, Fridericia QT/∛RR, Framingham QT + 154 × (1 − RR), Hodges QT + 1.75 × (HR − 60).", "Enter heart rate and QT (ms), then choose the formula and sex; all four are shown.", ["Normal: ≤ 450 ms men, ≤ 460 ms women", "> 500 ms: high torsades risk", "< 350 ms: short QT"], "QT-prolonging drugs, overdose, electrolyte disturbance.", "Bazett is inaccurate at fast or slow rates; with QRS > 120 ms use the JT interval.");
+TOOL_INFO["mme"] = i("MME (morphine milligram equivalents) = dose × doses per day × CDC 2022 conversion factor, summed across opioids.", "Choose up to three opioids and enter dose and doses per day (fentanyl patch: mcg/h only).", ["≥ 50 MME/day: increased overdose risk", "≥ 90 MME/day: substantially higher risk"], "Assessing opioid overdose risk.", "Not for converting between opioids; buprenorphine is excluded.");
+TOOL_INFO["gcs"] = i("GCS (Glasgow Coma Scale) = eye (1–4) + verbal (1–5) + motor (1–6).", "Choose the best response for each component; mark not testable when needed.", ["13–15: mild", "9–12: moderate", "3–8: severe"], "Reduced consciousness, head injury, poisoning.", "Report components; a low GCS from opioids or sedatives may be reversible.");
+TOOL_INFO["serum-osmolality"] = i("Calculated osmolarity = 2 × Na + glucose/18 + BUN/2.8 (+ ethanol/3.7); osmolal gap = measured − calculated.", "Enter sodium, glucose and BUN; add ethanol and measured osmolality for the gap.", ["Normal osmolality about 275–295", "Gap > 10: unmeasured osmoles"], "Suspected toxic alcohol ingestion.", "A normal gap does not exclude toxic alcohols.");
+TOOL_INFO["anion-gap"] = i("Anion gap = Na − (Cl + HCO3); albumin-corrected AG = AG + 2.5 × (4 − albumin); delta ratio = (AG − 12)/(24 − HCO3).", "Enter sodium, chloride and bicarbonate; add albumin (and potassium if your lab includes it).", ["Normal about 3–11", "> 12: high anion gap acidosis", "Delta ratio < 0.4 NAGMA, 0.8–2 pure HAGMA, > 2 added alkalosis"], "Metabolic acidosis, poisoning.", "Reference ranges vary by analyser.");
+TOOL_INFO["maddrey"] = i("Maddrey DF = 4.6 × (patient PT − control PT) + bilirubin (mg/dL).", "Enter patient and control prothrombin times and bilirubin.", ["< 32: mild–moderate", "≥ 32: severe; consider steroids"], "Alcoholic hepatitis.", "Reassess steroid response at day 7 with the Lille model.");
+TOOL_INFO["abg-analyzer"] = i("Stepwise ABG interpretation: pH, primary disorder, expected compensation, anion gap and A–a gradient.", "Enter pH, PaCO2 and HCO3; add electrolytes, albumin, PaO2, FiO2 and age as available.", ["pH < 7.35 acidaemia; > 7.45 alkalaemia", "Compensation outside range: mixed disorder"], "Any blood gas, including poisoning.", "Interpret with the clinical picture.");
+TOOL_INFO["lille"] = i("Lille model: logistic score from age, albumin, day 0 and day 7 bilirubin, creatinine and PT.", "Enter day 0 values and the day 7 bilirubin.", ["< 0.45: steroid responder", "≥ 0.45: non-responder; consider stopping steroids"], "Day 7 of steroids for severe alcoholic hepatitis.", "Albumin in g/L, bilirubin in µmol/L.");
+TOOL_INFO["ciwa-b"] = i("CIWA-B: 17 patient-rated and 3 observer-rated items, each 0–4 (item 12 reverse-scored).", "Choose an answer for each item.", ["1–20 mild", "21–40 moderate", "41–60 severe", "61–80 very severe"], "Benzodiazepine withdrawal and tapering.", "Serial scores matter more than one score.");
+TOOL_INFO["carg-tt"] = i("CARG-TT (Cancer and Aging Research Group Chemotherapy Toxicity Tool): 11 weighted items predicting grade 3–5 chemotherapy toxicity.", "Tick each item that applies.", ["0–5 low (30%)", "6–9 intermediate (52%)", "10–23 high (83%)"], "Patients ≥ 65 starting chemotherapy.", "Supports, not replaces, geriatric assessment.");
+TOOL_INFO["kings-college"] = i("King's College Criteria: pH < 7.30, or INR > 6.5 + creatinine > 3.4 mg/dL + grade III–IV encephalopathy; modified lactate criteria.", "Enter pH, INR, creatinine and encephalopathy grade; add lactates if available.", ["Met: refer urgently for transplant", "Not met: reassess serially"], "Acetaminophen-induced acute liver failure.", "High specificity, modest sensitivity.");
+TOOL_INFO["phenytoin-correction"] = i("Corrected phenytoin = measured / (0.2 × albumin + 0.1); with CrCl < 10 or dialysis use 0.1 × albumin.", "Enter the measured level and albumin, and choose renal status.", ["Therapeutic 10–20 mcg/mL", "> 20 toxicity signs"], "Phenytoin levels with low albumin or renal failure.", "Free levels are more reliable in critical illness.");
+TOOL_INFO["ort"] = i("ORT (Opioid Risk Tool): 10 risk factors weighted by sex.", "Choose sex and tick each factor present.", ["0–3 low", "4–7 moderate", "≥ 8 high"], "Before long-term opioid therapy.", "Scale monitoring to risk; consider ORT-OUD.");
+TOOL_INFO["abic"] = i("ABIC = age × 0.1 + bilirubin × 0.08 + INR × 0.8 + creatinine × 0.3.", "Enter age, bilirubin (mg/dL), INR and creatinine (mg/dL).", ["< 6.71 low", "6.71–8.99 intermediate", "≥ 9 high"], "Alcoholic hepatitis prognosis.", "90-day survival estimates.");
+TOOL_INFO["antivenom-crofab"] = i("CroFab (FabAV) unified algorithm for North American pit viper envenomation.", "Choose the current situation to see the vial dose.", ["Initial 4–6 vials (8–12 severe)", "Maintenance 2 vials q6h × 3"], "Crotalid snakebite.", "Not weight-based; Anavip dosing differs. Contact poison control.");
+TOOL_INFO["atropine-dosing"] = i("Atropine: initial bolus, doubling every 5 min until atropinised, then an infusion of 10–20% of the loading dose per hour.", "Choose patient type, enter weight (child), the previous dose and whether atropinised.", ["Endpoint: dry chest, HR > 80, SBP > 80"], "Organophosphate or carbamate poisoning.", "Give pralidoxime for organophosphates; watch for atropine toxicity.");
+TOOL_INFO["crash"] = i("CRASH score: hematologic (DBP, IADL, LDH, chemotox) and non-hematologic (ECOG, MMSE, MNA, chemotox) subscores.", "Choose each item, with chemotox from the MAX2 index.", ["Combined 0–3 low … ≥ 10 high"], "Patients ≥ 70 starting chemotherapy.", "Chemotox must come from the published MAX2 table.");
+TOOL_INFO["digifab"] = i("DigiFab vials = mg ingested × 0.8 / 0.5, or level (ng/mL) × weight / 100; empiric 10 (acute) or 6 (chronic adult) vials.", "Choose the scenario and enter the amount or level and weight.", ["1 vial = 40 mg, binds about 0.5 mg digoxin"], "Life-threatening digoxin toxicity.", "Levels are uninterpretable after Fab; monitor K+.");
+TOOL_INFO["dire"] = i("DIRE score: Diagnosis, Intractability, Risk (4 items) and Efficacy, each 1–3.", "Choose one option for each item.", ["7–13: not a suitable candidate", "14–21: may be a good candidate"], "Considering long-term opioid therapy.", "Clinical judgement still applies.");
+TOOL_INFO["ethanol-estimate"] = i("Peak level (mg/dL) = grams ingested × 100 / (Vd × weight); grams = volume × % × density.", "Choose the alcohol and enter volume, concentration and weight.", ["Ethanol ≥ 80 mg/dL: US driving limit", "Methanol or ethylene glycol ≥ 20 mg/dL: fomepizole"], "Estimating levels after ingestion.", "Worst-case estimate assuming no metabolism.");
+TOOL_INFO["fomepizole"] = i("Fomepizole: 15 mg/kg load, 10 mg/kg q12h × 4, then 15 mg/kg q12h; every 4 h during haemodialysis.", "Enter weight, dose number and dialysis status.", ["Continue until level < 20 mg/dL and asymptomatic"], "Methanol or ethylene glycol poisoning.", "Add folate (methanol) or thiamine and pyridoxine (ethylene glycol).");
+TOOL_INFO["gahs"] = i("GAHS (Glasgow Alcoholic Hepatitis Score): age, WBC, urea, INR and bilirubin, scored 1–3.", "Choose a range for each item.", ["< 9: lower risk", "≥ 9: high risk; steroids benefit if DF ≥ 32"], "Alcoholic hepatitis.", "Range 5–12.");
+TOOL_INFO["gmaws"] = i("GMAWS: tremor, sweating, hallucinations, orientation and agitation, each 0–2.", "Choose each item at every assessment.", ["0: none", "1–3: diazepam 10 mg", "4–8: diazepam 20 mg", "9–10: senior review"], "Symptom-triggered alcohol withdrawal treatment.", "Escalate for persistent high scores or unstable vital signs.");
+TOOL_INFO["hiet"] = i("HIET: regular insulin 1 unit/kg bolus then 1 unit/kg/h (up to about 10), with dextrose 0.5 g/kg/h and potassium replacement.", "Enter weight, glucose and potassium.", ["Glucose target 100–250 mg/dL", "K+ target 2.8–3.5"], "Calcium channel blocker or beta-blocker overdose with shock.", "Frequent glucose checks; dextrose may be needed for 24 h after.");
+TOOL_INFO["naloxone-drip"] = i("Naloxone infusion = two-thirds of the effective bolus dose per hour.", "Enter the bolus that reversed respiratory depression and the infusion concentration.", ["Rebolus half the dose at about 15 min"], "Long-acting opioid overdose.", "Titrate to breathing, not consciousness; avoid precipitating withdrawal.");
+TOOL_INFO["ort-oud"] = i("ORT-OUD (Revised Opioid Risk Tool): 9 yes/no items, 1 point each.", "Tick each item that applies.", ["0–2 low", "≥ 3 high"], "Opioid use disorder risk in chronic pain.", "Drops the sex weighting of the original ORT.");
+// Neurology
+for (const id of ["steroid-conversion", "gcs", "pecarn-head", "sodium-correction-rate", "ich-score", "mrs", "nexus-head-ct", "berg-balance", "sjogren-acr-eular", "abbey-pain", "abc-2", "aspects", "ascod", "brain-met-velocity", "catch", "chalice", "chip-rule", "capd", "fast-ed", "func-score", "go-far", "hat-score", "ice-score", "icans", "infant-scalp-score", "iwg2-alzheimer", "katz-adl", "mcdonald-2017", "denver-bcvi", "ndi", "nincds-adrda", "painad", "uc-davis-head", "pgcs", "nexus-ii-peds", "pednihss", "phenytoin-correction", "mcdonald-2010", "sins", "stanford-sleepiness", "west-haven"]) TOOL_INFO[`neuro-${id}`] = TOOL_INFO[id];
+TOOL_INFO["cha2ds2-vasc"] = i("CHA₂DS₂-VASc: CHF, hypertension, age (65–74 = 1, ≥ 75 = 2), diabetes, prior stroke/TIA (2), vascular disease and female sex (1).", "Choose age and sex, then tick each condition.", ["0 (men) / 1 (women): no anticoagulation", "1 (men) / 2 (women): consider anticoagulation", "≥ 2 (men) / ≥ 3 (women): anticoagulate"], "Non-valvular atrial fibrillation.", "Not for valvular AF or mechanical valves. Weigh with bleeding risk (HAS-BLED).");
+TOOL_INFO["nihss"] = i("NIHSS: 15 items (consciousness, gaze, fields, face, limbs, ataxia, sensation, language, dysarthria, neglect); 0–42.", "Score what the patient does on first attempt, item by item.", ["0 none", "1–4 minor", "5–15 moderate", "16–20 moderate-severe", "21–42 severe"], "Acute stroke assessment and monitoring.", "Under-weights posterior circulation strokes. A rise of ≥ 4 means deterioration.");
+TOOL_INFO["has-bled"] = i("HAS-BLED: 9 risk factors, 1 point each.", "Tick each factor present.", ["0–2 low-moderate", "≥ 3 high bleeding risk"], "AF patients on or starting anticoagulation.", "Use to fix modifiable risks, not to withhold anticoagulation.");
+TOOL_INFO["cha2ds2-va"] = i("CHA₂DS₂-VA: CHA₂DS₂-VASc without the sex category (ESC 2024).", "Choose age, then tick each condition.", ["0 low", "1 consider anticoagulation", "≥ 2 anticoagulate"], "Atrial fibrillation stroke risk.", "Not for mechanical valves or moderate-severe mitral stenosis.");
+TOOL_INFO["abcd2"] = i("ABCD²: age, BP, clinical features, duration and diabetes; 0–7.", "Tick or choose each item.", ["0–3 low", "4–5 moderate", "6–7 high"], "Suspected TIA.", "Do not use alone to decide discharge (ACEP).");
+TOOL_INFO["canadian-ct-head"] = i("Canadian CT Head Rule: 5 high-risk and 2 medium-risk factors.", "Tick exclusions first, then risk factors.", ["Any high-risk factor: CT (neurosurgical risk)", "Any medium-risk: CT", "None: no CT"], "Minor head injury, GCS 13–15, age ≥ 16.", "Not for anticoagulated patients or those with seizures.");
+TOOL_INFO["barthel"] = i("Barthel Index: 10 ADL items scored in 5-point steps; 0–100.", "Choose what the patient actually does.", ["0–20 total", "21–60 severe", "61–90 moderate", "91–99 slight dependence", "100 independent"], "Stroke and rehabilitation.", "Ceiling effect: 100 does not mean living alone is safe.");
+TOOL_INFO["bfcrs"] = i("Bush-Francis: 23 items; the first 14 form the screen.", "Rate each item from examination.", ["Screen: ≥ 2 of items 1–14 positive = catatonia likely", "Total: severity (0–69)"], "Suspected catatonia.", "Exclude NMS and other medical causes; consider a lorazepam challenge.");
+TOOL_INFO["urine-protein-estimate"] = i("Spot urine protein ÷ creatinine (both mg/dL) ≈ grams of protein per day.", "Enter both spot values.", ["< 0.15 normal", "0.15–0.5 low-grade", "0.5–3.5 significant", "> 3.5 nephrotic range"], "Estimating proteinuria without a 24-h collection.", "Less accurate with very high or low muscle mass.");
+TOOL_INFO["rope"] = i("RoPE: absence of hypertension, diabetes, prior stroke/TIA and smoking, cortical infarct, and younger age; 0–10.", "Tick each item and choose age.", ["0–3: PFO likely incidental", "7–10: PFO likely causal"], "Cryptogenic stroke with PFO.", "Use with PASCAL to decide on closure.");
+TOOL_INFO["chads2"] = i("CHADS₂: CHF, hypertension, age ≥ 75, diabetes (1 each), stroke/TIA (2).", "Tick each item.", ["0 low", "1 moderate", "≥ 2 high"], "AF stroke risk.", "Superseded by CHA₂DS₂-VASc / CHA₂DS₂-VA.");
+TOOL_INFO["canadian-cspine"] = i("Canadian C-Spine Rule: high-risk factors, low-risk factors, then active neck rotation.", "Tick factors in order.", ["High-risk factor: image", "No low-risk factor: image", "Cannot rotate 45°: image", "Otherwise: no imaging"], "Alert (GCS 15), stable trauma patients ≥ 16 y.", "Not for penetrating trauma, paralysis or known spine disease.");
+TOOL_INFO["canadian-syncope"] = i("Canadian Syncope Risk Score: 9 clinical, ECG and lab items; −3 to 11.", "Tick each item and choose the ED diagnosis.", ["≤ −2 very low", "−1 to 0 low", "1–3 medium", "4–5 high", "≥ 6 very high"], "Adults with syncope in the ED.", "Excludes patients with clear non-syncopal causes.");
+TOOL_INFO["moca"] = i("MoCA: 7 cognitive domains, total 30, +1 for ≤ 12 years of education.", "Enter each domain score.", ["≥ 26 normal", "18–25 mild", "10–17 moderate", "< 10 severe"], "Screening for mild cognitive impairment.", "Requires official training; screening only.");
+TOOL_INFO["nexus-cspine"] = i("NEXUS: no midline tenderness, deficit, altered consciousness, intoxication or distracting injury.", "Tick any criterion present.", ["Any present: image", "None: no imaging"], "Blunt trauma, suspected C-spine injury.", "Lower sensitivity in older adults.");
+TOOL_INFO["four-score"] = i("FOUR: eye, motor, brainstem and respiration, each 0–4; total 0–16.", "Choose each component.", ["Lower = deeper coma", "0 = consider brain death evaluation"], "Coma, including intubated patients.", "No validated cut-offs; follow trends.");
+TOOL_INFO["ischemic-stroke-collection"] = i("A list of the stroke tools in this module, grouped by stage of care.", "Search a tool name to open it.", ["Recognition", "Severity", "Treatment", "Prognosis", "Aetiology"], "Navigating stroke tools.", "Reference only.");
+TOOL_INFO["2helps2b"] = i("2HELPS2B: 6 EEG and clinical features; B(I)RDs score 2.", "Tick each feature.", ["0: < 5% seizure risk", "1: 12%", "2: 27%", "≥ 3: ≥ 50%"], "Deciding cEEG duration.", "Validated in hospitalised adults on cEEG.");
+TOOL_INFO["six-mwd"] = i("Enright equations: men 7.57×ht − 5.02×age − 1.76×wt − 309; women 2.11×ht − 2.29×wt − 5.78×age + 667.", "Choose sex, enter age, height, weight and optionally the distance walked.", ["Below LLN (predicted − 153 m men / − 139 m women) = reduced"], "Adults 40–80.", "Test protocol strongly affects results.");
+TOOL_INFO["aims"] = i("AIMS: 7 body areas rated 0–4, plus 3 global items.", "Rate each area after the standard examination.", ["≥ 2 in two areas or ≥ 3 in one: probable TD"], "Patients on antipsychotics.", "Repeat regularly; global items are recorded, not totalled.");
+TOOL_INFO["arc-hbr"] = i("ARC-HBR: 12 major and 6 minor criteria.", "Tick each criterion present.", ["≥ 1 major or ≥ 2 minor: high bleeding risk"], "Patients undergoing PCI.", "Consensus definition; guides DAPT duration.");
+TOOL_INFO["brain-mets-guideline"] = i("Guideline summary on antiseizure prophylaxis and steroids for brain metastases.", "Read the recommendations.", ["No seizures: no prophylaxis", "Symptoms: dexamethasone, lowest effective dose"], "Adults with brain metastases.", "Reference only.");
+TOOL_INFO["astral"] = i("ASTRAL: age/5 + NIHSS + delay > 3 h (2) + visual field defect (2) + abnormal glucose (1) + impaired consciousness (3).", "Enter age and NIHSS, tick the rest.", ["≥ 31: high chance of poor 90-day outcome"], "Acute ischaemic stroke prognosis.", "Not for treatment decisions.");
+TOOL_INFO["atria-bleeding"] = i("ATRIA bleeding: anaemia 3, severe renal disease 3, age ≥ 75 2, prior bleed 1, hypertension 1.", "Tick each item.", ["0–3 low", "4 intermediate", "5–10 high"], "AF patients on warfarin.", "Derived on warfarin, not DOACs.");
+TOOL_INFO["atria-stroke"] = i("ATRIA stroke: age points depend on prior stroke; plus female, diabetes, CHF, hypertension, proteinuria, eGFR < 45.", "Tick prior stroke, choose age, tick the rest.", ["0–5 low", "6 moderate", "7–15 high"], "AF stroke risk.", "Better calibrated than CHADS₂ in some cohorts.");
+TOOL_INFO["awol"] = i("AWOL: age ≥ 80, cannot spell WORLD backward, not fully oriented, moderate or worse illness severity.", "Tick each item.", ["0–1 lower risk", "≥ 2 high delirium risk"], "Medical inpatients at admission.", "A screening tool, not diagnostic.");
+TOOL_INFO["bjh-dysphagia"] = i("BJH-SDS: GCS, facial, tongue and palatal weakness, then a 3 oz water swallow.", "Tick any failed item.", ["Any fail: nil by mouth and SLP", "All pass: diet"], "Acute stroke before oral intake.", "Silent aspiration may be missed.");
+TOOL_INFO["bps"] = i("BPS: facial expression, upper limbs, ventilator compliance, each 1–4; 3–12.", "Choose each behaviour.", ["3 none", "≥ 6 unacceptable pain"], "Intubated, sedated adults.", "Not for paralysed patients.");
+TOOL_INFO["boston-syncope"] = i("Boston criteria: 8 groups of high-risk features.", "Tick any present.", ["Any: not low risk", "None: low risk"], "ED syncope.", "Single-centre derivation.");
+TOOL_INFO["cts-6"] = i("CTS-6: 6 history and exam findings with weighted points; 0–26.", "Tick each finding.", ["≥ 12: CTS likely"], "Suspected carpal tunnel syndrome.", "Clinical tool; nerve conduction studies remain the reference.");
+TOOL_INFO["cpp"] = i("CPP = MAP − ICP.", "Enter MAP (or SBP and DBP) and ICP.", ["< 60 ischaemia risk", "60–70 target in severe TBI"], "Patients with ICP monitoring.", "Zero the transducer at the tragus.");
+TOOL_INFO["cp-sss"] = i("CP-SSS: gaze deviation (2), LOC questions/commands (1), arm weakness (1).", "Tick each finding.", ["≥ 2: LVO likely"], "Prehospital triage.", "Not a substitute for imaging.");
+TOOL_INFO["cam-icu"] = i("CAM-ICU: acute or fluctuating course AND inattention AND (altered RASS or disorganised thinking).", "Choose RASS and tick features.", ["Positive: delirium", "RASS −4/−5: cannot assess"], "ICU patients.", "Screen every shift.");
+TOOL_INFO["ivt-contraindications"] = i("Eligibility criteria plus absolute and relative contraindications to IV thrombolysis.", "Tick eligibility, then any contraindication.", ["Absolute: do not treat", "Relative: case-by-case", "None: eligible"], "Acute ischaemic stroke within 4.5 h.", "Checklist aid; follow local protocol.");
+TOOL_INFO["acep-psych"] = i("ACEP 2017 clinical policy summary.", "Read the recommendations.", ["Medical clearance", "Suicide risk", "Agitation"], "Adult psychiatric patients in the ED.", "Reference only.");
+TOOL_INFO["acep-asymptomatic-bp"] = i("ACEP 2013 clinical policy summary.", "Read the recommendations.", ["No routine tests", "No routine treatment", "Follow-up"], "Asymptomatic elevated BP in the ED.", "Reference only.");
+TOOL_INFO["acep-headache"] = i("ACEP 2019 clinical policy summary.", "Read the recommendations.", ["Ottawa SAH Rule", "CT within 6 h", "LP or CTA"], "Acute headache in the ED.", "Reference only.");
+TOOL_INFO["acep-tia"] = i("ACEP 2016 clinical policy summary.", "Read the recommendations.", ["Do not rely on ABCD² alone", "Imaging", "Rapid protocols"], "Suspected TIA in the ED.", "Reference only.");
+TOOL_INFO["acep-mild-tbi"] = i("ACEP 2023 clinical policy summary.", "Read the recommendations.", ["Canadian CT Head Rule", "Anticoagulated patients", "Postconcussive syndrome"], "Mild TBI in the ED.", "Reference only.");
+TOOL_INFO["acep-seizure"] = i("ACEP 2024 clinical policy summary.", "Read the recommendations.", ["First seizure", "Benzodiazepine-refractory", "Disposition"], "Adult seizures in the ED.", "Reference only.");
+TOOL_INFO["ms-disease-steps"] = i("Disease Steps: 0–6 based on ambulation, plus U.", "Choose the step.", ["0–2 no aid", "3–4 cane", "5 bilateral support", "6 wheelchair"], "Multiple sclerosis.", "Ambulation only.");
+TOOL_INFO["dapt-score"] = i("DAPT score: age (−2 to 0) plus 8 clinical and stent factors; −2 to 10.", "Choose age and tick each factor.", ["< 2: prolonged DAPT not recommended", "≥ 2: prolonged DAPT favourable"], "12 months after PCI without events.", "Not for patients with bleeding or ischaemic events in the first year.");
+TOOL_INFO["delta-p"] = i("DELTA-P: bulbar weakness, erectile dysfunction, weight loss, tobacco, age ≥ 50, Karnofsky ≤ 60.", "Tick each item.", ["0–1 low", "≥ 3 high SCLC risk"], "Lambert-Eaton myasthenic syndrome.", "Use with SOX antibodies and imaging.");
+TOOL_INFO["egsys"] = i("EGSYS: 6 weighted items; −2 to 12.", "Tick each item.", ["≥ 3: cardiac syncope likely"], "Syncope work-up.", "Derived in ED syncope cohorts.");
+TOOL_INFO["esus"] = i("ESUS: non-lacunar infarct, no ≥ 50% stenosis, no cardioembolic source, no other cause.", "Tick each criterion met.", ["All four: ESUS"], "Cryptogenic stroke classification.", "Requires the minimum work-up.");
+TOOL_INFO["face-drops"] = i("FACE DROPS: 7 weighted features.", "Tick each feature.", ["≤ 4 Bell palsy likely", "≥ 5 Lyme likely"], "Facial palsy in Lyme-endemic areas.", "Confirm with serology.");
+TOOL_INFO["fisher-sah"] = i("Fisher grade 1–4 from blood pattern on initial CT.", "Choose the grade.", ["3: highest vasospasm risk"], "Aneurysmal SAH.", "Modified Fisher is preferred.");
+TOOL_INFO["garfield-af"] = i("GARFIELD-AF Cox models for death, stroke/SE and major bleeding.", "Enter all inputs.", ["Risks at 6 months, 1 and 2 years"], "Newly diagnosed AF.", "Approximation of the published model.");
+TOOL_INFO["gcs-pupils"] = i("GCS-P = GCS − pupil reactivity score (0–2); 1–15.", "Choose E, V, M and unreactive pupils.", ["Lower = higher mortality"], "TBI prognosis.", "Mortality is interpolated from the published curve.");
+TOOL_INFO["gi-gpa"] = i("GI-GPA: KPS (0–2), age, extracranial metastases, number of brain metastases; 0–4.", "Choose each item.", ["0–1: 3 months", "3.5–4: 13 months median survival"], "GI cancer with brain metastases.", "Population estimates.");
+TOOL_INFO["ham-d"] = i("HAM-D 17: items scored 0–4 or 0–2; 0–52.", "Rate each item from interview.", ["0–7 normal", "8–13 mild", "14–18 moderate", "19–22 severe", "≥ 23 very severe"], "Depression severity and response.", "Clinician-rated.");
+TOOL_INFO["hints"] = i("HINTS: head impulse, nystagmus, test of skew.", "Choose each result.", ["Any worrying sign: central cause"], "Acute continuous vertigo with nystagmus.", "Requires training; not for episodic vertigo.");
+TOOL_INFO["hunt-hess"] = i("Hunt & Hess grade 1–5 from clinical status.", "Choose the grade; tick serious systemic disease.", ["1–3 good grade", "4–5 poor grade"], "Aneurysmal SAH.", "Historical mortality figures.");
+TOOL_INFO["impact-tbi"] = i("IMPACT core, extended and lab logistic models.", "Choose model and enter inputs.", ["6-month mortality", "Unfavourable outcome"], "Moderate-severe TBI (GCS ≤ 12).", "Population estimates; coefficients approximate the published models.");
+TOOL_INFO["jones-arf"] = i("Revised Jones criteria (AHA 2015).", "Choose population risk and tick findings.", ["2 major, or 1 major + 2 minor, with GAS evidence"], "Suspected acute rheumatic fever.", "Criteria differ by population risk.");
+TOOL_INFO["lams"] = i("LAMS: facial droop (0–1), arm drift (0–2), grip (0–2); 0–5.", "Choose each item.", ["≥ 4: LVO likely"], "Prehospital stroke triage.", "Not a substitute for imaging.");
+TOOL_INFO["midas"] = i("MIDAS: days lost over 3 months across 5 questions.", "Enter days for each question.", ["0–5 I", "6–10 II", "11–20 III", "≥ 21 IV"], "Migraine disability.", "Recall bias.");
+TOOL_INFO["mtoq-4"] = i("mTOQ-4: 4 items scored 0–2; 0–8.", "Choose each answer.", ["0 very poor", "1–5 poor", "6–7 moderate", "8 maximal"], "Acute migraine treatment efficacy.", "");
+TOOL_INFO["mbig"] = i("mBIG: categories 1–3 from clinical and CT findings.", "Tick findings.", ["1: ED observation", "2: admit 24–48 h", "3: neurosurgery"], "TBI with intracranial injury.", "Follow local protocols.");
+TOOL_INFO["mfis"] = i("MFIS: 21 items 0–4; physical, cognitive and psychosocial subscales; 0–84.", "Choose frequency over the past 4 weeks.", ["≥ 38 significant fatigue"], "Fatigue in MS.", "");
+TOOL_INFO["modified-fisher"] = i("Modified Fisher grade 0–4 from SAH thickness and IVH.", "Choose SAH and tick IVH.", ["Higher = higher vasospasm risk"], "Aneurysmal SAH.", "");
+TOOL_INFO["hoehn-yahr"] = i("Modified Hoehn and Yahr stages 0–5.", "Choose the stage.", ["≥ 3: postural instability"], "Parkinson's disease.", "Motor staging only.");
+TOOL_INFO["mnihss"] = i("mNIHSS: 11 items of the NIHSS; 0–31.", "Score each item.", ["Higher = more severe"], "Stroke severity.", "");
+TOOL_INFO["mrs-9q"] = i("mRS-9Q: 9 yes/no questions that assign an mRS grade.", "Tick each yes.", ["0–2 good outcome", "3–5 dependence"], "Structured mRS assessment.", "");
+TOOL_INFO["msoar"] = i("Modified SOAR: stroke type, Oxfordshire class, age, pre-stroke mRS, NIHSS; 0–9.", "Choose each item.", ["Higher = higher early mortality"], "Acute stroke.", "Not for treatment decisions.");
+TOOL_INFO["mg-adl"] = i("MG-ADL: 8 items 0–3; 0–24.", "Choose each item.", ["0–1 minimal symptoms", "≥ 2-point change meaningful"], "Myasthenia gravis.", "Patient-reported.");
+TOOL_INFO["mgfa"] = i("MGFA classes I–V with subclasses a/b.", "Choose class and subclass.", ["V = intubation"], "Myasthenia gravis.", "Not for response to treatment.");
+TOOL_INFO["neuropathic-pain-scale"] = i("NPS: 10 pain qualities rated 0–10.", "Enter each rating.", ["Higher = more severe"], "Neuropathic pain.", "No diagnostic cut-off.");
+TOOL_INFO["new-orleans-head"] = i("New Orleans: 7 criteria.", "Tick any present.", ["Any: CT"], "Minor head injury with GCS 15.", "Low specificity.");
+TOOL_INFO["oesil"] = i("OESIL: 4 items, 1 point each.", "Tick each item.", ["≥ 2: high 12-month mortality"], "Syncope.", "");
+TOOL_INFO["ottawa-sah"] = i("Ottawa SAH Rule: 6 criteria.", "Tick any present.", ["Any: investigate", "None: ruled out"], "Alert patients with acute non-traumatic headache.", "Not for new deficits, prior aneurysm or recurrent headaches.");
+TOOL_INFO["onls"] = i("ONLS: arm 0–5 + leg 0–7; 0–12.", "Choose each grade.", ["Higher = more limitation"], "Peripheral neuropathy.", "");
+TOOL_INFO["pascal"] = i("PASCAL: RoPE score plus high-risk PFO features.", "Enter RoPE and tick high-risk features.", ["Unlikely", "Possible", "Probable"], "PFO closure decisions.", "");
+TOOL_INFO["phases"] = i("PHASES: population, hypertension, age, size, earlier SAH, site.", "Choose or tick each item.", ["5-year rupture risk 0.4% to 17.8%"], "Unruptured intracranial aneurysm.", "");
+TOOL_INFO["pre-score"] = i("PRE = age + 2 × NIHSS − 10 × ASPECTS.", "Enter age, NIHSS and ASPECTS.", ["≥ 50: unlikely to benefit"], "Anterior circulation LVO.", "Adjunct only.");
+TOOL_INFO["plan-score"] = i("PLAN: preadmission comorbidities, level of consciousness, age, neurological deficits.", "Tick items and enter age.", ["Higher = higher mortality and dependency"], "Ischaemic stroke.", "Not for treatment decisions.");
+TOOL_INFO["race-scale"] = i("RACE: face, arm, leg, gaze, aphasia or agnosia; 0–9.", "Choose each item and the side.", ["≥ 5: LVO likely"], "Prehospital stroke triage.", "");
+TOOL_INFO["rcvs2"] = i("RCVS₂: thunderclap 5, carotid involvement −2, trigger 3, female 1, SAH 1.", "Tick each item.", ["≤ 2 unlikely", "≥ 5 RCVS likely"], "Intracranial vasoconstriction.", "");
+TOOL_INFO["rosier"] = i("ROSIER: 5 stroke features (+1) and 2 mimic features (−1).", "Tick each item.", ["≥ 1 stroke likely"], "ED stroke recognition.", "Check glucose first.");
+TOOL_INFO["alsfrs-r"] = i("ALSFRS-R: 12 items 0–4; 0–48.", "Choose each item.", ["Progression = (48 − score) / months"], "ALS.", "");
+TOOL_INFO["rass"] = i("RASS: +4 to −5.", "Observe, then voice, then physical stimulus.", ["0 to −2: usual ICU target"], "ICU sedation.", "");
+TOOL_INFO["rose-syncope"] = i("ROSE: BRACES criteria.", "Tick any present.", ["Any: high risk"], "ED syncope.", "");
+TOOL_INFO["sf-syncope"] = i("San Francisco Syncope Rule: CHESS.", "Tick any present.", ["Any: not low risk"], "ED syncope.", "Lower sensitivity on external validation.");
+TOOL_INFO["schwab-england"] = i("Schwab and England: 0–100% independence.", "Choose the level.", ["Higher = more independent"], "Parkinson's disease.", "");
+TOOL_INFO["sich-score"] = i("sICH: NCCT category, age, sex, hypertension/coagulopathy; 0–6.", "Choose or tick each item.", ["≥ 3: consider catheter angiography"], "Non-traumatic ICH.", "");
+TOOL_INFO["sedan"] = i("SEDAN: glucose, early infarct signs, hyperdense artery, age, NIHSS; 0–6.", "Choose or tick each item.", ["Higher = higher sICH risk"], "Before IV thrombolysis.", "Not for withholding treatment.");
+TOOL_INFO["setscore"] = i("SETscore: neurological, organ function and procedural items; 0–48.", "Tick each item.", ["> 10: tracheostomy likely"], "Ventilated neurocritical care patients.", "");
+TOOL_INFO["mfis-5"] = i("Shortened MFIS: 5 items 0–4; 0–20.", "Choose each answer.", ["Higher = more fatigue impact"], "Fatigue in MS.", "");
+TOOL_INFO["sms-motor"] = i("SMS: obeys 2, localises 1, withdraws or worse 0.", "Choose the best motor response.", ["< 2: high risk"], "Head trauma.", "");
+TOOL_INFO["slics"] = i("SLICS: morphology, discoligamentous complex, neurological status; 0–10.", "Choose each item.", ["< 4 non-operative", "≥ 5 operative"], "Subaxial cervical injury.", "");
+TOOL_INFO["sudbury-vertigo"] = i("Sudbury: 7 weighted factors; −5 to 17.", "Tick each item.", ["< 5 low", "5–8 moderate", "> 8 high"], "ED vertigo.", "");
+TOOL_INFO["tnk-dosing"] = i("Tenecteplase 0.25 mg/kg, max 25 mg, single bolus.", "Enter weight.", ["Dose in mg and mL"], "Acute ischaemic stroke.", "Check contraindications.");
+TOOL_INFO["tdn-grade"] = i("TDN: therapy (T0–T4), disability (D0–D3), new neuro deficit (N).", "Choose therapy and tick disability items.", ["Higher = more severe adverse event"], "Complication grading.", "");
+TOOL_INFO["tlics"] = i("TLICS: morphology, neurology, PLC; 0–10.", "Choose each item.", ["≤ 3 non-operative", "≥ 5 operative"], "Thoracolumbar injury.", "");
+TOOL_INFO["thrive"] = i("THRIVE: age, NIHSS and chronic diseases; 0–9. THRIVE-c adds LVO, ASPECTS and EVT.", "Enter inputs.", ["0–2 good", "3–5 intermediate", "6–9 poor prognosis"], "Ischaemic stroke.", "Prognosis only.");
+TOOL_INFO["tpa-dosing"] = i("Alteplase 0.9 mg/kg, max 90 mg; 10% bolus, 90% over 60 min.", "Enter weight.", ["Bolus and infusion doses"], "Acute ischaemic stroke.", "Check contraindications.");
+TOOL_INFO["triss"] = i("TRISS: logistic model from RTS, ISS and age by blunt or penetrating trauma.", "Enter inputs.", ["Probability of survival"], "Trauma quality assurance.", "");
+TOOL_INFO["trunk-impairment"] = i("TIS: static (7), dynamic (10), coordination (6); 0–23.", "Score each item.", ["Higher = better trunk control"], "Stroke rehabilitation.", "");
+TOOL_INFO["webster-pd"] = i("Webster: 10 items 0–3; 0–30.", "Choose each item.", ["1–10 early", "11–20 moderate", "21–30 severe"], "Parkinson's disease.", "");
+
+// Anesthesiology
+for (const [src, id] of [["map", "map"], ["dasi", "dasi"], ["charlson", "charlson"], ["cage", "cage"], ["rdos", "rdos"], ["abbey-pain", "abbey-pain"], ["bops", "bops"], ["bps", "bps"], ["cheops", "cheops"], ["c-diva", "c-diva"], ["heaven", "heaven"], ["neuropathic-pain-scale", "neuropathic-pain-scale"], ["nvps", "nvps"], ["ort-oud", "ort-oud"], ["sms-motor", "sms-motor"], ["stanford-sleepiness", "stanford-sleepiness"], ["flacc", "flacc"], ["tonsillectomy-guideline", "tonsillectomy-guideline"]]) TOOL_INFO[`anes-${id}`] = TOOL_INFO[src];
+TOOL_INFO["rcri"] = i("RCRI: 6 risk factors, 1 point each.", "Tick each factor present.", ["0: 0.5%", "1: 1.1%", "2: 5%", "≥ 3: 10% major cardiac events"], "Adults before noncardiac surgery.", "Underestimates risk in vascular surgery.");
+TOOL_INFO["stop-bang"] = i("STOP-BANG: 8 yes/no items.", "Tick each item.", ["0–2 low", "3–4 intermediate", "5–8 high"], "Pre-operative OSA screening.", "Not well validated in pregnancy.");
+TOOL_INFO["ariscat"] = i("ARISCAT: 7 weighted risk factors; 0–123.", "Choose or tick each item.", ["< 26 low", "26–44 intermediate", "≥ 45 high"], "Postoperative pulmonary complication risk.", "");
+TOOL_INFO["ciwa-ar"] = i("CIWA-Ar: 10 items (9 scored 0–7, orientation 0–4); 0–67.", "Rate each item at the bedside.", ["≤ 8 minimal", "9–19 mild-moderate", "≥ 20 severe"], "Alcohol withdrawal.", "Needs a communicative patient.");
+TOOL_INFO["opiate-conversion"] = i("Converted dose = dose × (equivalent of new drug ÷ equivalent of current drug), using mg equal to 10 mg parenteral morphine.", "Choose both drugs and enter the total daily dose.", ["Reduce 25–50% for cross-tolerance"], "Opioid rotation.", "Not for methadone or transdermal fentanyl.");
+TOOL_INFO["sofa-2"] = i("SOFA-2: 6 organ systems, 0–4 each; 0–24.", "Choose the worst value in 24 h per system.", ["Higher = more organ dysfunction"], "Adult ICU patients.", "Not an individual mortality calculator.");
+TOOL_INFO["local-anesthetic-dose"] = i("Max dose = mg/kg × weight; volume = dose ÷ (concentration % × 10).", "Choose drug and concentration, enter weight, tick epinephrine.", ["Bupivacaine 2, lidocaine 5 (7 with epi), mepivacaine 5 (7), prilocaine 6, ropivacaine 3 mg/kg"], "Infiltration and regional blocks.", "Subtract doses already given.");
+TOOL_INFO["gupta-resp-failure"] = i("Logistic model: −1.7397 + functional status, ASA, sepsis, emergency and procedure coefficients.", "Choose each item.", ["Predicted risk %"], "Pre-operative risk assessment.", "");
+TOOL_INFO["asa-ps"] = i("ASA classes I–VI with E for emergency.", "Choose class; tick emergency.", ["III–IV: higher risk"], "Pre-operative assessment.", "Not a risk score by itself.");
+TOOL_INFO["allowable-blood-loss"] = i("ABL = EBV × (Hb initial − Hb final) ÷ mean Hb.", "Choose patient group, enter weight and Hb values.", ["mL before transfusion threshold"], "Intra-operative planning.", "Assumes isovolaemic replacement.");
+TOOL_INFO["gupta-pneumonia"] = i("Logistic model: −2.8977 + 0.0144 × age + coefficients.", "Enter age and choose each item.", ["Predicted risk %"], "Pre-operative risk assessment.", "");
+TOOL_INFO["sf-ratio"] = i("S/F = SpO₂ ÷ FiO₂ (fraction).", "Enter SpO₂ and FiO₂.", ["≤ 315 ≈ P/F 300", "≤ 235 ≈ P/F 200"], "Non-invasive oxygenation assessment.", "Unreliable when SpO₂ > 97%.");
+TOOL_INFO["apfel"] = i("Apfel: 4 risk factors, 1 point each.", "Tick each factor.", ["0: 10%", "1: 21%", "2: 39%", "3: 61%", "4: 79%"], "PONV risk in adults.", "");
+TOOL_INFO["possum"] = i("POSSUM: 12 physiological and 6 operative items (1/2/4/8); logistic equations.", "Choose each item.", ["Morbidity %", "POSSUM and P-POSSUM mortality %"], "General surgery.", "POSSUM over-predicts mortality.");
+TOOL_INFO["drip"] = i("DRIP: 4 major (2 points) and 6 minor (1 point) risk factors.", "Tick each factor.", ["< 4 low", "≥ 4 high"], "Bacterial pneumonia.", "");
+TOOL_INFO["fat-free-mass"] = i("Janmahasatian: men 9270 × wt ÷ (6680 + 216 × BMI); women 9270 × wt ÷ (8780 + 244 × BMI).", "Choose sex, enter weight and height.", ["Fat-free mass in kg"], "Drug dosing in obesity.", "");
+TOOL_INFO["intraop-fluids"] = i("Maintenance = weight + 40 mL/h; NPO deficit replaced ½, ¼, ¼ over 3 h, plus surgical trauma loss.", "Enter weight and NPO hours, choose trauma.", ["mL for hours 1, 2, 3 and per hour after"], "Adults > 20 kg.", "Liberal approach; replace blood loss separately.");
+TOOL_INFO["nhfs"] = i("NHFS: 7 items; 30-day mortality = 100 ÷ (1 + e^(5.012 − 0.481 × NHFS)).", "Choose age and tick each item.", ["0: 0.7%", "4: 4.4%", "6: 10.7%", "8: 23.8%"], "Hip fracture surgery.", "");
+TOOL_INFO["baws"] = i("BAWS: 5 items, 0–3 each; 0–15.", "Choose each item.", ["< 3 PRN", "3–5 10 mg", "6–8 20 mg", "> 8 notify"], "Alcohol withdrawal with oral diazepam.", "");
+TOOL_INFO["comm"] = i("COMM: 17 items, 0–4 each; 0–68.", "Choose frequency over the past 30 days.", ["≥ 9 positive"], "Patients on long-term opioids.", "");
+TOOL_INFO["egri"] = i("EGRI: 7 airway items; 0–12.", "Choose each item.", ["≥ 4 difficult intubation likely"], "Pre-operative airway assessment.", "");
+TOOL_INFO["mallampati"] = i("Modified Mallampati classes I–IV.", "Choose the view.", ["I–II lower risk", "III–IV higher risk"], "Airway assessment.", "Poor accuracy alone.");
+TOOL_INFO["procedural-sedation-guideline"] = i("ACEP 2014 clinical policy summary.", "Read the recommendations.", ["Fasting", "Capnography", "Personnel", "Medications"], "ED procedural sedation.", "Reference only.");
+TOOL_INFO["surgical-apgar"] = i("SAS: blood loss, lowest MAP and lowest HR; 0–10.", "Choose each item.", ["0–4 very high", "5–6 elevated", "7–8 intermediate", "9–10 low"], "End of surgery.", "");
+TOOL_INFO["vexus"] = i("VExUS: IVC ≥ 2 cm, then the number of severe hepatic, portal and intrarenal patterns.", "Choose each finding.", ["0 none", "1 mild", "2 moderate", "3 severe"], "Venous congestion assessment.", "");
+
+// Neurosurgery
+for (const id of ["neuro-gcs", "neuro-ich-score", "neuro-nexus-head-ct", "neuro-berg-balance", "gcs-pupils", "phases", "neuro-aspects", "ottawa-sah", "alsfrs-r", "mbig", "hunt-hess", "modified-fisher", "tnk-dosing", "mrs-9q", "tlics", "neuro-denver-bcvi", "neuro-fast-ed", "neuro-catch", "neuro-func-score", "triss", "hints", "rcvs2", "fisher-sah", "impact-tbi", "neuro-ascod", "neuro-brain-met-velocity", "cpp", "neuro-chalice", "neuro-chip-rule", "acep-mild-tbi", "esus", "gi-gpa", "neuro-hat-score", "neuro-infant-scalp-score", "mfis", "neuro-uc-davis-head", "setscore", "mfis-5", "slics", "tdn-grade"]) TOOL_INFO[`nsurg-${id.replace(/^neuro-/, "")}`] = TOOL_INFO[id];
+TOOL_INFO["aub-has2"] = i("AUB-HAS2: heart disease, symptoms, age ≥ 75, Hb < 12, vascular and emergency surgery; 1 point each.", "Tick each item.", ["0–1 low", "2–3 intermediate", "≥ 4 high (17.5%)"], "Adults before noncardiac surgery.", "Should not delay urgent surgery.");
+TOOL_INFO["breast-ca-brain-mets"] = i("Graesslin nomogram: age, grade, receptor status, time to first metastasis and non-brain sites; 0–293 points.", "Choose each item.", ["0–79: < 4%", "263–293: 47%"], "Stage IV breast cancer at first metastasis.", "Bands are read visually from the nomogram.");
+TOOL_INFO["nsurg-periop-anticoagulation"] = i("PAUSE / ACCP 2022 interruption plan, with intracranial and spinal surgery as high bleeding risk.", "Choose drug and bleeding risk; add CrCl or thrombotic risk when asked.", ["Last dose", "Bridging yes/no", "Restart timing"], "Patients on anticoagulants before surgery.", "Restart after intracranial surgery is a surgeon decision.");
+TOOL_INFO["pons"] = i("PONS: low BMI (< 18.5, or < 20 if > 65), weight loss > 10%, intake < 50%, or albumin < 3.0 g/dL.", "Enter weight, height and albumin; tick the rest.", ["Any positive: high nutrition risk"], "Adults before major surgery.", "Screening only.");
+TOOL_INFO["gbm-radiation"] = i("ASTRO 2016 glioblastoma radiotherapy recommendations as decision support.", "Choose setting and MGMT, enter age and KPS.", ["< 70 and KPS ≥ 60: 60 Gy + TMZ", "≥ 70 and KPS ≥ 50: hypofractionated", "Poor PS: options"], "Glioblastoma after biopsy or resection.", "Decision support only.");
+for (const [src, id] of [["rcri", "rcri"], ["ottawa-ankle", "ottawa-ankle"], ["geneva-revised", "geneva-revised"], ["berg-balance", "berg-balance"], ["sins", "sins"], ["kocher", "kocher"], ["cts-6", "cts-6"], ["pmr-acr-eular", "pmr-acr-eular"], ["katz-adl", "katz-adl"], ["denver-bcvi", "denver-bcvi"], ["ndi", "ndi"], ["nhfs", "nhfs"], ["periop-anticoagulation", "periop-anticoagulation"], ["pons", "pons"], ["rapid-hip", "rapid-hip"], ["rip-patella", "rip-patella"], ["slics", "slics"], ["tlics", "tlics"], ["wisconsin-facial-ct", "wisconsin-facial-ct"]]) TOOL_INFO[`ortho-${id}`] = TOOL_INFO[src];
+TOOL_INFO["wells-dvt"] = i("Wells DVT: nine clinical items score +1 each; an alternative diagnosis at least as likely scores −2.", "Tick each item that applies.", ["≤ 0 low (5%)", "1–2 moderate (17%)", "≥ 3 high", "Two-tier: ≤ 1 unlikely, ≥ 2 likely"], "Outpatients with suspected lower-limb DVT.", "Less reliable in inpatients and pregnancy; combine with D-dimer or ultrasound.");
+TOOL_INFO["lrinec"] = i("LRINEC: CRP, WBC, haemoglobin, sodium, creatinine and glucose give 0–13 points.", "Choose each lab range.", ["≤ 5 low (< 50%)", "6–7 intermediate", "≥ 8 high (> 75%)"], "Severe soft tissue infection where necrotizing fasciitis is possible.", "Low sensitivity: a low score never rules it out. Clinical suspicion means surgical exploration.");
+TOOL_INFO["das28-crp"] = i("DAS28-CRP = 0.56√TJC28 + 0.28√SJC28 + 0.36 ln(CRP mg/L + 1) + 0.014 × GH + 0.96.", "Enter joint counts, CRP and patient global health (0–100).", ["< 2.6 remission", "2.6–3.2 low", "3.2–5.1 moderate", "> 5.1 high"], "Monitoring rheumatoid arthritis.", "Lower than DAS28-ESR for the same patient; the 28-joint count misses feet and ankles.");
+TOOL_INFO["das28-esr"] = i("DAS28-ESR = 0.56√TJC28 + 0.28√SJC28 + 0.70 ln(ESR) + 0.014 × GH.", "Enter joint counts, ESR and patient global health (0–100).", ["< 2.6 remission", "2.6–3.2 low", "3.2–5.1 moderate", "> 5.1 high"], "Monitoring rheumatoid arthritis.", "ESR rises with age, anaemia and sex; feet and ankles are not counted.");
+TOOL_INFO["fracture-index"] = i("FRACTURE Index: age, prior fracture, maternal hip fracture, weight ≤ 125 lb, smoking, using arms to stand, and optional hip T-score.", "Choose age and T-score (or Not measured); tick the rest.", ["Without BMD: ≥ 4 high", "With BMD: ≥ 6 high"], "Postmenopausal women aged 65 and over.", "Developed in women from the SOF cohort.");
+TOOL_INFO["acr-eular-ra"] = i("2010 ACR/EULAR: joints (0–5), serology (0–3), acute-phase reactants (0–1) and duration (0–1).", "Choose each domain.", ["≥ 6/10: definite RA"], "Synovitis in ≥ 1 joint not better explained by another disease.", "Classification criteria, not diagnostic; erosive RA qualifies regardless.");
+TOOL_INFO["cdai-ra"] = i("CDAI = TJC28 + SJC28 + patient global (0–10) + provider global (0–10).", "Enter joint counts and both global scores.", ["≤ 2.8 remission", "2.9–10 low", "10.1–22 moderate", "> 22 high"], "RA monitoring when labs are not available.", "Global scores are subjective.");
+TOOL_INFO["age-adjusted-esr-crp"] = i("Upper limit of normal: ESR = age/2 (men) or (age + 10)/2 (women); CRP mg/dL = age/50 (men) or age/50 + 0.6 (women).", "Choose sex and enter age; optionally enter measured values to compare.", ["Above the limit: raised for age and sex"], "Interpreting inflammatory markers in older adults.", "Non-specific; check the lab's CRP units.");
+TOOL_INFO["asdas-crp"] = i("ASDAS-CRP = 0.12 back pain + 0.06 stiffness + 0.11 patient global + 0.07 peripheral + 0.58 ln(CRP + 1); CRP < 2 mg/L counts as 2.", "Enter four 0–10 scores and CRP in mg/L.", ["< 1.3 inactive", "1.3–2.1 low", "2.1–3.5 high", "> 3.5 very high"], "Axial spondyloarthritis.", "Preferred over ASDAS-ESR.");
+TOOL_INFO["ottawa-knee"] = i("Ottawa Knee: age ≥ 55, isolated patellar or fibular head tenderness, cannot flex to 90°, cannot bear weight.", "Tick any that apply.", ["Any positive: X-ray", "None: no X-ray"], "Adults with acute knee injury.", "Not for children, injuries > 7 days old or altered consciousness.");
+TOOL_INFO["pecarn-cspine"] = i("PECARN C-spine (2024): high-risk features suggest CT; other risk factors suggest plain X-ray.", "Choose GCS and AVPU; tick the findings.", ["High risk 12.1%: CT", "Risk factors 2.8%: X-ray", "None 0.2%: clinical clearance"], "Children under 18 with blunt trauma.", "Not validated in suspected abuse.");
+TOOL_INFO["trip-cast"] = i("TRiP(cast): trauma type, immobilisation, patient factors and comorbidities.", "Choose each category; tick risk factors.", ["< 7 low", "≥ 7 high: consider prophylaxis"], "Adults with lower-limb cast or brace not admitted to hospital.", "Weigh against bleeding risk.");
+TOOL_INFO["acr-eular-gout"] = i("2015 ACR/EULAR gout: entry criterion, MSU crystals as sufficient, otherwise clinical, lab and imaging points.", "Tick entry and MSU; choose each domain.", ["≥ 8: gout"], "Suspected gout.", "Urate measured off urate-lowering therapy and > 4 weeks from flare.");
+TOOL_INFO["mirels"] = i("Mirels: site, size, nature and pain each score 1–3 (total 4–12).", "Choose each item.", ["≤ 7 observe", "8 consider fixation", "≥ 9 fix"], "Long-bone metastasis.", "Size judged on plain films; tends to over-predict.");
+TOOL_INFO["mess"] = i("MESS: skeletal/soft-tissue injury, ischaemia (doubled if > 6 h), shock and age.", "Choose each item; tick ischaemia > 6 h.", ["< 7 salvage", "≥ 7 amputation likely"], "Severe lower-limb trauma.", "Later studies show poor sensitivity; never the sole basis for amputation.");
+TOOL_INFO["caroc"] = i("CAROC: femoral neck T-score by age and sex, raised one category for fragility fracture or glucocorticoids, high risk if both.", "Choose sex, enter age and T-score, tick modifiers.", ["Low < 10%", "Moderate 10–20%", "High > 20%"], "Canadian adults aged 50+.", "Fracture of hip or spine alone is high risk; FRAX is an alternative.");
+TOOL_INFO["acute-gout-rule"] = i("Janssens rule: male 2, prior attack 2, onset within 1 day 0.5, redness 1, 1st MTP 2.5, hypertension/CVD 1.5, uric acid > 5.88 mg/dL 3.5.", "Tick each item.", ["≤ 4 unlikely", "> 4 to < 8 indeterminate", "≥ 8 likely"], "Primary care monoarthritis.", "Septic arthritis can coexist.");
+TOOL_INFO["sdai-ra"] = i("SDAI = TJC28 + SJC28 + CRP (mg/dL) + patient global + provider global.", "Enter counts, CRP in mg/dL and global scores.", ["≤ 3.3 remission", "3.4–11 low", "11.1–26 moderate", "> 26 high"], "RA monitoring.", "CRP must be in mg/dL.");
+TOOL_INFO["asdas-esr"] = i("ASDAS-ESR = 0.08 back pain + 0.07 stiffness + 0.11 patient global + 0.09 peripheral + 0.29 √ESR.", "Enter four 0–10 scores and ESR.", ["< 1.3 inactive", "1.3–2.1 low", "2.1–3.5 high", "> 3.5 very high"], "Axial spondyloarthritis when CRP is unavailable.", "ASDAS-CRP is preferred.");
+TOOL_INFO["caspar"] = i("CASPAR: inflammatory articular disease plus ≥ 3 points from psoriasis, nail dystrophy, RF negativity, dactylitis and new bone formation.", "Tick entry; choose psoriasis; tick the rest.", ["≥ 3 with entry: PsA"], "Suspected psoriatic arthritis.", "Classification criteria.");
+TOOL_INFO["leiden-ua"] = i("Leiden rule: age × 0.02 plus points for sex, joint distribution, symmetry, stiffness, joint counts, CRP, RF and anti-CCP (0–14).", "Enter age; choose and tick each item.", ["≤ 6 low", "6–8 indeterminate", "≥ 8 high"], "Undifferentiated arthritis.", "Derived before the 2010 criteria.");
+TOOL_INFO["osiris"] = i("OSIRIS = trunc(−0.2 × age) + trunc(0.2 × weight) + 2 if HRT − 2 if prior fracture.", "Enter age and weight; tick HRT and fracture.", ["> +1 low", "−3 to +1 intermediate", "< −3 high"], "Postmenopausal women.", "Screening tool, not a substitute for DXA.");
+TOOL_INFO["orai"] = i("ORAI: age 0–15, weight 0–9, no current oestrogen 2.", "Choose each item.", ["≥ 9: densitometry"], "Women aged 45 and over.", "Screening tool only.");
+TOOL_INFO["ost"] = i("OST = trunc(0.2 × (weight kg − age)).", "Choose sex, enter age and weight.", ["Women: > 1 low, −3 to 1 intermediate, < −3 high", "Men: > 3 low, −1 to 3 intermediate, < −1 high"], "Adults where DXA access is limited.", "Screening only.");
+TOOL_INFO["pas-ra"] = i("PAS = (HAQ-DI × 3.33 + pain + patient global) / 3; HAQ-DI is the mean of the worst score in each of 8 categories, raised to 2 with aids or help.", "Answer the HAQ items; enter pain and global (0–10).", ["≤ 0.25 remission", "0.26–3.7 low", "3.71–< 8 moderate", "≥ 8 high"], "Patient-reported RA monitoring.", "Needs at least 6 categories answered.");
+TOOL_INFO["pas2-ra"] = i("PAS II = (HAQ-II × 3.33 + pain + patient global) / 3; HAQ-II is the mean of 10 items.", "Answer all 10 items; enter pain and global.", ["≤ 0.25 remission", "0.26–3.7 low", "3.71–< 8 moderate", "≥ 8 high"], "Patient-reported RA monitoring.", "Shorter than PAS.");
+TOOL_INFO["pittsburgh-knee"] = i("Pittsburgh: blunt trauma or fall plus age < 12, age > 50 or cannot bear weight.", "Tick the mechanism and findings.", ["Positive: X-ray"], "Acute knee injury including children.", "Not for injuries > 6 days old or prior knee surgery.");
+TOOL_INFO["rhmp-30"] = i("RHMP-30 logistic model: age, sex, albumin, dementia, Katz ADL, ASA 4 and nursing home residence.", "Enter values; tick conditions.", ["< 5% low", "5–20% moderate", "> 20% high"], "Older adults with hip fracture.", "Developed in Dutch cohorts; supports shared decisions.");
+TOOL_INFO["axspa-treatment"] = i("ACR/SAA/SPARTAN recommendations for ankylosing spondylitis and nr-axSpA.", "Read the summary.", ["NSAIDs → TNFi → IL-17i"], "Axial spondyloarthritis.", "Decision support only.");
+TOOL_INFO["psa-treatment"] = i("2018 ACR/NPF psoriatic arthritis guideline.", "Read the summary.", ["TNFi first line in active disease"], "Psoriatic arthritis.", "Decision support only.");
+TOOL_INFO["ra-treatment"] = i("ACR 2015/2021 rheumatoid arthritis guideline.", "Read the summary.", ["Methotrexate first", "Add biologic or JAKi"], "Rheumatoid arthritis.", "Decision support only.");
