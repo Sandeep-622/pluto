@@ -6062,6 +6062,330 @@ const podiatry: Omit<Tool, "specialty">[] = [
   }
 ];
 
+/** Otolaryngology tools; shared tools are reused under an ent- prefix. */
+const otolaryngology: Omit<Tool, "specialty">[] = [
+  reuse(tools, "centor-mcisaac", "ent-centor-mcisaac", 1),
+  reuse(tools, "feverpain", "ent-feverpain", 2),
+  reuse(ophthalmology, "sjogren-acr-eular", "ent-sjogren-acr-eular", 3),
+  reuse(tools, "paradise", "ent-paradise", 4),
+  reuse(radiationOncology, "neck-oral-oropharynx", "ent-neck-oral-oropharynx", 7),
+  guide("opscc-rt", 8, "Radiation Therapy for Oropharyngeal Squamous Cell Carcinoma (OPSCC)", "Systemic therapy with definitive or postoperative RT in OPSCC (ASTRO 2017)", ["opscc", "oropharyngeal cancer", "oropharynx", "radiotherapy", "cisplatin", "port", "astro"], [
+    "Definitive RT, stage IVA–IVB: concurrent high-dose cisplatin (strong). Cisplatin-unfit: cetuximab or carboplatin-5FU, or weekly cisplatin (conditional). Never cetuximab plus chemotherapy; never intra-arterial chemotherapy.",
+    "Definitive RT, T3 N0–1: concurrent systemic therapy (strong). T1–2 N1: only if particularly high locoregional risk (conditional). Stage I–II: no concurrent systemic therapy (strong).",
+    "Postoperative, positive margin and/or extracapsular extension: high-dose cisplatin with PORT (strong); weekly cisplatin if high-dose unsuitable; RT alone if no cisplatin possible.",
+    "Do not use weekly carboplatin, cetuximab, weekly docetaxel, mitomycin-C, chemotherapy alone or sequential chemotherapy postoperatively. Intermediate-risk factors only: no routine concurrent therapy.",
+    "PORT indicated for pT3–T4 or pN2–N3 (strong); may be given for pN1 without ENE, or LVI / PNI as the only risk factor. No pathologic risk factors: PORT only if clinical or surgical findings imply high risk."
+  ], "Sher DJ et al. Pract Radiat Oncol 2017;7(4):246-253. Quon H et al. J Clin Oncol 2017;35(36):4078-4090"),
+  reuse(tools, "tonsillectomy-guideline", "ent-tonsillectomy-guideline", 9),
+  reuse(radiationOncology, "larynx-preservation", "ent-larynx-preservation", 10)
+];
+
+/** Plastic Surgery tools; shared tools are reused under a ps- prefix. */
+const ninesRegions: [string, string, number[]][] = [["h", "Head and face", [0, 4.5, 9]], ["t", "Torso (anterior trunk)", [0, 9, 18]], ["b", "Back (posterior trunk)", [0, 9, 18]], ["ra", "Right arm", [0, 4.5, 9]], ["la", "Left arm", [0, 4.5, 9]], ["g", "Genital area (perineum)", [0, 1]], ["rl", "Right leg", [0, 9, 18]], ["ll", "Left leg", [0, 9, 18]]];
+const plasticSurgery: Omit<Tool, "specialty">[] = [
+  reuse(cardiothoracic, "gupta-mica", "ps-gupta-mica", 1),
+  reuse(anesthesiology, "opiate-conversion", "ps-opiate-conversion", 2),
+  reuse(anesthesiology, "gupta-resp-failure", "ps-gupta-resp-failure", 3),
+  reuse(anesthesiology, "asa-ps", "ps-asa-ps", 4),
+  reuse(anesthesiology, "gupta-pneumonia", "ps-gupta-pneumonia", 5),
+  reuse(anesthesiology, "apfel", "ps-apfel", 6),
+  {
+    id: "braden", number: 7, name: "Braden Score for Pressure Ulcers", purpose: "Predicts risk of pressure ulcer (pressure injury) in hospitalised and long-term care patients", kind: "score",
+    keywords: ["braden", "pressure ulcer", "pressure injury", "bed sore", "decubitus", "nursing"],
+    fields: [sel("se", "Sensory perception", [["Completely limited", 1], ["Very limited", 2], ["Slightly limited", 3], ["No impairment", 4]]), sel("mo", "Moisture", [["Constantly moist", 1], ["Very moist", 2], ["Occasionally moist", 3], ["Rarely moist", 4]]), sel("ac", "Activity", [["Bedfast", 1], ["Chairfast", 2], ["Walks occasionally", 3], ["Walks frequently", 4]]), sel("mb", "Mobility", [["Completely immobile", 1], ["Very limited", 2], ["Slightly limited", 3], ["No limitation", 4]]), sel("nu", "Nutrition", [["Very poor", 1], ["Probably inadequate", 2], ["Adequate", 3], ["Excellent", 4]]), sel("fs", "Friction and shear", [["Problem", 1], ["Potential problem", 2], ["No apparent problem", 3]])],
+    compute: points([[9, "Very high (severe) risk: full prevention bundle.", "danger"], [12, "High risk: repositioning, pressure-redistributing surface, moisture and nutrition care.", "danger"], [14, "Moderate risk: start prevention.", "warn"], [18, "Mild risk (at risk): start prevention; ≤ 16 was the original cut-off.", "warn"], [23, "No risk: reassess regularly and when condition changes.", "ok"]]),
+    reference: "Bergstrom N et al. Nurs Res 1987;36(4):205-210"
+  },
+  {
+    id: "rule-of-nines", number: 8, name: "Rule of Nines", purpose: "Estimates the percentage of total body surface area (TBSA) burned in adults", kind: "calculator",
+    keywords: ["rule of nines", "burn", "burns", "tbsa", "body surface area", "wallace"],
+    fields: ninesRegions.map(([k, l, o]) => sel(k, `${l} (% TBSA)`, o.map((x) => [`${x}%`, x] as [string, number]))),
+    compute: (v) => {
+      const t = ninesRegions.reduce((a, [k]) => a + (Number(v.s(k)) || 0), 0);
+      return { value: `${t}% TBSA`, detail: "Count only partial- and full-thickness burns, not superficial (1st degree). Use for Parkland fluids (4 mL × kg × %TBSA over 24 h, half in the first 8 h) and burn-centre referral. Adults only: use Lund and Browder in children; patient's palm ≈ 1% TBSA.", tone: t >= 20 ? "danger" : t >= 10 ? "warn" : "info" };
+    },
+    reference: "Wallace AB. Lancet 1951;257(6653):501-504"
+  },
+  reuse(tools, "flacc", "ps-flacc", 10),
+  reuse(neurosurgery, "pons", "ps-pons", 12),
+  reuse(radiationOncology, "neck-oral-oropharynx", "ps-neck-oral-oropharynx", 13),
+  reuse(otolaryngology, "opscc-rt", "ps-opscc-rt", 14)
+];
+
+/** Neonatal Critical Care tools; all reuse shared tools under a nicu- prefix. */
+const neonatalCritical: Omit<Tool, "specialty">[] = [
+  reuse(pedsCritical, "map", "nicu-map", 1),
+  reuse(pedsCritical, "phoenix-sepsis", "nicu-phoenix-sepsis", 3),
+  reuse(tools, "apgar", "nicu-apgar", 4),
+  reuse(tools, "pecarn-febrile-infant", "nicu-pecarn-febrile-infant", 8),
+  reuse(tools, "step-by-step", "nicu-step-by-step", 9),
+  reuse(tools, "ett-size", "nicu-ett-size", 10),
+  reuse(tools, "ins-outs", "nicu-ins-outs", 11),
+  reuse(tools, "rebound-bilirubin", "nicu-rebound-bilirubin", 12),
+  reuse(tools, "eat-sleep-console", "nicu-eat-sleep-console", 13),
+  reuse(tools, "rochester", "nicu-rochester", 14),
+  reuse(tools, "heaven", "nicu-heaven", 15),
+  reuse(transfusion, "iut-volume", "nicu-iut-volume", 16)
+];
+
+/** Oral and Maxillofacial Surgery tools; all reuse shared tools under an omfs- prefix. */
+const omfs: Omit<Tool, "specialty">[] = [
+  reuse(tools, "centor-mcisaac", "omfs-centor-mcisaac", 1),
+  reuse(cardiothoracic, "gupta-mica", "omfs-gupta-mica", 2),
+  reuse(tools, "feverpain", "omfs-feverpain", 3),
+  reuse(anesthesiology, "opiate-conversion", "omfs-opiate-conversion", 4),
+  reuse(anesthesiology, "gupta-resp-failure", "omfs-gupta-resp-failure", 5),
+  reuse(anesthesiology, "asa-ps", "omfs-asa-ps", 6),
+  reuse(anesthesiology, "gupta-pneumonia", "omfs-gupta-pneumonia", 7),
+  reuse(anesthesiology, "apfel", "omfs-apfel", 8),
+  reuse(tools, "paradise", "omfs-paradise", 11),
+  reuse(urology, "periop-anticoagulation", "omfs-periop-anticoagulation", 12),
+  reuse(neurosurgery, "pons", "omfs-pons", 13),
+  reuse(radiology, "wisconsin-facial-ct", "omfs-wisconsin-facial-ct", 14),
+  reuse(radiationOncology, "neck-oral-oropharynx", "omfs-neck-oral-oropharynx", 15),
+  reuse(otolaryngology, "opscc-rt", "omfs-opscc-rt", 16),
+  reuse(tools, "tonsillectomy-guideline", "omfs-tonsillectomy-guideline", 17)
+];
+
+/** Dermatology tools; shared tools are reused under a derm- prefix. */
+const T4 = "Transfusion, replacement therapy or desmopressin";
+const batDomains: [string, string, string[]][] = [
+  ["ep", "Epistaxis", ["No/trivial", "> 5/year or > 10 min", "Consultation only", "Packing, cauterization or antifibrinolytics", T4]],
+  ["cu", "Cutaneous bleeding", ["No/trivial", "≥ 5 bruises (> 1 cm) in exposed areas", "Consultation only", "Extensive", "Spontaneous hematoma needing transfusion"]],
+  ["mw", "Minor wounds", ["No/trivial", "> 5/year or > 10 min", "Consultation only", "Surgical hemostasis", T4]],
+  ["oc", "Oral cavity", ["No/trivial", "Present", "Consultation only", "Surgical hemostasis or antifibrinolytic", T4]],
+  ["gi", "GI bleeding (no ulcer, portal HTN, hemorrhoids, angiodysplasia)", ["No/trivial", "Present", "Consultation only", "Surgical hemostasis or antifibrinolytic", T4]],
+  ["hu", "Hematuria (macroscopic)", ["No/trivial", "Present", "Consultation only", "Surgical hemostasis or iron therapy", T4]],
+  ["te", "Tooth extraction", ["No/trivial or none done", "≤ 25% of procedures, no intervention", "> 25% of procedures, no intervention", "Resuturing or packing", T4]],
+  ["su", "Surgery", ["No/trivial or none done", "≤ 25% of procedures, no intervention", "> 25% of procedures, no intervention", "Surgical hemostasis or antifibrinolytic", T4]],
+  ["me", "Menorrhagia", ["No/trivial or not applicable", "Consultation, pad change < 2-hourly, clots/flooding or PBAC > 100", "Time off work/school > 2/yr, or antifibrinolytic, hormonal or iron therapy", "Combined antifibrinolytic + hormonal, or since menarche and > 12 months", "Admission/emergency care, transfusion/desmopressin, D&C, ablation or hysterectomy"]],
+  ["pp", "Postpartum hemorrhage", ["No/trivial or no deliveries", "Consultation, oxytocin or lochia > 6 weeks", "Iron therapy or antifibrinolytics", "Transfusion/desmopressin, or EUA and/or uterine balloon/packing", "Critical care or surgical intervention"]],
+  ["mh", "Muscle hematomas", ["Never", "Post trauma, no therapy", "Spontaneous, no therapy", "Needing desmopressin or replacement therapy", "Needing surgery or blood transfusion"]],
+  ["ha", "Hemarthrosis", ["Never", "Post trauma, no therapy", "Spontaneous, no therapy", "Needing desmopressin or replacement therapy", "Needing surgery or blood transfusion"]],
+  ["ot", "Other (umbilical stump, cephalohematoma, conjunctival, after circumcision/venipuncture)", ["No/trivial", "Present", "Consultation only", "Surgical hemostasis or antifibrinolytics", T4]]
+];
+const dermatology: Omit<Tool, "specialty">[] = [
+  reuse(tools, "steroid-conversion", "derm-steroid-conversion", 1),
+  reuse(allergy, "pen-fast", "derm-pen-fast", 2),
+  reuse(allergy, "pasi", "derm-pasi", 3),
+  reuse(allergy, "easi", "derm-easi", 4),
+  {
+    id: "isth-bat", number: 5, name: "ISTH-SSC Bleeding Assessment Tool", purpose: "Bleeding symptoms in inherited bleeding disorders", kind: "score",
+    keywords: ["isth-bat", "bleeding assessment tool", "bleeding score", "von willebrand", "bleeding disorder", "bruising", "menorrhagia"],
+    fields: [sel("grp", "Patient group", [["Child (< 18 y)", 3], ["Adult male", 4], ["Adult female", 6]]),
+      ...batDomains.map(([k, l, o]) => sel(k, l, o.map((x, i) => [x, i] as [string, number]))),
+      sel("cns", "CNS bleeding", [["Never", 0], ["Subdural, any intervention", 3], ["Intracerebral, any intervention", 4]])],
+    compute: (v) => {
+      const cut = v.s("grp");
+      if (!Number.isFinite(cut)) return null;
+      const t = [...batDomains.map(([k]) => k), "cns"].reduce((a, k) => a + (Number.isFinite(v.s(k)) ? v.s(k) : 0), 0);
+      return t >= cut
+        ? { value: `${t} points`, detail: `Abnormal bleeding score (≥ ${cut} for this group). Consider haemostasis work-up.`, tone: "warn" }
+        : { value: `${t} points`, detail: `Within normal range (abnormal is ≥ ${cut} for this group).`, tone: "ok" };
+    },
+    reference: "Rodeghiero F et al. J Thromb Haemost 2010; Elbatarny M et al. Haemophilia 2014"
+  },
+  reuse(allergy, "regiscar", "derm-regiscar", 6),
+  reuse(plasticSurgery, "braden", "derm-braden", 7),
+  reuse(plasticSurgery, "rule-of-nines", "derm-rule-of-nines", 8),
+  reuse(allergy, "uas", "derm-uas", 9),
+  reuse(palliative, "scorten", "derm-scorten", 10),
+  reuse(allergy, "rema", "derm-rema", 11),
+  reuse(orthopedics, "caspar", "derm-caspar", 12),
+  reuse(allergy, "maps", "derm-maps", 13),
+  reuse(ophthalmology, "sjogren-acr-eular", "derm-sjogren-acr-eular", 14),
+  {
+    id: "alt-70", number: 15, name: "ALT-70 Score for Cellulitis", purpose: "Likelihood of true lower-limb cellulitis versus mimics (pseudocellulitis)", kind: "score",
+    keywords: ["alt-70", "alt70", "cellulitis", "pseudocellulitis", "red leg", "stasis dermatitis"],
+    fields: [chk("asym", "Asymmetric (unilateral) leg involvement", 3), chk("age", "Age ≥ 70 years", 2), chk("wbc", "WBC in ED ≥ 10,000/µL", 1), chk("hr", "Heart rate in ED ≥ 90 bpm", 1)],
+    compute: tally([[2, "Cellulitis unlikely (pseudocellulitis > 83%). Reconsider the differential: stasis or contact dermatitis.", "ok"], [4, "Indeterminate. Consider dermatology consultation (ID if unavailable).", "warn"], [7, "Cellulitis likely (> 82%). Treat with appropriate antibiotics.", "danger"]]),
+    reference: "Raff AB et al. J Am Acad Dermatol 2017;76(4):618-625"
+  },
+  reuse(allergy, "sulf-fast", "derm-sulf-fast", 16),
+  reuse(podiatry, "pedis", "derm-pedis", 17),
+  reuse(allergy, "sm-who", "derm-sm-who", 18),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "derm-hfa-icos-raf-mek", 19),
+  {
+    id: "ipsm", number: 20, name: "International Prognostic Scoring System for Mastocytosis (IPSM)", purpose: "Survival in systemic mastocytosis", kind: "calculator",
+    keywords: ["ipsm", "mastocytosis", "systemic mastocytosis", "advanced sm", "survival", "sperr"],
+    fields: [sel("type", "Disease type", [["Non-advanced SM (ISM/SSM)", 0], ["Advanced SM (ASM, SM-AHN, MCL)", 1]]), num("age", "Age", "years"), num("alp", "Serum ALP (non-advanced)", "U/L"), num("tryp", "Serum tryptase (advanced)", "ng/mL"), num("wbc", "WBC (advanced)", "×10⁹/L"), num("hb", "Hemoglobin (advanced)", "g/dL"), num("plt", "Platelets (advanced)", "×10⁹/L"), chk("skin", "Skin involvement (advanced; protective)")],
+    compute: (v) => {
+      const t = v.s("type"), age = v.n("age");
+      if (!Number.isFinite(t) || !ok(age)) return null;
+      if (t === 0) {
+        if (!ok(v.n("alp"))) return null;
+        const s = (age >= 60 ? 1 : 0) + (v.n("alp") >= 100 ? 1 : 0);
+        const g: [string, string, Tone][] = [["Low risk", "10-year OS 98.1%.", "ok"], ["Intermediate-1", "10-year OS 87.1%.", "warn"], ["Intermediate-2", "10-year OS 52.1%.", "danger"]];
+        return { value: `${s} points · ${g[s][0]}`, detail: `${g[s][1]} Prognosis only.`, tone: g[s][2] };
+      }
+      if (!ok(v.n("tryp"), v.n("wbc"), v.n("hb"), v.n("plt"))) return null;
+      const s = (age >= 60 ? 1 : 0) + (v.n("tryp") >= 125 ? 1 : 0) + (v.n("wbc") >= 16 ? 1 : 0) + (v.n("hb") <= 11 ? 1 : 0) + (v.n("plt") <= 100 ? 1 : 0) - (v.c("skin") ? 1 : 0);
+      const [lab, tone]: [string, Tone] = s <= 0 ? ["AdvSM-1", "warn"] : s === 1 ? ["AdvSM-2", "warn"] : s <= 3 ? ["AdvSM-3", "danger"] : ["AdvSM-4", "danger"];
+      return { value: `${s} ${Math.abs(s) === 1 ? "point" : "points"} · ${lab}`, detail: "10-year OS in advanced SM overall 22%; AdvSM-1 and -2 resemble non-advanced intermediate-1 and -2. Prognosis only.", tone };
+    },
+    reference: "Sperr WR et al. Lancet Haematol 2019;6(12):e638-e649"
+  },
+  reuse(allergy, "sm-icc", "derm-sm-icc", 21),
+  reuse(tools, "scorma", "derm-scorma", 22),
+  guide("slnb-melanoma", 23, "Sentinel Lymph Node Biopsy for Melanoma", "When to offer SLNB in melanoma, and next steps after a positive node (ASCO/SSO 2017)", ["slnb", "sentinel lymph node", "melanoma", "breslow", "clnd", "asco"], [
+    "T category (AJCC 8th): T1a < 0.8 mm without ulceration; T1b 0.8–1.0 mm, or < 0.8 mm with ulceration; T2 > 1.0–2.0 mm; T3 > 2.0–4.0 mm; T4 > 4.0 mm.",
+    "T1a: routine SLNB not recommended. T1b: SLNB may be considered after discussing benefits and harms (moderate).",
+    "T2–T3 (> 1.0–4.0 mm): SLNB recommended (moderate). T4 (> 4.0 mm): SLNB may be recommended after discussion (moderate).",
+    "Positive node, low-risk micrometastatic disease: completion lymph node dissection or careful nodal ultrasound observation may be offered. Higher-risk disease: observation only after thorough discussion of omitting CLND (strong).",
+    "Educational decision support; follow the full guideline and the multidisciplinary team."
+  ], "Wong SL et al. J Clin Oncol 2018;36(4):399-413"),
+  reuse(orthopedics, "psa-treatment", "derm-psa-treatment", 24)
+];
+
+/** Pathology tools; shared tools are reused under a path- prefix. */
+const cnt = (v: Values, keys: string[]) => keys.filter((k) => v.c(k)).length;
+const pathology: Omit<Tool, "specialty">[] = [
+  reuse(allergy, "regiscar", "path-regiscar", 1),
+  reuse(transfusion, "blood-volume", "path-blood-volume", 2),
+  {
+    id: "dipss", number: 3, name: "DIPSS/DIPSS Plus (Dynamic International Prognostic Scoring System) for Myelofibrosis", purpose: "Survival in primary myelofibrosis", kind: "score",
+    keywords: ["dipss", "dipss plus", "myelofibrosis", "primary myelofibrosis", "pmf", "mpn"],
+    fields: [chk("age", "Age > 65 years"), chk("wbc", "WBC > 25 × 10⁹/L"), chk("hb", "Hemoglobin < 10 g/dL", 2), chk("bl", "Peripheral blasts ≥ 1%"), chk("sx", "Constitutional symptoms (weight loss > 10%/yr, fever, night sweats)"),
+      sel("k", "Karyotype available?", [["No (DIPSS)", 0], ["Yes (DIPSS Plus)", 1]]),
+      chk("uk", "DIPSS Plus: unfavorable karyotype"), chk("plt", "DIPSS Plus: platelets < 100 × 10⁹/L"), chk("tx", "DIPSS Plus: RBC transfusion dependent")],
+    compute: (v) => {
+      const k = v.s("k");
+      if (!Number.isFinite(k)) return null;
+      const d = cnt(v, ["age", "wbc", "bl", "sx"]) + (v.c("hb") ? 2 : 0);
+      if (k === 0) {
+        const [lab, os, tone]: [string, string, Tone] = d === 0 ? ["Low", "not reached", "ok"] : d <= 2 ? ["Intermediate-1", "14.2 years", "warn"] : d <= 4 ? ["Intermediate-2", "4 years", "danger"] : ["High", "1.5 years", "danger"];
+        return { value: `DIPSS ${d} · ${lab}`, detail: `Median OS ${os}.${d >= 3 ? " Consider allogeneic SCT evaluation." : ""}`, tone };
+      }
+      const p = (d === 0 ? 0 : d <= 2 ? 1 : d <= 4 ? 2 : 3) + cnt(v, ["uk", "plt", "tx"]);
+      const [lab, os, tone]: [string, string, Tone] = p === 0 ? ["Low", "185 months", "ok"] : p === 1 ? ["Intermediate-1", "78 months", "warn"] : p <= 3 ? ["Intermediate-2", "35 months", "danger"] : ["High", "16 months", "danger"];
+      return { value: `DIPSS Plus ${p} · ${lab}`, detail: `Median OS ${os}.${p >= 2 ? " Consider allogeneic SCT evaluation." : ""}`, tone };
+    },
+    reference: "Passamonti F et al. Blood 2010;115(9):1703-1708; Gangat N et al. J Clin Oncol 2011;29(4):392-397"
+  },
+  {
+    id: "cns-ipi", number: 4, name: "Central Nervous System International Prognostic Index (CNS-IPI)", purpose: "Risk of CNS relapse in DLBCL treated with R-CHOP", kind: "score",
+    keywords: ["cns-ipi", "dlbcl", "lymphoma", "cns relapse", "r-chop", "prophylaxis"],
+    fields: [chk("age", "Age > 60 years"), chk("ldh", "LDH > upper limit of normal"), chk("ecog", "ECOG performance status > 1"), chk("st", "Ann Arbor stage III or IV"), chk("en", "> 1 extranodal site"), chk("kid", "Kidney and/or adrenal involvement")],
+    compute: tally([[1, "Low risk: 2-year CNS relapse 0.6%.", "ok"], [3, "Intermediate risk: 2-year CNS relapse 3.4%.", "warn"], [6, "High risk: 2-year CNS relapse 10.2%. Consider CNS staging (MRI, CSF) and CNS-directed prophylaxis.", "danger"]]),
+    reference: "Schmitz N et al. J Clin Oncol 2016;34(26):3150-3156"
+  },
+  {
+    id: "mipss70", number: 5, name: "Mutation-Enhanced International Prognostic Score System (MIPSS70/MIPSS70+)", purpose: "Survival in primary myelofibrosis using mutations (± karyotype)", kind: "score",
+    keywords: ["mipss70", "mipss70+", "myelofibrosis", "pmf", "hmr", "calr", "asxl1"],
+    fields: [sel("ver", "Karyotype available?", [["No (MIPSS70)", 0], ["Yes (MIPSS70+ v2.0)", 1]]),
+      sel("hmr", "High-molecular-risk genes mutated (ASXL1, EZH2, SRSF2, IDH1/2; v2.0 adds U2AF1 Q157)", [["None", 0], ["One gene", 1], ["Two or more genes", 2]]),
+      chk("calr", "Absence of CALR type 1 / type 1-like mutation"), chk("bl", "Circulating blasts ≥ 2%"), chk("sx", "Constitutional symptoms"),
+      chk("hb", "MIPSS70: hemoglobin < 10 g/dL"), chk("plt", "MIPSS70: platelets < 100 × 10⁹/L"), chk("wbc", "MIPSS70: leukocytes > 25 × 10⁹/L"), chk("fib", "MIPSS70: marrow fibrosis grade ≥ 2"),
+      sel("an", "MIPSS70+: anemia", [["None (men ≥ 11, women ≥ 10 g/dL)", 0], ["Moderate (men 9–10.9, women 8–9.9 g/dL)", 1], ["Severe (men < 9, women < 8 g/dL)", 2]]),
+      sel("ky", "MIPSS70+: karyotype", [["Normal or favorable", 0], ["Unfavorable", 3], ["Very high risk", 4]])],
+    compute: (v) => {
+      const ver = v.s("ver"), hmr = v.s("hmr");
+      if (!Number.isFinite(ver) || !Number.isFinite(hmr)) return null;
+      if (ver === 0) {
+        const s = (v.c("hb") ? 1 : 0) + (v.c("plt") ? 2 : 0) + (v.c("wbc") ? 2 : 0) + cnt(v, ["bl", "fib", "sx", "calr"]) + hmr;
+        const [lab, os, tone]: [string, string, Tone] = s <= 1 ? ["Low", "27.7 years", "ok"] : s <= 4 ? ["Intermediate", "7.1 years", "warn"] : ["High", "2.3 years", "danger"];
+        return { value: `MIPSS70 ${s} · ${lab}`, detail: `Median OS ${os}. Developed in transplant-age patients (≤ 70 y).`, tone };
+      }
+      const an = v.s("an"), ky = v.s("ky");
+      if (!Number.isFinite(an) || !Number.isFinite(ky)) return null;
+      const s = an + (v.c("bl") ? 1 : 0) + (v.c("sx") ? 2 : 0) + (v.c("calr") ? 2 : 0) + (hmr ? hmr + 1 : 0) + ky;
+      const [lab, os, tone]: [string, string, Tone] = s === 0 ? ["Very low", "not reached", "ok"] : s <= 2 ? ["Low", "10.3 years", "ok"] : s <= 4 ? ["Intermediate", "7.0 years", "warn"] : s <= 8 ? ["High", "3.5 years", "danger"] : ["Very high", "1.8 years", "danger"];
+      return { value: `MIPSS70+ ${s} · ${lab}`, detail: `Median OS ${os}. Developed in transplant-age patients (≤ 70 y).`, tone };
+    },
+    reference: "Guglielmelli P et al. J Clin Oncol 2018;36(4):310-318; Tefferi A et al. J Clin Oncol 2018;36(17):1769-1770"
+  },
+  reuse(transfusion, "cci-platelets", "path-cci-platelets", 6),
+  reuse(obgyn, "reid-colposcopic", "path-reid-colposcopic", 7),
+  {
+    id: "nafld-activity", number: 8, name: "NAFLD (Non-Alcoholic Fatty Liver Disease) Activity Score", purpose: "Grades disease activity on liver biopsy in NAFLD / MASLD", kind: "score",
+    keywords: ["nas", "nafld activity score", "masld", "mash", "nash", "steatohepatitis", "liver biopsy", "kleiner"],
+    fields: [sel("st", "Steatosis", [["< 5%", 0], ["5–33%", 1], ["34–66%", 2], ["> 66%", 3]]), sel("li", "Lobular inflammation (foci per 200× field)", [["No foci", 0], ["1 focus", 1], ["2–4 foci", 2], ["> 4 foci", 3]]), sel("ba", "Hepatocyte ballooning", [["None", 0], ["Few balloon cells", 1], ["Many cells / prominent", 2]])],
+    compute: points([[0, "No activity.", "ok"], [2, "Mild activity (≤ 2 correlated with no steatohepatitis).", "ok"], [5, "Moderate activity (≥ 5 correlated with steatohepatitis).", "warn"], [8, "Marked activity.", "danger"]]),
+    reference: "Kleiner DE et al. Hepatology 2005;41(6):1313-1321"
+  },
+  reuse(transfusion, "rbc-units-screen", "path-rbc-units-screen", 9),
+  reuse(transfusion, "sickle-rbc-exchange", "path-sickle-rbc-exchange", 10),
+  reuse(transfusion, "plasmapheresis", "path-plasmapheresis", 11),
+  {
+    id: "mysec-pm", number: 12, name: "Myelofibrosis Secondary to Polycythemia Vera (PV) and Essential Thrombocythemia (ET) Prognostic Model", purpose: "Survival in post-PV and post-ET myelofibrosis (MYSEC-PM)", kind: "calculator",
+    keywords: ["mysec-pm", "mysec", "post-pv myelofibrosis", "post-et myelofibrosis", "secondary myelofibrosis", "polycythemia vera", "essential thrombocythemia"],
+    fields: [num("age", "Age at diagnosis of secondary MF", "years"), chk("hb", "Hemoglobin < 11 g/dL", 2), chk("plt", "Platelets < 150 × 10⁹/L", 1), chk("bl", "Circulating blasts ≥ 3%", 2), chk("calr", "CALR-unmutated genotype", 2), chk("sx", "Constitutional symptoms", 1)],
+    compute: (v) => {
+      if (!ok(v.n("age"))) return null;
+      const s = Math.round((0.15 * v.n("age") + (v.c("hb") ? 2 : 0) + (v.c("plt") ? 1 : 0) + (v.c("bl") ? 2 : 0) + (v.c("calr") ? 2 : 0) + (v.c("sx") ? 1 : 0)) * 10) / 10;
+      const [lab, os, tone]: [string, string, Tone] = s < 11 ? ["Low", "not reached", "ok"] : s < 14 ? ["Intermediate-1", "9.3 years", "warn"] : s < 16 ? ["Intermediate-2", "4.5 years", "danger"] : ["High", "2.0 years", "danger"];
+      return { value: `${s} points · ${lab}`, detail: `Median OS ${os}.`, tone };
+    },
+    reference: "Passamonti F et al. Leukemia 2017;31(12):2726-2731"
+  },
+  {
+    id: "nccn-ipi", number: 13, name: "National Comprehensive Cancer Network International Prognostic Index (NCCN-IPI)", purpose: "Survival in DLBCL treated with rituximab-based therapy", kind: "score",
+    keywords: ["nccn-ipi", "ipi", "dlbcl", "lymphoma", "r-chop", "rituximab"],
+    fields: [sel("age", "Age", [["≤ 40 years", 0], ["41–60 years", 1], ["61–75 years", 2], ["> 75 years", 3]]), sel("ldh", "LDH / upper limit of normal", [["≤ 1", 0], ["> 1 to 3", 1], ["> 3", 2]]), chk("ecog", "ECOG performance status ≥ 2"), chk("st", "Ann Arbor stage III or IV"), chk("en", "Extranodal disease in bone marrow, CNS, liver/GI tract or lung")],
+    compute: points([[1, "Low: 5-year PFS 91%, OS 96%.", "ok"], [3, "Low-intermediate: 5-year PFS 74%, OS 82%.", "warn"], [5, "High-intermediate: 5-year PFS 51%, OS 64%.", "danger"], [8, "High: 5-year PFS 30%, OS 33%.", "danger"]]),
+    reference: "Zhou Z et al. Blood 2014;123(6):837-842"
+  },
+  reuse(palliative, "malt-ipi", "path-malt-ipi", 14),
+  reuse(transfusion, "plasma-dose", "path-plasma-dose", 15),
+  reuse(transfusion, "pbsc-collection", "path-pbsc-collection", 16),
+  reuse(urology, "gleason-isup", "path-gleason-isup", 17),
+  reuse(transfusion, "cryo-fibrinogen", "path-cryo-fibrinogen", 18),
+  reuse(obgyn, "swede", "path-swede", 19),
+  {
+    id: "who-pv", number: 20, name: "World Health Organization (WHO) Diagnostic Criteria for Polycythemia Vera", purpose: "Whether WHO criteria for polycythemia vera are met", kind: "score",
+    keywords: ["polycythemia vera", "pv", "who criteria", "jak2", "erythrocytosis", "mpn"],
+    fields: [chk("M1", "M1: Hb > 16.5 g/dL (men) / > 16.0 (women), or Hct > 49% (men) / > 48% (women)"), chk("M2", "M2: marrow hypercellularity with panmyelosis and pleomorphic mature megakaryocytes"), chk("M3", "M3: JAK2 V617F or JAK2 exon 12 mutation"), chk("m1", "Minor: subnormal serum erythropoietin"), chk("ex", "Sustained erythrocytosis: Hb > 18.5 g/dL / Hct > 55.5% (men), Hb > 16.5 g/dL / Hct > 49.5% (women)")],
+    compute: (v) => {
+      const [M1, M2, M3, m1] = ["M1", "M2", "M3", "m1"].map((k) => v.c(k));
+      if (M1 && M2 && (M3 || m1)) return { value: "Meets WHO criteria for PV", detail: M3 ? "All 3 major criteria present." : "M1 + M2 + minor criterion present.", tone: "danger" };
+      if (M1 && M3 && m1 && v.c("ex")) return { value: "Meets WHO criteria for PV", detail: "Marrow criterion waived for sustained absolute erythrocytosis. Only a biopsy shows early fibrosis (up to 20%), which predicts faster progression to post-PV myelofibrosis.", tone: "danger" };
+      return { value: "Does not meet WHO criteria for PV", detail: "Needs M1 + M2 + M3, or M1 + M2 + subnormal EPO.", tone: "ok" };
+    },
+    reference: "Khoury JD et al. Leukemia 2022;36(7):1703-1719 (WHO 5th edition)"
+  },
+  {
+    id: "gipss", number: 21, name: "Genetically Inspired Prognostic Scoring System (GIPSS) for Primary Myelofibrosis (PMF)", purpose: "Survival in primary myelofibrosis from karyotype and mutations only", kind: "score",
+    keywords: ["gipss", "myelofibrosis", "pmf", "karyotype", "calr", "asxl1", "srsf2", "u2af1"],
+    fields: [sel("ky", "Karyotype", [["Favorable (normal, sole 13q-, +9, 20q-, chr 1 translocation/duplication, sex chromosome incl. -Y)", 0], ["Unfavorable (all others not VHR)", 1], ["Very high risk (-7, i(17q), inv(3)/3q21, 12p-, 11q-/11q23, +21, other trisomies not +8/+9)", 2]]), chk("calr", "Absence of type 1 / type 1-like CALR mutation"), chk("asxl1", "ASXL1 mutation"), chk("srsf2", "SRSF2 mutation"), chk("u2af1", "U2AF1 Q157 mutation")],
+    compute: points([[0, "Low: 5-year OS 94%; median 26.4 years.", "ok"], [1, "Intermediate-1: 5-year OS 73%; median 8.0 years.", "warn"], [2, "Intermediate-2: 5-year OS 40%; median 4.2 years.", "danger"], [6, "High: 5-year OS 14%; median 2.0 years.", "danger"]]),
+    reference: "Tefferi A et al. Leukemia 2018;32(7):1631-1642"
+  },
+  reuse(transfusion, "rhig-dose", "path-rhig-dose", 22),
+  reuse(transfusion, "iut-volume", "path-iut-volume", 23),
+  reuse(transfusion, "neonatal-partial-exchange", "path-neonatal-partial-exchange", 24),
+  reuse(transfusion, "dli-volume", "path-dli-volume", 25),
+  reuse(neurology, "gi-gpa", "path-gi-gpa", 26),
+  reuse(radiationOncology, "acute-leukemia-workup", "path-acute-leukemia-workup", 27),
+  {
+    id: "icc-pmf", number: 28, name: "International Consensus Classification (ICC) Diagnostic Criteria for Primary Myelofibrosis (PMF)", purpose: "Whether ICC 2022 criteria for prefibrotic or overt PMF are met", kind: "score",
+    keywords: ["icc", "primary myelofibrosis", "pmf", "prefibrotic", "overt", "myelofibrosis criteria"],
+    fields: [sel("fib", "Marrow fibrosis grade", [["< 2 (prefibrotic)", 0], ["2–3 (overt)", 1]]), chk("M1", "M1: megakaryocytic proliferation and atypia (with the marrow features for that fibrosis grade)"), chk("M2", "M2: JAK2, CALR or MPL mutation, other clonal marker, or no reactive fibrosis"), chk("M3", "M3: criteria for CML, PV, ET, MDS or other myeloid neoplasm not met"),
+      chk("m1", "Minor: anemia not due to a comorbid condition"), chk("m2", "Minor: leukocytosis ≥ 11 × 10⁹/L"), chk("m3", "Minor: palpable splenomegaly"), chk("m4", "Minor: LDH above reference range"), chk("m5", "Minor: leukoerythroblastosis (overt only)")],
+    compute: (v) => {
+      const fib = v.s("fib");
+      if (!Number.isFinite(fib)) return null;
+      const minor = cnt(v, fib ? ["m1", "m2", "m3", "m4", "m5"] : ["m1", "m2", "m3", "m4"]);
+      const name = fib ? "overt fibrotic PMF" : "prefibrotic/early PMF";
+      const missing = [...["M1", "M2", "M3"].filter((k) => !v.c(k)), ...(minor ? [] : ["≥ 1 minor criterion"])];
+      return missing.length ? { value: "Criteria not met", detail: `Missing for ${name}: ${missing.join(", ")}. Minor criteria must be confirmed on two consecutive determinations.`, tone: "ok" }
+        : { value: `Meets ICC criteria for ${name}`, detail: `All 3 major + ${minor} minor criteria.`, tone: "danger" };
+    },
+    reference: "Arber DA et al. Blood 2022;140(11):1200-1228"
+  },
+  reuse(urology, "small-renal-masses", "path-small-renal-masses", 29),
+  reuse(allergy, "mars", "path-mars", 30),
+  reuse(dermatology, "slnb-melanoma", "path-slnb-melanoma", 31),
+  guide("mesothelioma-treatment", 32, "Treatment of Malignant Pleural Mesothelioma", "ASCO 2018 guideline for diagnosis, staging and treatment of pleural mesothelioma", ["mesothelioma", "pleural mesothelioma", "pemetrexed", "pleurectomy", "asco", "asbestos"], [
+    "Diagnosis: thoracentesis cytology for symptomatic effusion (screening only). If treatment planned, thoracoscopic biopsy (≤ 2 incisions in future resection lines); open or core biopsy if not possible. IHC: calretinin, CK5/6, nuclear WT1 positive; CEA, EPCAM, claudin 4, TTF-1 negative. Report epithelioid, sarcomatoid or biphasic. No routine serum biomarkers or genomic sequencing.",
+    "Staging: contrast CT chest/upper abdomen; FDG PET/CT if surgery considered; MRI for diaphragm/chest wall invasion; mediastinoscopy/EBUS for enlarged or PET-avid nodes before surgery; laparoscopy if abdominal disease suspected; modified RECIST.",
+    "PS 0–1: pemetrexed + cisplatin (carboplatin if unsuitable) for 4–6 cycles; add bevacizumab if no contraindication. No pemetrexed maintenance; offer trials. Asymptomatic low-burden epithelioid non-surgical disease may be observed first. PS 2: single agent or palliative care; PS ≥ 3: palliative care.",
+    "Second line: clinical trial; pemetrexed re-challenge if prior control > 6 months; vinorelbine if no trial.",
+    "Surgery (maximal cytoreduction) only for selected early-stage fit patients without extrathoracic disease, within multimodality therapy; lung-sparing P/D or extended P/D preferred, EPP only at expert centres. Not for sarcomatoid histology or N3 disease.",
+    "Effusion, not a cytoreduction candidate: tunnelled pleural catheter or pleurodesis. No routine prophylactic tract irradiation; palliative RT 8 Gy × 1, 4 Gy × 5 or 3 Gy × 10.",
+    "Update (not in the 2018 guideline): first-line nivolumab + ipilimumab (CheckMate 743) is now standard in NCCN."
+  ], "Kindler HL et al. J Clin Oncol 2018;36(13):1343-1373")
+];
+
 export const TOOLS: Tool[] = [
   ...tools.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
   ...pedsCritical.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
@@ -6082,7 +6406,13 @@ export const TOOLS: Tool[] = [
   ...orthopedics.map((t) => ({ ...t, specialty: "Orthopedics" as const })),
   ...cardiothoracic.map((t) => ({ ...t, specialty: "Cardiothoracic Surgery" as const })),
   ...radiationOncology.map((t) => ({ ...t, specialty: "Radiation Oncology" as const })),
-  ...podiatry.map((t) => ({ ...t, specialty: "Podiatry" as const }))
+  ...podiatry.map((t) => ({ ...t, specialty: "Podiatry" as const })),
+  ...otolaryngology.map((t) => ({ ...t, specialty: "Otolaryngology" as const })),
+  ...plasticSurgery.map((t) => ({ ...t, specialty: "Plastic Surgery" as const })),
+  ...neonatalCritical.map((t) => ({ ...t, specialty: "Neonatal Critical Care" as const })),
+  ...omfs.map((t) => ({ ...t, specialty: "Oral and Maxillofacial Surgery" as const })),
+  ...dermatology.map((t) => ({ ...t, specialty: "Dermatology" as const })),
+  ...pathology.map((t) => ({ ...t, specialty: "Pathology" as const }))
 ];
 
 export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[] = [
@@ -6104,7 +6434,13 @@ export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[]
   { id: "orthopedics", name: "Orthopedics", placeholder: "e.g. fracture" },
   { id: "cardiothoracic", name: "Cardiothoracic Surgery", placeholder: "e.g. cardiac surgery" },
   { id: "radiation-oncology", name: "Radiation Oncology", placeholder: "e.g. radiotherapy" },
-  { id: "podiatry", name: "Podiatry", placeholder: "e.g. diabetic foot" }
+  { id: "podiatry", name: "Podiatry", placeholder: "e.g. diabetic foot" },
+  { id: "otolaryngology", name: "Otolaryngology", placeholder: "e.g. sore throat" },
+  { id: "plastic-surgery", name: "Plastic Surgery", placeholder: "e.g. burns" },
+  { id: "neonatal-critical-care", name: "Neonatal Critical Care", placeholder: "e.g. febrile infant" },
+  { id: "oral-maxillofacial-surgery", name: "Oral and Maxillofacial Surgery", placeholder: "e.g. facial trauma" },
+  { id: "dermatology", name: "Dermatology", placeholder: "e.g. psoriasis" },
+  { id: "pathology", name: "Pathology", placeholder: "e.g. myelofibrosis" }
 ];
 
 export const findSpecialty = (id: string) => SPECIALTIES.find((s) => s.id === id);
@@ -6171,7 +6507,13 @@ const ALIASES: Record<string, string> = {
   orthopedics: "orthopedics orthopaedics ortho bone fracture joint spine arthritis rheumatology osteoporosis",
   cardiothoracic: "cardiothoracic surgery cts cardiac thoracic heart lung chest ecmo cabg valve rib",
   "radiation-oncology": "radiation oncology radiotherapy rt oncology cancer tumour tumor chemotherapy sbrt myeloma lymphoma",
-  podiatry: "podiatry foot feet diabetic foot ulcer wound necrotizing fasciitis"
+  podiatry: "podiatry foot feet diabetic foot ulcer wound necrotizing fasciitis",
+  otolaryngology: "otolaryngology ent ear nose throat head and neck tonsil pharyngitis strep larynx",
+  "plastic-surgery": "plastic surgery reconstructive burns burn tbsa pressure ulcer pressure injury braden flap",
+  "neonatal-critical-care": "neonatal critical care nicu neonate newborn febrile infant sepsis apgar bilirubin abstinence airway",
+  "oral-maxillofacial-surgery": "oral and maxillofacial surgery omfs maxillofacial facial trauma jaw dental tooth extraction head and neck",
+  dermatology: "dermatology skin rash psoriasis eczema urticaria mastocytosis melanoma cellulitis drug reaction",
+  pathology: "pathology histology biopsy myelofibrosis lymphoma mastocytosis leukemia gleason"
 };
 /** Subsections whose name or aliases contain every typed word (prefix match). */
 export function searchSpecialties(query: string) {

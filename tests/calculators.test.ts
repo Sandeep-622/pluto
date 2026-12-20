@@ -742,3 +742,84 @@ describe("podiatry calculators", () => {
     expect(run("pedis", { p: "0", e: "1", d: "1", i: "0", s: "1" })!.detail).toContain("low risk");
   });
 });
+
+describe("otolaryngology calculators", () => {
+  it("has the 8 Sure tools in PDF order", () => {
+    expect(toolsIn("Otolaryngology").map((t) => t.number)).toEqual([1, 2, 3, 4, 7, 8, 9, 10]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("ent-centor-mcisaac")!.fields).toEqual(findTool("centor-mcisaac")!.fields);
+    expect(findTool("opscc-rt")!.summary!.length).toBeGreaterThan(0);
+  });
+});
+
+describe("plastic surgery calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has the 12 Sure tools in PDF order", () => {
+    expect(toolsIn("Plastic Surgery").map((t) => t.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 13, 14]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("ps-gupta-mica")!.fields).toEqual(findTool("gupta-mica")!.fields);
+  });
+  it("scores Braden and Rule of Nines", () => {
+    expect(run("braden", { se: "1", mo: "1", ac: "1", mb: "1", nu: "1", fs: "1" })!.value).toBe("12 points");
+    expect(run("braden", { se: "3", mo: "3", ac: "3", mb: "3", nu: "3", fs: "2" })!.value).toBe("23 points");
+    expect(run("rule-of-nines", { h: "1", t: "2", ll: "2" })!.value).toBe("40.5% TBSA");
+  });
+});
+
+describe("neonatal critical care calculators", () => {
+  it("has the 12 Sure tools in PDF order", () => {
+    expect(toolsIn("Neonatal Critical Care").map((t) => t.number)).toEqual([1, 3, 4, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("nicu-apgar")!.fields).toEqual(findTool("apgar")!.fields);
+  });
+});
+
+describe("oral and maxillofacial surgery calculators", () => {
+  it("has the 15 Sure tools in PDF order", () => {
+    expect(toolsIn("Oral and Maxillofacial Surgery").map((t) => t.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17]);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("omfs-wisconsin-facial-ct")!.fields).toEqual(findTool("wisconsin-facial-ct")!.fields);
+  });
+});
+
+describe("dermatology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has all 24 tools in PDF order", () => {
+    expect(toolsIn("Dermatology").map((t) => t.number)).toEqual(Array.from({ length: 24 }, (_, i) => i + 1));
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("derm-pasi")!.fields).toEqual(findTool("pasi")!.fields);
+    expect(findTool("slnb-melanoma")!.summary!.length).toBeGreaterThan(0);
+  });
+  it("scores ISTH-BAT, ALT-70 and IPSM", () => {
+    expect(run("isth-bat", { grp: "1", ep: "2", cu: "1" })).toMatchObject({ value: "3 points", tone: "ok" });
+    expect(run("isth-bat", { grp: "0", ep: "2", cu: "1" })).toMatchObject({ value: "3 points", tone: "warn" });
+    expect(run("alt-70", { asym: "1", age: "1" })!.value).toBe("5 points");
+    expect(run("ipsm", { type: "0", age: "65", alp: "120" })!.value).toBe("2 points · Intermediate-2");
+    expect(run("ipsm", { type: "1", age: "50", tryp: "50", wbc: "8", hb: "13", plt: "200", skin: "1" })!.value).toBe("-1 point · AdvSM-1");
+  });
+});
+
+describe("pathology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has all 32 tools in PDF order", () => {
+    expect(toolsIn("Pathology").map((t) => t.number)).toEqual(Array.from({ length: 32 }, (_, i) => i + 1));
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("path-blood-volume")!.fields).toEqual(findTool("blood-volume")!.fields);
+    expect(findTool("mesothelioma-treatment")!.summary!.length).toBeGreaterThan(0);
+  });
+  it("scores the new pathology tools", () => {
+    expect(run("dipss", { k: "0", age: "1", hb: "1" })!.value).toBe("DIPSS 3 · Intermediate-2");
+    expect(run("dipss", { k: "1", age: "1", hb: "1", uk: "1", tx: "1" })!.value).toBe("DIPSS Plus 4 · High");
+    expect(run("cns-ipi", { age: "1", ldh: "1", ecog: "1", st: "1" })!.value).toBe("4 points");
+    expect(run("mipss70", { ver: "0", hmr: "2", plt: "1", calr: "1" })!.value).toBe("MIPSS70 5 · High");
+    expect(run("mipss70", { ver: "1", hmr: "1", an: "1", ky: "0", sx: "1" })!.value).toBe("MIPSS70+ 5 · High");
+    expect(run("nafld-activity", { st: "2", li: "1", ba: "2" })!.value).toBe("5 points");
+    expect(run("mysec-pm", { age: "70", hb: "1", bl: "1" })!.value).toBe("14.5 points · Intermediate-2");
+    expect(run("nccn-ipi", { age: "2", ldh: "1", st: "1" })!.value).toBe("4 points");
+    expect(run("who-pv", { M1: "1", M3: "1", m1: "1", ex: "1" })!.value).toBe("Meets WHO criteria for PV");
+    expect(run("who-pv", { M1: "1", M3: "1" })!.value).toBe("Does not meet WHO criteria for PV");
+    expect(run("gipss", { ky: "1", asxl1: "1" })!.value).toBe("2 points");
+    expect(run("icc-pmf", { fib: "1", M1: "1", M2: "1", M3: "1", m5: "1" })!.value).toBe("Meets ICC criteria for overt fibrotic PMF");
+    expect(run("icc-pmf", { fib: "0", M1: "1", M2: "1", M3: "1", m5: "1" })!.value).toBe("Criteria not met");
+  });
+});
