@@ -699,3 +699,46 @@ describe("cardiothoracic surgery calculators", () => {
     expect(run("euromacs-rhf", { ino: "1", im: "1" })!.detail).toContain("high");
   });
 });
+
+describe("radiation oncology calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has the 53 Sure tools in PDF order with unique IDs", () => {
+    const list = toolsIn("Radiation Oncology");
+    expect(list).toHaveLength(53);
+    expect(new Set(list.map((t) => t.number)).size).toBe(53);
+    for (const n of [3, 24, 28, 52, 54, 56]) expect(list.some((t) => t.number === n)).toBe(false);
+    expect(new Set(ALL_TOOLS.map((t) => t.id)).size).toBe(ALL_TOOLS.length);
+    expect(findTool("ro-mirels")!.fields).toEqual(findTool("mirels")!.fields);
+  });
+  it("HFA-ICOS rule", () => {
+    expect(run("hfa-icos-her2", {})!.value).toBe("Low risk");
+    expect(run("hfa-icos-her2", { age: "1", htn: "1" })!.value).toBe("Medium risk");
+    expect(run("hfa-icos-her2", { age: "1", pa: "1", rt: "1" })!.value).toBe("High risk");
+    expect(run("hfa-icos-her2", { mi: "1" })!.value).toBe("High risk");
+    expect(run("hfa-icos-anthracycline", { hf: "1" })!.value).toBe("Very high risk");
+  });
+  it("scores and formulas", () => {
+    expect(run("khorana", { site: "2", plt: "1" })!.detail).toContain("High risk");
+    expect(run("g8-geriatric", { food: "2", wl: "3", mob: "2", neuro: "2", bmi: "3", rx: "1", self: "3", age: "2" })!.value).toBe("17 points");
+    expect(run("mgps", { crp: "20", alb: "3" })!.value).toBe("mGPS 2");
+    expect(run("gps", { crp: "5", alb: "3" })!.value).toBe("GPS 1");
+    expect(run("prognostic-index-crp-wbc", { crp: "20", wbc: "12" })!.value).toBe("PI 2");
+    expect(run("mm-diagnostic", { a: "1", bone: "1" })!.value).toBe("Meets IMWG criteria");
+    expect(run("mm-response", { cr: "1", scr: "1" })!.value).toBe("Stringent complete response (sCR)");
+    expect(run("crs-grading", { g: "1", com: "1" })!.detail).toContain("tocilizumab");
+    expect(run("colon-oxaliplatin-duration", { t: "2", n: "0" })!.value).toBe("Low risk: 3 or 6 months");
+    expect(run("duval-cibmtr", { dg: "1", cyto: "1", hla: "0", bl: "0", kps: "0" })!.detail).toContain("15%");
+  });
+});
+
+describe("podiatry calculators", () => {
+  const run = (id: string, state: Record<string, string>) => { const tool = findTool(id)!; return tool.compute!(makeValues(tool.fields ?? [], state)); };
+  it("has both tools", () => {
+    expect(toolsIn("Podiatry").map((t) => t.number)).toEqual([1, 2]);
+    expect(findTool("pod-lrinec")!.fields).toEqual(findTool("lrinec")!.fields);
+  });
+  it("PEDIS", () => {
+    expect(run("pedis", { p: "1", e: "2", d: "2", i: "1", s: "1" })!.value).toBe("7 points");
+    expect(run("pedis", { p: "0", e: "1", d: "1", i: "0", s: "1" })!.detail).toContain("low risk");
+  });
+});

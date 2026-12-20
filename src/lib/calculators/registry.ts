@@ -5796,6 +5796,272 @@ const cardiothoracic: Omit<Tool, "specialty">[] = ([
   reuse(tools, "flacc", "cts-flacc", 49)
 ] as Omit<Tool, "specialty">[]);
 
+/** HFA-ICOS factor weights: medium points 1–2, HIGH = 100, VERY HIGH = 1000 (summed, then decoded). */
+const VH = 1000, HI = 100;
+const ICOS_TEXT = ["Low risk: standard cardiac surveillance.", "Medium risk: closer monitoring, manage CV risk factors, consider cardio-oncology referral.", "High risk: discuss risk–benefit, closer cardiac monitoring, cardio-oncology referral before treatment.", "Very high risk: discuss risk–benefit, closer cardiac monitoring, cardio-oncology referral before treatment."];
+const icosLvef = (lo: number) => sel("lvef", "Baseline LVEF", [[`≥ ${lo}%`, 0], ["50–54%", 2], ["< 50%", HI]]);
+const icosQtc = sel("qtc", "QTc", [["< 450 ms (men) / < 460 ms (women)", 0], ["450/460 to < 480 ms", 2], ["≥ 480 ms", HI]]);
+const icos = (id: string, number: number, drug: string, purpose: string, kw: string[], fields: Field[]): Omit<Tool, "specialty"> => ({
+  id, number, name: `HFA-ICOS Baseline Cardio-Oncology Risk Assessment for ${drug}`, purpose, kind: "score",
+  keywords: ["hfa-icos", "cardio-oncology", "cardiotoxicity", "baseline risk", ...kw], fields,
+  compute: (v) => {
+    const t = v.total(), vh = t >= VH, hi = t % VH >= HI, med = t % HI;
+    const lvl = vh ? 3 : hi || med >= 5 ? 2 : med >= 2 ? 1 : 0;
+    return { value: ["Low", "Medium", "High", "Very high"][lvl] + " risk", detail: `${ICOS_TEXT[lvl]} Medium-factor points: ${med}.`, tone: (["ok", "warn", "danger", "danger"] as Tone[])[lvl] };
+  },
+  reference: "Lyon AR et al. Eur J Heart Fail 2020;22(11):1945-1960. Lyon AR et al. Eur Heart J 2022;43:4229-4361"
+});
+const ICOS_RISK = (age: [string, number][], htn = 1) => [sel("age", "Age", age), chk("htn", "Hypertension", htn), chk("dm", "Diabetes mellitus"), chk("ckd", "CKD (eGFR < 60)")];
+const ICOS_LIFE = [chk("smk", "Current smoker or significant smoking history"), chk("obese", "Obesity (BMI > 30)")];
+const crpAlb = [num("crp", "CRP", "mg/L"), num("alb", "Albumin", "g/dL")];
+
+/** Radiation oncology tools; shared tools are reused under a ro- prefix. */
+const radiationOncology: Omit<Tool, "specialty">[] = ([
+  reuse(rehab, "cockcroft-gault", "ro-cockcroft-gault", 1),
+  reuse(tools, "bmi-bsa", "ro-bmi-bsa", 2),
+  reuse(radiology, "radiation-bed", "ro-radiation-bed", 4),
+  reuse(palliative, "ecog-ps", "ro-ecog-ps", 5),
+  reuse(palliative, "karnofsky", "ro-karnofsky", 6),
+  reuse(urology, "renal-nephrometry", "ro-renal-nephrometry", 7),
+  {
+    id: "khorana", number: 8, name: "Khorana Risk Score for Venous Thromboembolism in Cancer Patients", purpose: "VTE risk in ambulatory patients starting chemotherapy", kind: "score",
+    keywords: ["khorana", "vte", "cancer", "chemotherapy", "thromboprophylaxis", "cancer-associated thrombosis"],
+    fields: [sel("site", "Cancer site", [["Other / low risk (breast, colorectal, head and neck…)", 0], ["High risk (lung, lymphoma, gynaecologic, bladder, testicular)", 1], ["Very high risk (stomach, pancreas)", 2]]), chk("plt", "Pre-chemotherapy platelets ≥ 350 × 10⁹/L"), chk("hb", "Hb < 10 g/dL or using an ESA"), chk("wbc", "Pre-chemotherapy WBC > 11 × 10⁹/L"), chk("bmi", "BMI ≥ 35")],
+    compute: points([[0, "Low risk: 0.3–0.8% symptomatic VTE over about 2.5 months.", "ok"], [1, "Intermediate risk: 1.8–2.0%.", "warn"], [2, "Intermediate risk: 1.8–2.0%. ASCO/ASH: score ≥ 2 supports offering thromboprophylaxis (apixaban, rivaroxaban or LMWH) if no contraindication.", "warn"], [6, "High risk: 6.7–7.1%. Offer thromboprophylaxis if no contraindication.", "danger"]]),
+    reference: "Khorana AA et al. Blood 2008;111(10):4902-4907. Key NS et al. J Clin Oncol 2020;38(5):496-520"
+  },
+  reuse(rehab, "sins", "ro-sins", 9),
+  {
+    id: "g8-geriatric", number: 10, name: "G8 Geriatric Screening Tool", purpose: "Screens older cancer patients for who needs a full geriatric assessment", kind: "score",
+    keywords: ["g8", "geriatric screening", "geriatric oncology", "comprehensive geriatric assessment", "cga", "older adults"],
+    fields: [sel("food", "Food intake decline (past 3 months)", [["Severe decrease", 0], ["Moderate decrease", 1], ["No decrease", 2]]), sel("wl", "Weight loss (past 3 months)", [["> 3 kg", 0], ["Does not know", 1], ["1–3 kg", 2], ["No weight loss", 3]]), sel("mob", "Mobility", [["Bed or chair bound", 0], ["Out of bed/chair but does not go out", 1], ["Goes out", 2]]), sel("neuro", "Neuropsychological problems", [["Severe dementia or depression", 0], ["Mild dementia or depression", 1], ["None", 2]]), sel("bmi", "BMI", [["< 19", 0], ["19 to < 21", 1], ["21 to < 23", 2], ["≥ 23", 3]]), sel("rx", "Takes > 3 prescription drugs per day", [["Yes", 0], ["No", 1]]), sel("self", "Self-rated health vs peers", [["Not as good", 0], ["Does not know", 0.5], ["As good", 1], ["Better", 2]]), sel("age", "Age", [["> 85", 0], ["80–85", 1], ["< 80", 2]])],
+    compute: points([[14, "≤ 14: abnormal; likely to benefit from a comprehensive geriatric assessment.", "warn"], [17, "> 14: normal screen.", "ok"]]),
+    reference: "Bellera CA et al. Ann Oncol 2012;23(8):2166-2172. Soubeyran P et al. PLoS One 2014;9(12):e115060"
+  },
+  reuse(obgyn, "rmi-ovarian", "ro-rmi-ovarian", 11),
+  reuse(toxicology, "carg-tt", "ro-carg-tt", 12),
+  icos("hfa-icos-her2", 13, "HER2-Targeted Therapies", "Baseline cardiotoxicity risk before HER2-targeted therapy", ["her2", "trastuzumab"], [
+    chk("hf", "Heart failure or cardiomyopathy", VH), chk("mi", "MI or CABG", HI), chk("ang", "Stable angina", HI), chk("vhd", "Severe valvular heart disease", HI), icosLvef(55), chk("arr", "Arrhythmia (AF, flutter, VT or VF)", 2),
+    chk("trop", "Elevated baseline troponin", 2), chk("bnp", "Elevated baseline BNP / NT-proBNP", 2), ...ICOS_RISK([["< 65", 0], ["65–79", 2], ["≥ 80", HI]]),
+    sel("anth", "Current anthracycline", [["None", 0], ["Given before HER2 therapy", 1], ["Concurrent with trastuzumab", HI]]), chk("tox", "Prior trastuzumab cardiotoxicity", VH), chk("pa", "Prior (remote) anthracycline exposure", 2), chk("rt", "Prior RT to left chest or mediastinum", 2), ...ICOS_LIFE]),
+  reuse(orthopedics, "mirels", "ro-mirels", 14),
+  reuse(palliative, "esas-r", "ro-esas-r", 15),
+  icos("hfa-icos-anthracycline", 16, "Anthracycline Chemotherapy", "Baseline cardiotoxicity risk before anthracycline chemotherapy", ["anthracycline", "doxorubicin"], [
+    chk("hf", "Heart failure or cardiomyopathy", VH), chk("vhd", "Severe valvular heart disease", HI), chk("mi", "MI or coronary revascularisation (PCI/CABG)", HI), chk("ang", "Stable angina", HI), icosLvef(55),
+    chk("trop", "Elevated baseline troponin"), chk("bnp", "Elevated baseline BNP / NT-proBNP"), ...ICOS_RISK([["< 65", 0], ["65–79", 2], ["≥ 80", HI]]),
+    chk("pa", "Previous anthracycline exposure", HI), chk("rt", "Prior RT to left chest or mediastinum", HI), chk("chemo", "Previous non-anthracycline chemotherapy"), ...ICOS_LIFE]),
+  reuse(toxicology, "crash", "ro-crash", 17),
+  {
+    id: "mm-diagnostic", number: 18, name: "Multiple Myeloma Diagnostic Criteria", purpose: "IMWG 2014 diagnosis of multiple myeloma", kind: "score",
+    keywords: ["multiple myeloma", "imwg", "crab", "slim", "plasma cell", "diagnostic criteria"],
+    fields: [chk("a", "Clonal bone marrow plasma cells ≥ 10%", 0), chk("b", "Biopsy-proven bony or extramedullary plasmacytoma", 0), chk("ca", "C: hypercalcaemia (> 1 mg/dL above ULN or > 11 mg/dL)", 0), chk("r", "R: CrCl < 40 mL/min or creatinine > 2 mg/dL", 0), chk("an", "A: Hb > 2 g/dL below LLN or < 10 g/dL", 0), chk("bone", "B: ≥ 1 osteolytic lesion on X-ray, CT or PET-CT", 0), chk("s60", "Clonal marrow plasma cells ≥ 60%", 0), chk("flc", "Involved:uninvolved FLC ratio ≥ 100", 0), chk("mri", "> 1 focal lesion (≥ 5 mm) on MRI", 0)],
+    compute: (v) => {
+      const clone = v.c("a") || v.c("b"), mde = ["ca", "r", "an", "bone", "s60", "flc", "mri"].some((k) => v.c(k));
+      return clone && mde ? { value: "Meets IMWG criteria", detail: "Clonal plasma cell criterion plus a myeloma-defining event.", tone: "danger" } : { value: "Does not meet criteria", detail: clone ? "Clonal criterion without a myeloma-defining event: consider smoldering myeloma or MGUS." : "No clonal plasma cell criterion.", tone: clone ? "warn" : "ok" };
+    },
+    reference: "Rajkumar SV et al. Lancet Oncol 2014;15(12):e538-e548"
+  },
+  {
+    id: "crs-grading", number: 19, name: "Cytokine Release Syndrome (CRS) Grading", purpose: "Grades CRS after CAR-T or other immunotherapy (Lee 2014)", kind: "score",
+    keywords: ["crs", "cytokine release syndrome", "car-t", "tocilizumab", "immunotherapy", "lee"],
+    fields: [sel("g", "Toxicity", [["Grade 1: not life-threatening, symptomatic treatment only", 1], ["Grade 2: O₂ < 40%, fluid- or low-dose pressor-responsive hypotension, or grade 2 organ toxicity", 2], ["Grade 3: O₂ ≥ 40%, high-dose or multiple pressors, grade 3 organ toxicity or grade 4 transaminitis", 3], ["Grade 4: ventilator, or grade 4 organ toxicity", 4], ["Grade 5: death", 5]]), chk("com", "Extensive comorbidity or older age (grade 2)", 0)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const g = v.s("g"), toci = g >= 3 && g <= 4 || (g === 2 && v.c("com"));
+      return { value: `Grade ${g}`, detail: g === 5 ? "Not applicable." : `${toci ? "Vigilant supportive care + tocilizumab ± corticosteroids." : g === 1 ? "Vigilant supportive care; assess for infection; treat fever / neutropenia; fluids; antipyretics." : "Vigilant supportive care; monitor cardiac and organ function."} Always look for infection and TLS; ASTCT 2019 grading is now more widely used.`, tone: g === 1 ? "warn" : "danger" };
+    },
+    reference: "Lee DW et al. Blood 2014;124(2):188-195"
+  },
+  reuse(urology, "prostate-cancer-roach", "ro-prostate-cancer-roach", 20),
+  {
+    id: "mm-response", number: 21, name: "Multiple Myeloma Response Criteria", purpose: "IMWG uniform response category in myeloma (2006)", kind: "score",
+    keywords: ["multiple myeloma", "imwg", "response criteria", "complete response", "vgpr", "progressive disease"],
+    fields: [chk("pd", "Progressive disease: ≥ 25% rise in M-protein / FLC / marrow, new or growing lesions, or hypercalcaemia", 0), chk("cr", "CR: negative serum and urine immunofixation, no plasmacytomas, < 5% marrow plasma cells", 0), chk("scr", "Plus normal FLC ratio and no clonal marrow cells (sCR)", 0), chk("vgpr", "VGPR: M-protein by immunofixation only, or ≥ 90% serum reduction with urine < 100 mg/24 h", 0), chk("pr", "PR: ≥ 50% serum M reduction and urine ≥ 90% or < 200 mg/24 h", 0)],
+    compute: (v) => {
+      const [val, d, t]: [string, string, Tone] = v.c("pd") ? ["Progressive disease (PD)", "", "danger"] : v.c("cr") && v.c("scr") ? ["Stringent complete response (sCR)", "", "ok"] : v.c("cr") ? ["Complete response (CR)", "", "ok"] : v.c("vgpr") ? ["Very good partial response (VGPR)", "", "ok"] : v.c("pr") ? ["Partial response (PR)", "", "info"] : ["Stable disease (SD)", "", "warn"];
+      return { value: val, detail: `${d}Confirm on 2 consecutive assessments before changing therapy. 2016 MRD categories are not included.`, tone: t };
+    },
+    reference: "Durie BGM et al. Leukemia 2006;20(9):1467-1473"
+  },
+  reuse(tools, "lansky", "ro-lansky", 22),
+  reuse(palliative, "malt-ipi", "ro-malt-ipi", 23),
+  icos("hfa-icos-vegf", 25, "VEGF Inhibitors", "Baseline cardiotoxicity risk before VEGF inhibitor therapy", ["vegf", "vegf inhibitor", "tki"], [
+    chk("hf", "Heart failure or cardiomyopathy", VH), chk("avd", "Arterial vascular disease (IHD, PCI, CABG, angina, TIA, stroke, PVD)", VH), chk("vte", "Venous thrombosis (DVT or PE)", HI), icosLvef(55), icosQtc, chk("arr", "Arrhythmia (AF, flutter, VT or VF)", 2),
+    chk("trop", "Elevated baseline troponin"), chk("bnp", "Elevated baseline BNP / NT-proBNP"), ...ICOS_RISK([["< 65", 0], ["65–74", 1], ["≥ 75", HI]], HI), chk("lip", "Hyperlipidaemia (non-HDL > 3.8 mmol/L)"), chk("prot", "Proteinuria"),
+    chk("pa", "Prior anthracycline exposure", HI), chk("rt", "Prior RT to left chest or mediastinum"), ...ICOS_LIFE]),
+  {
+    id: "mgps", number: 26, name: "Modified Glasgow Prognostic Score (mGPS) for Cancer Outcomes", purpose: "Inflammation-based cancer prognosis from CRP and albumin", kind: "calculator",
+    keywords: ["mgps", "modified glasgow prognostic score", "crp", "albumin", "cancer prognosis", "inflammation"], fields: crpAlb,
+    compute: (v) => {
+      const c = v.n("crp"), a = v.n("alb");
+      if (!Number.isFinite(c) || c < 0 || !ok(a)) return null;
+      const s = c <= 10 ? 0 : a >= 3.5 ? 1 : 2;
+      return { value: `mGPS ${s}`, detail: `${["Best", "Intermediate", "Worst"][s]} prognosis. Examples: gastric cancer 5-year OS 74.6 / 61.4 / 34.6% for 0 / 1 / 2; renal cancer 1-year RFS 90.9 / 61.1 / 10.1%.`, tone: (["ok", "warn", "danger"] as Tone[])[s] };
+    },
+    reference: "Proctor MJ et al. Br J Cancer 2011;104(4):726-734"
+  },
+  guide("nsclc-adjuvant", 27, "Adjuvant Systemic Therapy and Adjuvant Radiation Therapy for Stages I-IIIA Completely Resected Non-small Cell Lung Cancers", "Adjuvant chemo and RT by stage after complete NSCLC resection", ["nsclc", "adjuvant chemotherapy", "port", "lung cancer", "resected", "asco"], [
+    "Stage IA: adjuvant chemotherapy not recommended (strong).",
+    "Stage IB: cisplatin-based chemotherapy not routine; refer to medical oncology to weigh tumour ≥ 4 cm, visceral pleural invasion, vascular invasion, wedge resection, Nx, high grade.",
+    "Stages IIA, IIB, IIIA: adjuvant cisplatin-based chemotherapy recommended (strong, high quality).",
+    "PORT: not recommended for IA–IIB (strong). IIIA-N2: not routine; refer to radiation oncology for individual risk–benefit.",
+    "Predates adjuvant osimertinib (EGFR+), atezolizumab / pembrolizumab and peri-operative immunotherapy; newer agents may apply."
+  ], "Kris MG et al. J Clin Oncol 2017;35(25):2960-2974"),
+  guide("brain-mets-aed-steroids", 29, "Anticonvulsant Prophylaxis and Steroid Use in Adults With Metastatic Brain Tumors", "CNS guideline (ASCO/SNO endorsed)", ["brain metastases", "anticonvulsant", "antiseizure", "dexamethasone", "steroids", "asco", "sno"], [
+    "Seizure-free, no resection: prophylactic antiseizure drugs not recommended.",
+    "Seizure-free after craniotomy: routine post-craniotomy antiseizure drugs not recommended; if started peri-operatively, stop within about 1 week.",
+    "Has had a seizure: treat as epilepsy (antiseizure medication indicated).",
+    "Asymptomatic, no mass effect: insufficient evidence to recommend steroids.",
+    "Mild symptoms from mass effect: dexamethasone 4–8 mg/day for temporary relief. Moderate–severe symptoms or raised ICP: consider ≥ 16 mg/day in divided doses.",
+    "Use the minimum effective dose (often ≤ 4 mg/day); avoid night-time doses; taper as quickly as tolerated."
+  ], "Ryken TC et al. J Neurooncol 2019;143(3):455-465. Vogelbaum MA et al. J Clin Oncol 2022;40(5):492-516"),
+  reuse(radiology, "brain-met-velocity", "ro-brain-met-velocity", 30),
+  guide("la-nsclc-rt", 31, "Definitive and Adjuvant Radiotherapy in Locally Advanced Non-Small Cell Lung Cancer (LA NSCLC)", "RT role, timing and dose in stage III NSCLC", ["la nsclc", "stage iii nsclc", "chemoradiotherapy", "port", "lung cancer", "astro"], [
+    "Unresectable, fit: concurrent chemoradiotherapy (strong, high); 60 Gy in 2 Gy daily fractions over 6 weeks, no benefit above 60 Gy; cisplatin/etoposide or carboplatin/paclitaxel.",
+    "Not fit for concurrent but fit for chemotherapy: sequential chemotherapy then radical RT. Not fit for combined therapy: radical RT alone.",
+    "Induction chemotherapy not routine; consolidation chemotherapy often given if full systemic doses were not delivered. Durvalumab consolidation (PACIFIC) postdates this guideline.",
+    "Resected R0: PORT not recommended for N0–1; for N2, PORT may improve local control without OS benefit — individualise.",
+    "Trimodality: no level I evidence; if chosen, plan lobectomy rather than pneumonectomy."
+  ], "Bezjak A et al. J Clin Oncol 2015;33(18):2100-2105. Rodrigues G et al. Pract Radiat Oncol 2015;5(3):141-148"),
+  {
+    id: "colon-oxaliplatin-duration", number: 32, name: "Duration of Oxaliplatin-Containing Adjuvant Therapy for Stage III Colon Cancer", purpose: "3 vs 6 months of adjuvant oxaliplatin chemotherapy", kind: "score",
+    keywords: ["colon cancer", "stage iii", "oxaliplatin", "capox", "folfox", "idea", "adjuvant"],
+    fields: [sel("t", "T stage", [["T1", 1], ["T2", 2], ["T3", 3], ["T4", 4]]), sel("n", "N stage", [["N1", 1], ["N2", 2]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const high = v.s("t") === 4 || v.s("n") === 2;
+      return high ? { value: "High risk: 6 months", detail: "T4 or N2: offer 6 months of oxaliplatin-containing adjuvant chemotherapy. Shared decision-making always.", tone: "danger" } : { value: "Low risk: 3 or 6 months", detail: "T1–3 N1: 3 or 6 months after discussing benefits and harms (IDEA: 3 months CAPOX non-inferior, much less neuropathy).", tone: "ok" };
+    },
+    reference: "Lieu C et al. J Clin Oncol 2019;37(16):1436-1447"
+  },
+  {
+    id: "duval-cibmtr", number: 33, name: "Duval/CIBMTR Score for Acute Myelogenous Leukemia (AML) Survival", purpose: "Survival after allogeneic HSCT for AML with active disease", kind: "score",
+    keywords: ["duval", "cibmtr", "aml", "hsct", "allogeneic transplant", "relapse", "induction failure"],
+    fields: [sel("dg", "Disease group", [["Primary induction failure or first CR > 6 months", 0], ["First CR < 6 months", 1]]), sel("cyto", "Cytogenetics before HSCT", [["Good or intermediate", 0], ["Poor", 1]]), sel("hla", "HLA match", [["HLA-identical sibling or well/partially matched unrelated", 0], ["Mismatched unrelated", 1], ["Related donor other than HLA-identical sibling", 2]]), sel("bl", "Circulating blasts at transplant", [["Absent", 0], ["Present", 1]]), sel("kps", "Karnofsky / Lansky", [["90–100", 0], ["< 90", 1]])],
+    compute: points([[0, "3-year OS 42%.", "ok"], [1, "3-year OS 28%.", "warn"], [2, "3-year OS 15%.", "danger"], [6, "≥ 3: 3-year OS 6%.", "danger"]]),
+    reference: "Duval M et al. J Clin Oncol 2010;28(23):3730-3738"
+  },
+  reuse(radiology, "figo-ovarian", "ro-figo-ovarian", 34),
+  reuse(urology, "fuhrman-grade", "ro-fuhrman-grade", 35),
+  {
+    id: "gps", number: 36, name: "Glasgow Prognostic Score (GPS) for Cancer Outcomes", purpose: "Inflammation-based cancer prognosis (original GPS)", kind: "calculator",
+    keywords: ["gps", "glasgow prognostic score", "crp", "albumin", "cancer prognosis"], fields: crpAlb,
+    compute: (v) => {
+      const c = v.n("crp"), a = v.n("alb");
+      if (!Number.isFinite(c) || c < 0 || !ok(a)) return null;
+      const s = (c > 10 ? 1 : 0) + (a < 3.5 ? 1 : 0);
+      return { value: `GPS ${s}`, detail: `0 best, 2 worst prognosis; survival depends on cancer type and stage. Unlike mGPS, low albumin alone scores 1.`, tone: (["ok", "warn", "danger"] as Tone[])[s] };
+    },
+    reference: "Forrest LM et al. Br J Cancer 2003;89(6):1028-1030"
+  },
+  icos("hfa-icos-raf-mek", 37, "Combination Rapidly Accelerated Fibrosarcoma (RAF) and Mitogen-Activated Extracellular Signal-Regulated Kinase (MEK) Inhibitors", "Baseline cardiotoxicity risk before RAF + MEK inhibitors", ["raf", "mek", "braf", "melanoma"], [
+    chk("hf", "Heart failure or cardiomyopathy (incl. LVEF < 50%)", VH), chk("mi", "MI or CABG", HI), chk("ang", "Stable angina", HI), chk("vhd", "Severe valvular heart disease", HI), chk("lvef", "Borderline LVEF 50–54%", 2), chk("arr", "Arrhythmia (AF, flutter, VT or VF)"),
+    chk("trop", "Elevated baseline troponin", 2), chk("bnp", "Elevated baseline BNP / NT-proBNP", 2), chk("age", "Age ≥ 65"), chk("htn", "Hypertension", 2), chk("dm", "Diabetes mellitus"), chk("ckd", "CKD (eGFR < 60)"),
+    chk("pa", "Prior anthracycline exposure", HI), chk("rt", "Prior RT to left chest or mediastinum", 2), ...ICOS_LIFE]),
+  icos("hfa-icos-cml", 38, "Multi-Targeted Kinase Inhibitors for Chronic Myeloid Leukemia (CML)", "Baseline CV risk before BCR-ABL TKIs (e.g. nilotinib, ponatinib, dasatinib)", ["cml", "bcr-abl", "nilotinib", "ponatinib", "dasatinib"], [
+    chk("avd", "Arterial vascular disease (IHD, PCI, CABG, angina, TIA, stroke, PVD)", VH), chk("ath", "Arterial thrombosis with a TKI", VH), chk("hf", "Heart failure or LV systolic dysfunction", HI), chk("lvsd", "BCR-ABL TKI-mediated LVSD", HI), chk("abi", "Abnormal ankle-brachial index (≤ 0.9)", HI), chk("pah", "Pulmonary arterial hypertension (PASP ≥ 35 mm Hg)", HI), chk("lvef", "Baseline LVEF < 50%", HI), chk("vte", "Venous thromboembolism", 2), chk("arr", "Arrhythmia (AF, flutter, VT or VF)", 2), icosQtc,
+    sel("age", "Age", [["< 60", 0], ["60–64", 1], ["65–74", 2], ["≥ 75", HI]]), chk("cvd", "10-year CVD risk > 20%", HI), chk("htn", "Hypertension", 2), chk("dm", "Diabetes mellitus"), chk("lip", "Hyperlipidaemia (non-HDL > 3.8 mmol/L)"), chk("ckd", "CKD (eGFR < 60)"), chk("fh", "Family history of thrombophilia"),
+    chk("smk", "Current smoker or significant smoking history", HI), chk("obese", "Obesity (BMI > 30)")]),
+  icos("hfa-icos-myeloma", 39, "Multiple Myeloma Therapies", "Baseline CV risk before proteasome inhibitors / immunomodulatory drugs", ["multiple myeloma", "proteasome inhibitor", "carfilzomib", "imid", "lenalidomide"], [
+    chk("hf", "Heart failure or cardiomyopathy", VH), chk("pi", "Prior proteasome inhibitor cardiotoxicity", VH), chk("vte", "Venous thrombosis (DVT or PE)", VH), chk("amy", "Cardiac amyloidosis", VH), chk("avd", "Arterial vascular disease (IHD, PCI, CABG, angina, TIA, stroke, PVD)", VH), chk("imid", "Prior IMiD CV toxicity", HI), icosLvef(55), chk("arr", "Arrhythmia (AF, flutter, VT or VF)", 2), chk("lvh", "LV hypertrophy (wall > 1.2 cm)"),
+    chk("trop", "Elevated baseline troponin", 2), chk("bnp", "Elevated baseline BNP / NT-proBNP", HI), ...ICOS_RISK([["< 65", 0], ["65–74", 1], ["≥ 75", HI]]), chk("lip", "Hyperlipidaemia (non-HDL > 3.8 mmol/L)"), chk("fh", "Family history of thrombophilia"),
+    chk("pa", "Prior anthracycline exposure", HI), chk("rt", "Prior thoracic spine radiotherapy"), chk("dex", "High-dose dexamethasone > 160 mg/month"), ...ICOS_LIFE]),
+  guide("acute-leukemia-workup", 40, "Initial Diagnostic Work-Up of Acute Leukemia", "CAP/ASH acute leukemia work-up", ["acute leukemia", "aml", "all", "apl", "work-up", "cap", "ash"], [
+    "All: CBC with differential, smear review, bone marrow aspirate ± trephine biopsy, flow cytometry, conventional karyotype; integrated morphology–immunophenotype–genetics report.",
+    "Suspected APL (or DIC / bleeding): urgent PT, aPTT, fibrinogen, D-dimer and rapid PML::RARA (FISH/PCR); start ATRA without waiting.",
+    "AML: FLT3 (ITD/TKD), NPM1, CEBPA, IDH1/2, KIT (core-binding-factor AML), RUNX1::RUNX1T1, CBFB::MYH11, KMT2A; consider a myeloid NGS panel.",
+    "B-ALL: BCR::ABL1, KMT2A, ETV6::RUNX1, hyper/hypodiploidy, iAMP21; consider Ph-like testing; baseline MRD. T-ALL: ETP phenotype by flow; baseline MRD.",
+    "ALL with CNS risk: CSF cytospin at diagnosis. MPAL: lineage markers (MPO, CD19/CD79a/CD22, cCD3) per WHO.",
+    "Transplant candidate: early HLA typing."
+  ], "Arber DA et al. Arch Pathol Lab Med 2017;141:1342-1393"),
+  reuse(urology, "small-renal-masses", "ro-small-renal-masses", 41),
+  guide("neck-oral-oropharynx", 42, "Management of the Neck in Squamous Cell Carcinoma of the Oral Cavity and Oropharynx", "Neck dissection, adjuvant RT and chemoRT for oral cavity / oropharynx SCC", ["neck dissection", "oral cavity", "oropharynx", "head and neck cancer", "scc", "asco"], [
+    "Oral cavity cN0, cT2–T4: ipsilateral elective neck dissection (levels Ia, Ib, II, III; ≥ 18 nodes). cT1: elective dissection, or close ultrasound surveillance in selected patients.",
+    "Oral cavity cN+: selective neck dissection levels Ia–IV (+ V if multistation). Contralateral neck for oral tongue / FOM T3/4 or near midline: dissect or irradiate.",
+    "Adjuvant neck RT: not for pN0 or single node without ENE after high-quality dissection (unless PNI, LVSI or T3/4); give for pN2–3 or a single node without high-quality dissection. ENE: chemoRT with cisplatin 100 mg/m² q3w.",
+    "Oropharynx surgery: lateralised — ipsilateral levels II–IV; midline tongue base / palate / posterior wall — bilateral unless bilateral RT planned. Unequivocal soft-tissue ENE, carotid or cranial nerve involvement: non-surgical treatment.",
+    "After RT/chemoRT, PET-CT at ≥ 12 weeks: intense nodal uptake → neck dissection; no uptake and no enlarged nodes → none; equivocal → serial imaging.",
+    "Non-dissected cN0 neck when surgery not feasible: elective RT 50–56 Gy in 25–30 fractions."
+  ], "Koyfman SA et al. J Clin Oncol 2019;37(20):1753-1774"),
+  reuse(urology, "aua-localized-prostate", "ro-aua-localized-prostate", 43),
+  reuse(urology, "aua-mibc", "ro-aua-mibc", 44),
+  reuse(urology, "eau-mibc-metastatic", "ro-eau-mibc-metastatic", 45),
+  reuse(obgyn, "sgo-neoadjuvant-ovarian", "ro-sgo-neoadjuvant-ovarian", 46),
+  reuse(neurosurgery, "breast-ca-brain-mets", "ro-breast-ca-brain-mets", 47),
+  reuse(obgyn, "astro-endometrial", "ro-astro-endometrial", 48),
+  guide("pancreatic-curable", 49, "Potentially Curable Pancreatic Adenocarcinoma", "Work-up, surgery, neoadjuvant and adjuvant therapy for localised pancreatic cancer", ["pancreatic cancer", "pancreatic adenocarcinoma", "neoadjuvant", "mfolfirinox", "whipple", "asco"], [
+    "Work-up: pancreatic-protocol multiphase CT (or MRI) ± EUS / laparoscopy, chest imaging, CA 19-9, PS and comorbidity, goals of care, MDT, trial information.",
+    "Upfront resection if all: no metastasis, fit for major surgery, no tumour–vessel interface, CA 19-9 consistent with curable disease (preoperative therapy is an alternative).",
+    "Preoperative therapy if any: equivocal extrapancreatic disease, reversible unfitness, tumour–vessel interface not meeting resection criteria, CA 19-9 suggesting dissemination. Restage afterwards.",
+    "Adjuvant (no preoperative therapy): 6 months, mFOLFIRINOX preferred; alternatives gemcitabine + capecitabine, gemcitabine, or 5-FU/folinic acid. Chemoradiation may be offered for R1 and/or node-positive disease after 4–6 months of chemotherapy.",
+    "After preoperative therapy: total 6 months of therapy. Early supportive and palliative care; follow-up every 3–6 months."
+  ], "Khorana AA et al. J Clin Oncol 2016;34(21):2541-2556; 2019;37(23):2082-2088"),
+  {
+    id: "prognostic-index-crp-wbc", number: 50, name: "Prognostic Index for Cancer Outcomes", purpose: "Inflammation-based cancer prognosis from CRP and WBC", kind: "calculator",
+    keywords: ["prognostic index", "crp", "wbc", "cancer prognosis", "inflammation"],
+    fields: [num("crp", "CRP", "mg/L"), num("wbc", "WBC", "×10⁹/L")],
+    compute: (v) => {
+      const c = v.n("crp"), w = v.n("wbc");
+      if (!Number.isFinite(c) || c < 0 || !ok(w)) return null;
+      const s = (c > 10 ? 1 : 0) + (w > 11 ? 1 : 0);
+      return { value: `PI ${s}`, detail: "0 best, 2 worst prognosis; absolute survival varies by cancer type and stage.", tone: (["ok", "warn", "danger"] as Tone[])[s] };
+    },
+    reference: "Kasymjanova G et al. Curr Oncol 2010;17(4):52-58. Proctor MJ et al. Eur J Cancer 2011;47(17):2633-2641"
+  },
+  reuse(neurosurgery, "gbm-radiation", "ro-gbm-radiation", 51),
+  guide("myeloma-bone-agents", 53, "Role of Bone-modifying Agents in Multiple Myeloma", "Bisphosphonate / denosumab use, dosing and monitoring in myeloma", ["multiple myeloma", "bisphosphonate", "zoledronic acid", "pamidronate", "denosumab", "asco"], [
+    "Active myeloma with lytic disease or compression fracture: pamidronate 90 mg IV over ≥ 2 h or zoledronic acid 4 mg IV over ≥ 15 min every 3–4 weeks; denosumab is an alternative. Osteopenia without lytic lesions: IV bisphosphonate supported.",
+    "Smoldering myeloma or solitary plasmacytoma: do not start. MGUS: only if osteoporosis.",
+    "Renal dosing of zoledronic acid: CrCl 60–50 → 3.5 mg, 49–40 → 3.3 mg, 39–30 → 3.0 mg; not recommended < 30. Severe impairment: pamidronate 90 mg over 4–6 h; denosumab may be preferred.",
+    "Duration up to 2 years; consider every-3-month dosing in responsive/stable disease; restart at relapse. Do not stop denosumab abruptly.",
+    "Monitor creatinine before each dose, calcium and vitamin D, urine albumin every 3–6 months (> 500 mg/24 h → stop). Dental exam before starting; avoid invasive dental work (osteonecrosis of the jaw)."
+  ], "Anderson K et al. J Clin Oncol 2018;36(8):812-818"),
+  guide("sbrt-early-nsclc", 55, "Stereotactic Body Radiotherapy (SBRT) for Early-Stage Non-small Cell Lung Cancer (NSCLC)", "When and how to use SBRT for stage I NSCLC", ["sbrt", "sabr", "stereotactic", "early-stage nsclc", "stage i lung cancer", "astro"], [
+    "All stage I: thoracic surgery evaluation (MDT). Standard operative risk: SBRT not recommended outside trials. High operative risk: discuss SBRT vs sublobar resection.",
+    "Medically inoperable central tumour: avoid 3-fraction regimens; use 4–5 fractions; PET-CT + invasive mediastinal staging. Ultracentral: consider 6–15 fractions or conventional RT.",
+    "Tumour > 5 cm: SBRT in selected cases with invasive nodal staging. No biopsy: biopsy whenever possible; SBRT acceptable after MDT consensus.",
+    "Multiple primaries: SBRT may be offered (synchronous conditional, metachronous strong). Post-pneumonectomy: minimise single-lung dose. Near heart, pericardium or oesophagus: 4–5 fractions within constraints.",
+    "Abutting chest wall (T1–2): appropriate; warn of chest wall pain / rib fracture; do not trim PTV. cT3 chest wall invasion: no recommendation.",
+    "Salvage SBRT after prior RT / SBRT / sublobar resection: selected patients after MDT review; warn of fatal toxicity (central, in-field, large volume, lung V20 ≥ 30%, FEV1 ≤ 65%, poor PS)."
+  ], "Videtic GMM et al. Pract Radiat Oncol 2017;7(5):295-301. Schneider BJ et al. J Clin Oncol 2018;36(7):710-719"),
+  guide("myeloma-treatment", 57, "Treatment of Multiple Myeloma", "ASCO-CCO pathway for transplant-eligible, ineligible and relapsed myeloma", ["multiple myeloma", "asct", "lenalidomide", "bortezomib", "daratumumab", "asco"], [
+    "Transplant eligible (age and renal function alone do not decide): ≥ 3–4 cycles IMiD + PI + steroid before collection; avoid melphalan and > 4 IMiD cycles before collection; collect for > 1 transplant.",
+    "Up-front ASCT with high-dose melphalan; tandem ASCT not routine; allogeneic only in trials or selected high risk.",
+    "Maintenance: lenalidomide 10–15 mg daily from day 90–110 until progression (≥ 2 years) for standard risk; bortezomib every 2 weeks if lenalidomide-intolerant; high risk: PI ± lenalidomide.",
+    "Transplant ineligible: at least a novel agent (IMiD or PI) + steroid; consider VRd or Dara-VMP; continuous therapy preferred; dose by age, renal function, frailty.",
+    "Relapse: treat symptomatic relapse now; triplet with 2 novel agents (incl. a monoclonal antibody) chosen by prior therapy; ASCT if not done before, repeat if first PFS ≥ 18 months.",
+    "Monitor response by IMWG criteria each cycle then at least every 3 months; low-dose whole-body CT for bone surveillance."
+  ], "Mikhael J et al. J Clin Oncol 2019;37(14):1228-1263"),
+  guide("sclc-treatment", 58, "Treatment of Small-cell Lung Cancer (SCLC)", "Staging, chemo, RT and PCI for SCLC", ["sclc", "small cell lung cancer", "pci", "etoposide", "thoracic radiotherapy", "accp"], [
+    "Staging: CBC, chemistry, CT chest/abdomen (liver, adrenals), brain MRI or CT, bone scan or PET (PET suggested in limited stage); VA and TNM staging.",
+    "Clinical stage I: invasive mediastinal staging; surgery suggested, then platinum adjuvant chemotherapy.",
+    "Limited stage: early concurrent chemoradiotherapy, accelerated hyperfractionated RT (e.g. 45 Gy in 30 fractions BID) with platinum–etoposide; 4 cycles preferred.",
+    "Chemotherapy: 4–6 cycles of cisplatin or carboplatin + etoposide (or irinotecan).",
+    "PCI 25 Gy in 10 fractions for complete or partial response (extensive-stage benefit uncertain; MRI surveillance is an alternative). Extensive stage with CR outside chest and CR/PR in chest: consolidative thoracic RT.",
+    "Relapse: topotecan; re-use first-line regimen if relapse > 6 months. Predates first-line chemo-immunotherapy (atezolizumab / durvalumab) for extensive stage."
+  ], "Jett JR et al. Chest 2013;143(5 Suppl):e400S-e419S"),
+  guide("larynx-preservation", 59, "Use of Larynx-Preservation Strategies in the Treatment of Laryngeal Cancer", "Larynx preservation options by T stage, and neck management", ["larynx preservation", "laryngeal cancer", "chemoradiotherapy", "laryngectomy", "head and neck", "asco"], [
+    "T1–T2: treat with intent to preserve the larynx — RT or larynx-preserving surgery (similar survival); single modality preferred; surgery planned to need PORT is not acceptable.",
+    "ChemoRT for selected T2: unfavourable / deeply invasive, T2 N+, total laryngectomy the only surgical option, poor expected function after partial surgery.",
+    "T3–T4: organ-preservation surgery, concurrent chemoRT (cisplatin preferred) or RT alone, with salvage surgery reserved; none improves survival over total laryngectomy.",
+    "Extensive T3 / large T4a, non-functional larynx, or cartilage penetration into soft tissue: total laryngectomy (+ adjuvant therapy) preferred. No benefit from induction chemo before chemoRT.",
+    "Neck: T1–T2 glottic N0 — no elective treatment; advanced glottic and all supraglottic — elective neck treatment. N+ with complete response at ≥ 12 weeks — no dissection; equivocal FDG uptake — dissection.",
+    "Always: MDT review, baseline voice and swallowing assessment, smoking cessation."
+  ], "Forastiere AA et al. J Clin Oncol 2018;36(11):1143-1169")
+] as Omit<Tool, "specialty">[]);
+
+/** Podiatry tools; shared tools are reused under a pod- prefix. */
+const podiatry: Omit<Tool, "specialty">[] = [
+  reuse(orthopedics, "lrinec", "pod-lrinec", 1),
+  {
+    id: "pedis", number: 2, name: "PEDIS Score for Diabetic Foot Ulcers", purpose: "Grades a diabetic foot ulcer and predicts adverse outcome (non-healing, amputation or death)", kind: "score",
+    keywords: ["pedis", "diabetic foot", "diabetic foot ulcer", "amputation", "perfusion", "neuropathy"],
+    fields: [sel("p", "Perfusion", [["No PAD", 0], ["PAD, no critical limb ischaemia", 1], ["Critical limb ischaemia", 2]]), sel("e", "Extent (area after debridement)", [["Skin intact", 0], ["< 1 cm²", 1], ["1–3 cm²", 2], ["> 3 cm²", 3]]), sel("d", "Depth", [["Skin intact", 0], ["Superficial", 1], ["Fascia, muscle or tendon", 2], ["Bone or joint", 3]]), sel("i", "Infection", [["None", 0], ["Surface (skin / subcutaneous)", 1], ["Abscess, fasciitis and/or septic arthritis", 2], ["SIRS", 3]]), sel("s", "Sensation", [["Intact", 0], ["Loss of protective sensation", 1]])],
+    compute: points([[6, "< 7: low risk of adverse outcome.", "ok"], [12, "≥ 7: high risk of non-healing, amputation or death (AUROC 0.95). Multidisciplinary foot care.", "danger"]]),
+    reference: "Chuan F et al. PLoS ONE 2015;10(4):e0124739"
+  }
+];
+
 export const TOOLS: Tool[] = [
   ...tools.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
   ...pedsCritical.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
@@ -5814,7 +6080,9 @@ export const TOOLS: Tool[] = [
   ...anesthesiology.map((t) => ({ ...t, specialty: "Anesthesiology" as const })),
   ...neurosurgery.map((t) => ({ ...t, specialty: "Neurosurgery" as const })),
   ...orthopedics.map((t) => ({ ...t, specialty: "Orthopedics" as const })),
-  ...cardiothoracic.map((t) => ({ ...t, specialty: "Cardiothoracic Surgery" as const }))
+  ...cardiothoracic.map((t) => ({ ...t, specialty: "Cardiothoracic Surgery" as const })),
+  ...radiationOncology.map((t) => ({ ...t, specialty: "Radiation Oncology" as const })),
+  ...podiatry.map((t) => ({ ...t, specialty: "Podiatry" as const }))
 ];
 
 export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[] = [
@@ -5834,7 +6102,9 @@ export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[]
   { id: "anesthesiology", name: "Anesthesiology", placeholder: "e.g. airway" },
   { id: "neurosurgery", name: "Neurosurgery", placeholder: "e.g. head injury" },
   { id: "orthopedics", name: "Orthopedics", placeholder: "e.g. fracture" },
-  { id: "cardiothoracic", name: "Cardiothoracic Surgery", placeholder: "e.g. cardiac surgery" }
+  { id: "cardiothoracic", name: "Cardiothoracic Surgery", placeholder: "e.g. cardiac surgery" },
+  { id: "radiation-oncology", name: "Radiation Oncology", placeholder: "e.g. radiotherapy" },
+  { id: "podiatry", name: "Podiatry", placeholder: "e.g. diabetic foot" }
 ];
 
 export const findSpecialty = (id: string) => SPECIALTIES.find((s) => s.id === id);
@@ -5899,7 +6169,9 @@ const ALIASES: Record<string, string> = {
   anesthesiology: "anesthesiology anaesthesiology anesthesia anaesthesia preoperative perioperative airway sedation pain surgery",
   neurosurgery: "neurosurgery neurosurgical brain spine head injury tbi haemorrhage hemorrhage aneurysm tumour tumor",
   orthopedics: "orthopedics orthopaedics ortho bone fracture joint spine arthritis rheumatology osteoporosis",
-  cardiothoracic: "cardiothoracic surgery cts cardiac thoracic heart lung chest ecmo cabg valve rib"
+  cardiothoracic: "cardiothoracic surgery cts cardiac thoracic heart lung chest ecmo cabg valve rib",
+  "radiation-oncology": "radiation oncology radiotherapy rt oncology cancer tumour tumor chemotherapy sbrt myeloma lymphoma",
+  podiatry: "podiatry foot feet diabetic foot ulcer wound necrotizing fasciitis"
 };
 /** Subsections whose name or aliases contain every typed word (prefix match). */
 export function searchSpecialties(query: string) {
