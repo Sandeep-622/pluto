@@ -13,7 +13,7 @@ test("the mobile group header retains its title and actions", async ({ page }) =
   await page.goto("/");
   await signIn(page);
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await page.getByRole("button", { name: ROOM_TITLE }).click();
+  await page.getByRole("button", { name: ROOM_TITLE, exact: true }).click();
   await expect(page.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
   await page.getByRole("button", { name: "Group actions" }).click();
   await page.getByRole("button", { name: "Members (2)" }).click();
@@ -49,7 +49,7 @@ test("the owner removes a member, the member loses the group without reloading, 
     await signIn(priya);
 
     // The owner sees Remove for Priya, but not for their own entry.
-    await expect(owner.getByRole("button", { name: ROOM_TITLE })).toBeVisible();
+    await expect(owner.getByRole("button", { name: ROOM_TITLE, exact: true })).toBeVisible();
     await expect(owner.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
     const members = owner.getByRole("button", { name: "Members (2)" });
     await expect(members).toHaveText("Members");
@@ -65,12 +65,12 @@ test("the owner removes a member, the member loses the group without reloading, 
     // Priya's open room closes when her tab returns to view (visibilitychange catch-up), with an explanation, and it leaves the sidebar.
     await priya.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await expect(priya.getByRole("alert").filter({ hasText: "You no longer have access to this study group." })).toBeVisible({ timeout: 15_000 });
-    await expect(priya.getByRole("button", { name: ROOM_TITLE })).toHaveCount(0);
+    await expect(priya.getByRole("button", { name: ROOM_TITLE, exact: true })).toHaveCount(0);
 
     // The group stays gone after a reload, so the cached copy cannot bring it back.
     await priya.reload();
     await expect(priya.getByLabel("Your medical book question")).toBeVisible();
-    await expect(priya.getByRole("button", { name: ROOM_TITLE })).toHaveCount(0);
+    await expect(priya.getByRole("button", { name: ROOM_TITLE, exact: true })).toHaveCount(0);
 
     // Unblocking lets Priya use an invite link again.
     await owner.getByRole("button", { name: "Unblock Priya so they can join again" }).click();
