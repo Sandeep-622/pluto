@@ -148,7 +148,7 @@ export async function streamCombinedModel(
   const { text, completed } = await streamResponse(combinedModelRequest(request, evidence, research, plan, bookVisualsSelected), "combined", emit, signal, onUsage);
   if (!completed || !text.trim()) throw new Error("No complete answer was received. Please retry.");
   const available: Source[] = [
-    ...evidence.map(({ id, title }): Source => ({ kind: "books", id, title })),
+    ...citedBookSources(text, evidence),
     ...(research?.sources ?? [])
   ];
   const citedIds = new Set([...text.matchAll(/\[([BW]\d+)\]/g)].map((match) => match[1]));

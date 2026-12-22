@@ -43,12 +43,6 @@ import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
 import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
 
-const suggestions = [
-  { label: "Understand a symptom", question: "What do the indexed books explain about the causes of headache?", icon: "chat" as const },
-  { label: "Explore a mechanism", question: "Explain the mechanism of insulin action using the indexed books.", icon: "book" as const },
-  { label: "Connect the concepts", question: "How do the indexed books distinguish migraine from tension-type headache?", icon: "globe" as const }
-];
-
 export function isNearBottom(
   el: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
   threshold = 80
@@ -1284,7 +1278,6 @@ export function ChatApp() {
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
-      <div className="brand-caption">A LITTLE CURIOSITY. A LOT OF KNOWLEDGE.</div>
       <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
       <SidebarCalculate active={calcView !== null} onInsert={(text) => { insertToolText(text); setSidebarOpen(false); }}/>
       <div className="sidebar-scroll">
@@ -1304,7 +1297,7 @@ export function ChatApp() {
           <nav className="history-list" aria-label="Saved conversations">
             {directConversations.length === 0 && <p className="no-history">A fresh page.<br/>Your conversations will live here.</p>}
             {directConversations.map((item) => <div className={`history-item ${item.id === activeId && calcView === null ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><Icon name="chat" size={16}/><span>{item.title}</span></button>
+              <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><span>{item.title}</span></button>
               <button className="delete-chat" aria-label={`Delete ${item.title}`} disabled={busy} onClick={() => { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, item.id); cloudLoadedIds.current.delete(item.id); setPendingImport((prev) => prev.filter((entry) => entry.id !== item.id)); setConversations((items) => items.filter((entry) => entry.id !== item.id)); if (activeId === item.id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }}><Icon name="trash" size={14}/></button>
             </div>)}
           </nav>
@@ -1320,19 +1313,16 @@ export function ChatApp() {
           </div>
           <button className="sign-out" type="button" disabled={busy} onClick={signOut}><Icon name="logout" size={14}/>Sign out</button>
         </div>}
-        <div className="demo-label"><span/>EXPLORATION MODE <b>POC</b></div>
       </div>
     </aside>
 
-    <main className="main-panel">
+    <main className={`main-panel${calcView === null && !messages.length && !calcItems.length ? " is-empty-chat" : ""}`}>
       <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
-          <span className="workspace-icon"><Icon name={isGroupRoom ? "user" : "book"} size={16}/></span>
-          <h1 className="topbar-title">{isGroupRoom ? (conversation?.title || "Study group") : "Medical reading room"}</h1>
-          <span className="topbar-divider">/</span>
-          <span className="muted">{isGroupRoom ? "Study group" : messages.length ? "Conversation" : "New conversation"}</span>
+          {isGroupRoom && <h1 className="topbar-title">{conversation?.title || "Study group"}</h1>}
+          {calcView === null && <CalcHistoryMenu items={isGroupRoom ? roomCalcItems : calcItems} onOpen={(item) => showCalc(item.id)} open={calcMenuOpen} setOpen={(open) => { setCalcMenuOpen(open); if (open) setGroupPanelOpen(false); }}/>}
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
@@ -1343,11 +1333,11 @@ export function ChatApp() {
                 <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); setMembersOpen((open) => !open); }}>Members ({conversation?.memberCount ?? 1})</button>
               </div>
             </div>
-            <button type="button" className="room-action-btn room-action-desktop" onClick={() => void handleCopyInvite()}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
-            <button type="button" className="room-action-btn room-action-desktop" onClick={() => setMembersOpen((open) => !open)}>Members ({conversation?.memberCount ?? 1})</button>
+            <button type="button" className="room-action-btn room-action-desktop topbar-icon" aria-label={inviteCopied ? "Link copied!" : "Copy invite link"} title={inviteCopied ? "Link copied!" : "Copy invite link"} onClick={() => void handleCopyInvite()}><Icon name={inviteCopied ? "check" : "link"} size={17}/></button>
+            <button type="button" className="room-action-btn room-action-desktop topbar-icon" aria-label={`Members (${conversation?.memberCount ?? 1})`} title={`Members (${conversation?.memberCount ?? 1})`} aria-expanded={membersOpen} onClick={() => setMembersOpen((open) => !open)}><Icon name="users" size={17}/></button>
           </>}
           {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
-            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="plus" size={13}/><span className="btn-label">Study group</span></button>
+            <button type="button" className={`room-action-btn group-trigger-btn room-action-icon topbar-icon ${groupPanelOpen ? "active" : ""}`} aria-label="Study group" title="Study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="users" size={17}/></button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>
@@ -1360,9 +1350,7 @@ export function ChatApp() {
               <p className="group-popover-hint">Share the invite link from the top bar so peers open the group chat directly.</p>
             </div>}
           </div>}
-          {calcView === null && <CalcHistoryMenu items={isGroupRoom ? roomCalcItems : calcItems} onOpen={(item) => showCalc(item.id)} open={calcMenuOpen} setOpen={(open) => { setCalcMenuOpen(open); if (open) setGroupPanelOpen(false); }}/>}
           <ThemeToggle />
-          <div className="model-pill"><span/>GPT-6 Luna</div>
         </div>
       </header>
       {isGroupRoom && membersOpen && <RoomMembersPanel
@@ -1394,14 +1382,8 @@ export function ChatApp() {
             <p className="welcome-description">Discuss cases and concepts together.<br/>Tag <strong>@medeula</strong> in any message whenever you want a grounded textbook &amp; web answer.</p>
             <div className="welcome-rule"/>
             <p className="grounding-note"><Icon name="check" size={14}/>Share the invite link from the top bar so peers can join.</p>
-          </div> : <div className="welcome">
-            <div className="eyebrow"><span/>GROUNDED IN YOUR BOOKS</div>
-            <h1>A question is a<br/>good place to <em>start.</em></h1>
-            <p className="welcome-description">Make sense of the medicine you read.<br/>Explore concepts, connect ideas, and trace every answer<br className="desktop-break"/> back to its source.</p>
-            <div className="welcome-rule"/>
-            <div className="suggestion-heading">FOLLOW YOUR CURIOSITY</div>
-            <div className="suggestions">{suggestions.map((item) => <button key={item.label} disabled={!ready || busy} onClick={() => { track("suggestion_clicked", item.label); setQuestion(item.question); textarea.current?.focus(); }}><span className="suggestion-icon"><Icon name={item.icon} size={20}/></span><strong>{item.label}</strong><span>{item.question}</span><Icon name="chevron" size={15}/></button>)}</div>
-            <p className="grounding-note"><Icon name="check" size={14}/>Book-level citations. No guesswork disguised as a source.</p>
+          </div> : <div className="welcome greeting-container">
+            <h1 className="greeting"><span className="greeting-first-line">Hey Doc, What&apos;s on your</span><br/>clinical <em>radar?</em></h1>
           </div>) : <div className="message-list">{calcItems.filter((i) => i.afterId === null).map(renderCalc)}{messages.map((message) => <Fragment key={message.id}>{(() => {
             if (isGroupRoom) {
               const kind = roomMessageKind(message, viewerId);
@@ -1440,10 +1422,8 @@ export function ChatApp() {
           </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
           <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={2} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
-          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><span className="book-tool"><Icon name="book" size={15}/>Your books</span><span className="tool-separator"/><label className={`web-toggle ${useWeb ? "enabled" : ""}`}><input type="checkbox" checked={useWeb} disabled={busy || !webAvailable} onChange={(event) => { track("web_toggled", event.target.checked ? "on" : "off", event.target.checked); setIncludeWeb(event.target.checked); }}/><span className="toggle-track"/><Icon name="globe" size={15}/><span>Include web</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
+          <div className="composer-toolbar"><div className="composer-tools">{isGroupRoom && <><button type="button" className="mention-pill" disabled={busy} onClick={addMedeulaMention}>@medeula</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><label className={`web-toggle ${!useWeb ? "enabled" : ""}`} title={!webAvailable ? "Web search is disabled by the administrator." : useWeb ? "Books and web are included. Web search may cost extra and sends your question to a public-web service. Do not include patient details." : "Only indexed books are used."}><input type="checkbox" checked={!useWeb} disabled={busy || !webAvailable} onChange={(event) => { const web = !event.target.checked; track("web_toggled", web ? "on" : "off", web); setIncludeWeb(web); }}/><span className="toggle-track"/><span>Only books</span></label></div><div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : <button className="send-button" type="submit" disabled={!question.trim() || !ready} aria-label="Send question"><Icon name="arrow" size={20}/></button>}</div></div>
         </form>
-        <p className="mode-help">{useWeb ? "Books + web is on. Switch off Include web for Book only. Web search costs extra and sends your question to a public-web service outside the Azure compliance boundary. Do not include patient details." : webAvailable ? "Book-only answers. Switch on Include web to add website findings before your book sources." : "Book-only answers. Web search is currently disabled by the administrator."}</p>
-        <p className="disclaimer">For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.</p>
       </div></>}
     </main>
   </div>;

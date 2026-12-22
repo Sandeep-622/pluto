@@ -117,7 +117,7 @@ describe("model request boundaries", () => {
       expect(events).toContainEqual({
         type: "sources", section: "combined",
         sources: text.includes("[B1]") ? [
-          { kind: "books", id: "B1", title: "Verified book" },
+          { kind: "books", id: "B1", title: "Verified book", excerpt: "Current private book evidence" },
           ...(text.includes("[W1]") ? research.sources : [])
         ] : [],
         images: research.images

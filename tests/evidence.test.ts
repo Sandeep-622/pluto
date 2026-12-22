@@ -34,8 +34,12 @@ describe("book evidence", () => {
   });
   it("lists only cited real books and flags invented identifiers", () => {
     const evidence = [{ id: "B1", title: "A real book", text: readable }];
-    expect(citedBookSources("Supported [B1]. Invented [B99].", evidence)).toEqual([{ kind: "books", id: "B1", title: "A real book" }]);
+    expect(citedBookSources("Supported [B1]. Invented [B99].", evidence)).toEqual([{ kind: "books", id: "B1", title: "A real book", excerpt: readable }]);
     expect(hasUnknownBookCitations("[B99]", evidence)).toBe(true);
+  });
+  it("bounds retrieved passages without including uncited evidence", () => {
+    const sources = citedBookSources("[B1]", [{ id: "B1", title: "Book", text: "x".repeat(900) }, { id: "B2", title: "Other", text: "private" }]);
+    expect(sources).toEqual([{ kind: "books", id: "B1", title: "Book", excerpt: `${"x".repeat(597)}...` }]);
   });
   it("rejects executable citation URL schemes", () => {
     expect(safeUrl("javascript:alert(1)")).toBeUndefined();
