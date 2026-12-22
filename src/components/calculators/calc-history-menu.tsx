@@ -3,7 +3,6 @@
 import { useEffect, useRef } from "react";
 import type { CalcItem } from "@/lib/calculators/history";
 import { findTool } from "@/lib/calculators/registry";
-import { Icon } from "../icon";
 
 /** Top-bar button listing this conversation's finished calculations; shown only once one has a result. */
 export function CalcHistoryMenu({ items, onOpen, open, setOpen }: { items: CalcItem[]; onOpen: (item: CalcItem) => void; open: boolean; setOpen: (open: boolean) => void }) {
@@ -20,8 +19,8 @@ export function CalcHistoryMenu({ items, onOpen, open, setOpen }: { items: CalcI
   if (!done.length) return null;
 
   return <div className="calc-history" ref={root}>
-    <button type="button" className={`room-action-btn calc-history-btn ${open ? "active" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-      <Icon name="calculator" size={13}/><span className="btn-label">Tools used</span><span className="calc-history-count">{done.length}</span>
+    <button type="button" className="room-action-btn calc-history-btn" aria-label={`Tools used (${done.length})`} title={`Tools used (${done.length})`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
+      Tools used
     </button>
     {open && <div className="calc-history-panel" role="dialog" aria-label="Tools used in this conversation">
       <div className="calc-history-head">Tools used in this chat</div>

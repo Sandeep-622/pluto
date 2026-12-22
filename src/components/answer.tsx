@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
-import { bookVisualSchema, feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type BookVisual, type FeedbackReason, type FeedbackValue, type WebImage } from "@/lib/contract";
+import type { Root } from "mdast";
+import type { Node as UnistNode, Parent } from "unist";
+import { bookVisualSchema, feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type BookVisual, type FeedbackReason, type FeedbackValue, type Source, type WebImage } from "@/lib/contract";
 import { apiUrl } from "@/lib/api";
 import { Icon, MedeulaMark } from "./icon";
 
@@ -62,13 +65,20 @@ export function boundedVisualSections(sections: AnswerSection[]): AnswerSection[
 
 function Section({ section, includeWeb, authToken, onCitationClick }: { section: AnswerSection; includeWeb: boolean; authToken?: string; onCitationClick?: () => void }) {
   const allowedLinks = new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : []));
+  const sources = new Map(section.sources.map((source) => [source.id, source]));
+  const mentioned = new Set([...section.text.matchAll(/\[([BW][1-9]\d*)\]/g)].map((match) => match[1]));
+  const additional = section.sources.filter((source) => !mentioned.has(source.id) && !(source.kind === "web" && section.text.includes(source.url)));
   const combined = section.kind === "combined";
   return <section className="answer-section" aria-label={combined ? "Answer" : section.kind === "web" ? "Web findings" : "From the books"}>
     {!combined && ((includeWeb || section.kind === "web") ? <h2 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h2> : <h2 className="sr-only">From the books</h2>)}
     {!section.text && section.status === "loading" && <p className="thinking" role="status">{combined ? "Researching book and web sources" : section.kind === "web" ? "Searching the web" : "Reading relevant passages"}<span className="dots">...</span></p>}
     {combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
-    <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown components={{
+    <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown remarkPlugins={[citationPlugin]} components={{
       a: ({ href, children }) => {
+        const id = href?.match(/^#citation-([BW][1-9]\d*)$/)?.[1];
+        const source = id ? sources.get(id) : undefined;
+        if (source) return <Citation source={source} onCitationClick={onCitationClick} />;
+        if (id) return <>{children}</>;
         const url = href ? safeUrl(href) : undefined;
         return url && allowedLinks.has(url) ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>{children}</a> : <span>{children}</span>;
       },
@@ -77,15 +87,99 @@ function Section({ section, includeWeb, authToken, onCitationClick }: { section:
     <BookImages visuals={section.bookVisuals ?? []} token={authToken} />
     {section.bookVisualNotice && <p className="section-notice" role="status">{section.bookVisualNotice}</p>}
     {includeWeb && section.kind !== "books" && <WebImages images={section.images ?? []} notice={section.imageNotice} onCitationClick={onCitationClick} />}
-    {section.sources.length > 0 && <div className="sources" aria-label={combined ? "Sources" : `${section.kind === "web" ? "Website" : "Book"} citations`}>
-      <div className="sources-label">{combined ? "SOURCES" : section.kind === "web" ? "WEBSITE SOURCES" : "BOOK SOURCES"}</div>
-      <div className="source-list">{section.sources.map((source) => source.kind === "web" && safeUrl(source.url)
-        ? <a className="source-card" href={source.url} key={source.id} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}><Icon name="globe" size={17} /><span><b>{source.title}</b><small>[{source.id}] {new URL(source.url).hostname}</small></span><Icon name="link" size={14} /></a>
-        : <div className="source-card" key={source.id}><Icon name="book" size={17} /><span><b>{source.title.replace(/\.pdf$/i, "")}</b><small>{source.kind === "books" && source.physicalPage ? `Book source [${source.id}] · Physical PDF page ${source.physicalPage}` : `Indexed book passage [${source.id}]`}</small></span></div>)}</div>
-    </div>}
+    {additional.length > 0 && <div className="additional-citations" aria-label="Additional sources"><span>Additional sources</span>{additional.map((source) => <Citation key={source.id} source={source} onCitationClick={onCitationClick} />)}</div>}
     {!combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     {section.status === "stopped" && <p className="section-notice">Response stopped. This section may be incomplete.</p>}
   </section>;
+}
+
+function citationPlugin() {
+  return (tree: Root) => {
+    function walk(parent: Parent) {
+      for (let index = 0; index < parent.children.length; index++) {
+        const node = parent.children[index];
+        if (node.type === "text" && "value" in node && typeof node.value === "string") {
+          const parts = node.value.split(/(\[[BW][1-9]\d*\])/g);
+          if (parts.length === 1) continue;
+          const replacement: UnistNode[] = parts.filter(Boolean).map((part) => {
+            const match = part.match(/^\[([BW][1-9]\d*)\]$/);
+            return match
+              ? { type: "link", url: `#citation-${match[1]}`, children: [{ type: "text", value: part }] } as UnistNode
+              : { type: "text", value: part } as UnistNode;
+          });
+          parent.children.splice(index, 1, ...replacement);
+          index += replacement.length - 1;
+        } else if (node.type !== "link" && node.type !== "linkReference" && node.type !== "code" && node.type !== "inlineCode" && "children" in node && Array.isArray(node.children)) {
+          walk(node as Parent);
+        }
+      }
+    }
+    walk(tree);
+  };
+}
+
+function Citation({ source, onCitationClick }: { source: Source; onCitationClick?: () => void }) {
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ left: 12, top: 12 });
+  const cancelClose = () => { if (timer.current) clearTimeout(timer.current); };
+  const closeLater = () => {
+    cancelClose();
+    timer.current = setTimeout(() => {
+      if (!trigger.current?.contains(document.activeElement) && !popup.current?.contains(document.activeElement)) setOpen(false);
+    }, 160);
+  };
+  useLayoutEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      const card = popup.current?.getBoundingClientRect();
+      if (!rect || !card) return;
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - card.width - 12));
+      const below = window.innerHeight - rect.bottom;
+      const top = below >= card.height + 8 || below >= rect.top
+        ? Math.min(rect.bottom + 6, window.innerHeight - card.height - 12)
+        : rect.top - card.height - 6;
+      setPosition({ left, top: Math.max(12, top) });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => { window.removeEventListener("resize", update); window.removeEventListener("scroll", update, true); };
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !trigger.current?.contains(event.target) && !popup.current?.contains(event.target)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { if (popup.current?.contains(document.activeElement)) trigger.current?.focus(); setOpen(false); }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
+  }, [open]);
+  useEffect(() => () => cancelClose(), []);
+  const url = source.kind === "web" ? safeUrl(source.url) : undefined;
+  return <>
+    <button ref={trigger} type="button" className="citation-chip" aria-label={`Reference ${source.id}: ${source.title}`} aria-expanded={open} aria-controls={open ? id : undefined}
+      onMouseEnter={() => { cancelClose(); setOpen(true); }} onMouseLeave={closeLater}
+      onFocus={() => { cancelClose(); setOpen(true); }} onBlur={closeLater}
+      onClick={() => { cancelClose(); setOpen(true); }}>{source.id}</button>
+    {open && createPortal(<div ref={popup} id={id} className="citation-popup" role="dialog" aria-label={`Reference ${source.id}`} style={{ left: position.left, top: position.top }}
+      onMouseEnter={cancelClose} onMouseLeave={closeLater} onFocus={cancelClose} onBlur={closeLater}>
+      <div className="citation-popup-label"><Icon name={source.kind === "web" ? "globe" : "book"} size={15}/>{source.kind === "web" ? "WEBSITE" : "BOOK"} · {source.id}</div>
+      <strong>{source.title.replace(/\.pdf$/i, "")}</strong>
+      {source.kind === "books" && source.physicalPage && <small>Physical PDF page {source.physicalPage}</small>}
+      {source.kind === "books" && source.excerpt
+        ? <><span className="citation-excerpt-label">RETRIEVED PASSAGE</span><p>{source.excerpt}</p></>
+        : <p className="citation-unavailable">Source excerpt not available for this reference.</p>}
+      {url && <a href={url} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>Open source <Icon name="link" size={13}/></a>}
+    </div>, document.body)}
+  </>;
 }
 
 function WebImages({ images, notice, onCitationClick }: { images: WebImage[]; notice?: string; onCitationClick?: () => void }) {

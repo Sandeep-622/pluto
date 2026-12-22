@@ -51,6 +51,25 @@ async function savePng(page: Page, name: string) {
   await page.screenshot({ path: join(dir, `group-mentions-${name}.png`) });
 }
 
+test("Only books controls whether group messages include the web", async ({ browser }) => {
+  const { context, page, state } = await openGroup(browser, { viewport: DESKTOP });
+  try {
+    const toggle = page.getByRole("checkbox", { name: "Only books" });
+    await expect(toggle).not.toBeChecked();
+    await page.getByLabel(COMPOSER).fill("First group message");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect.poll(() => state.sent.length).toBe(1);
+    await expect(toggle).toBeEnabled();
+    await toggle.check();
+    await page.getByLabel(COMPOSER).fill("Second group message");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect.poll(() => state.sent.length).toBe(2);
+    expect(state.sent.map((message) => message.includeWeb)).toEqual([true, false]);
+  } finally {
+    await context.close();
+  }
+});
+
 test("typing @ offers the members and Medeula, and Enter picks the highlighted name without sending", async ({ browser }) => {
   const { context, page, state } = await openGroup(browser, { viewport: DESKTOP });
   try {

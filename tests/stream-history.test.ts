@@ -82,7 +82,7 @@ describe("chat transport and history", () => {
       { type: "start", section: "combined" },
       { type: "delta", section: "combined", text: "Combined explanation. [B1] [W1]" },
       { type: "sources", section: "combined", sources: [
-        { kind: "books", id: "B1", title: "Book" },
+        { kind: "books", id: "B1", title: "Book", excerpt: "A retrieved passage." },
         { kind: "web", id: "W1", title: "Website", url: image.sourceUrl }
       ], images: [image] },
       { type: "section-done", section: "combined" },

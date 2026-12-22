@@ -68,7 +68,10 @@ export function selectEvidence(chunks: Chunk[]): Evidence[] {
 export function citedBookSources(text: string, evidence: Evidence[]): Source[] {
   const ids = new Set([...text.matchAll(/\[(B\d+)\]/g)].map((match) => match[1]));
   return evidence.filter((source) => ids.has(source.id))
-    .map(({ id, title, physicalPage, sourceSha256 }) => ({ kind: "books", id, title, ...(physicalPage ? { physicalPage, sourceSha256 } : {}) }));
+    .map(({ id, title, text: passage, physicalPage, sourceSha256 }) => ({
+      kind: "books", id, title, excerpt: passage.length > 600 ? `${passage.slice(0, 597)}...` : passage,
+      ...(physicalPage ? { physicalPage, sourceSha256 } : {})
+    }));
 }
 
 export function hasUnknownBookCitations(text: string, evidence: Evidence[]): boolean {
