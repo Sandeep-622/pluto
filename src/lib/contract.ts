@@ -5,7 +5,7 @@ config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
 export const sectionSchema = z.enum(["web", "books", "combined"]);
 export type SectionKind = z.infer<typeof sectionSchema>;
 export const sourceSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("books"), id: z.string(), title: z.string(), physicalPage: z.number().int().positive().optional(), sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
+  z.object({ kind: z.literal("books"), id: z.string(), title: z.string(), excerpt: z.string().max(600).optional(), physicalPage: z.number().int().positive().optional(), sourceSha256: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
   z.object({ kind: z.literal("web"), id: z.string(), title: z.string(), url: z.string().url() })
 ]);
 export type Source = z.infer<typeof sourceSchema>;

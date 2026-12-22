@@ -27,41 +27,12 @@ export function LandingPage({
       </div>
       <div className="landing-header-actions">
         <ThemeToggle />
-        <div className="landing-badge"><span /><span className="landing-badge-text">MEDICAL READING ROOM</span><b>POC</b></div>
       </div>
     </header>
 
     <main className="landing-main">
-      <section className="landing-intro">
-        <div className="eyebrow"><span />GROUNDED IN YOUR BOOKS</div>
-        <h1>A question is a<br />good place to <em>start.</em></h1>
-        <p className="landing-description">
-          Make sense of the medicine you read. Explore concepts, connect ideas, and trace every answer back to its indexed textbook source.
-        </p>
-        <div className="welcome-rule" />
-        <ul className="landing-highlights">
-          <li>
-            <span className="landing-highlight-icon"><Icon name="book" size={17} /></span>
-            <div>
-              <strong>Book-first answers</strong>
-              <span>Every response is retrieved from your indexed medical books with book-level citations.</span>
-            </div>
-          </li>
-          <li>
-            <span className="landing-highlight-icon"><Icon name="globe" size={17} /></span>
-            <div>
-              <strong>Optional web research</strong>
-              <span>Opt in to website findings when you want public references alongside book passages.</span>
-            </div>
-          </li>
-          <li>
-            <span className="landing-highlight-icon"><Icon name="shield" size={17} /></span>
-            <div>
-              <strong>Synced chats &amp; study groups</strong>
-              <span>Keep conversations across devices and collaborate in invite-only study groups.</span>
-            </div>
-          </li>
-        </ul>
+      <section className="landing-intro greeting-container">
+        <h1 className="greeting"><span className="greeting-first-line">Hey Doc, What&apos;s on your</span><br />clinical <em>radar?</em></h1>
       </section>
 
       <section className="landing-card" aria-label="Sign in to Medeula">
@@ -91,10 +62,5 @@ export function LandingPage({
       </section>
     </main>
 
-    <footer className="landing-footer">
-      <p className="disclaimer">
-        For learning, not medical decisions. Sources may be incomplete or outdated. Don&apos;t enter identifiable patient information.
-      </p>
-    </footer>
   </div>;
 }

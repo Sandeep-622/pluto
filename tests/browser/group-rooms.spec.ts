@@ -6,6 +6,20 @@ import { APP, ROOM_TITLE, installGoogleStub, makeTestJwt, newRoomState, serveRoo
  * the owner can unblock them. Realtime is disabled, so the client's polling fallback is the path under test.
  */
 
+test("the mobile group header retains its title and actions", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installGoogleStub(page, makeTestJwt({ sub: "google-owner-1", name: "Biswa" }));
+  await serveRoomApi(page, newRoomState());
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await page.getByRole("button", { name: ROOM_TITLE }).click();
+  await expect(page.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
+  await page.getByRole("button", { name: "Group actions" }).click();
+  await page.getByRole("button", { name: "Members (2)" }).click();
+  await expect(page.getByRole("button", { name: "Remove Priya from this study group" })).toBeVisible();
+});
+
 test("the owner removes a member, the member loses the group without reloading, and the owner can unblock them", async ({ browser }) => {
   const state = newRoomState();
   const contexts: BrowserContext[] = [];
@@ -27,7 +41,12 @@ test("the owner removes a member, the member loses the group without reloading, 
 
     // The owner sees Remove for Priya, but not for their own entry.
     await expect(owner.getByRole("button", { name: ROOM_TITLE })).toBeVisible();
-    await owner.getByRole("button", { name: "Members (2)" }).click();
+    await expect(owner.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
+    const members = owner.getByRole("button", { name: "Members (2)" });
+    await expect(members).toHaveText("");
+    await expect(owner.getByRole("button", { name: "Copy invite link" })).toHaveText("");
+    await members.click();
+    await expect(members).toHaveAttribute("aria-expanded", "true");
     await expect(owner.getByRole("button", { name: "Remove Biswa from this study group" })).toHaveCount(0);
     owner.once("dialog", (dialog) => dialog.accept());
     await owner.getByRole("button", { name: "Remove Priya from this study group" }).click();
