@@ -8724,9 +8724,5026 @@ const cardiology: Omit<Tool, "specialty">[] = ([
   reuse(pulmonology, "years-pe", "card-years-pe", 179)
 ] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
 
+/** Gastroenterology tools; shared tools are reused under a gi- prefix. */
+const res = (value: string, detail: string, tone: Tone): ToolResult => ({ value, detail, tone });
+/** Rome checklist: every required box plus each "≥ n of" group. */
+const rome = (req: string[], groups: [string[], number][], met: string, notMet: string) => (v: Values): ToolResult =>
+  req.every((k) => v.c(k)) && groups.every(([ks, n]) => cnt(v, ks) >= n) ? res("Criteria met", met, "ok") : res("Criteria not met", notMet, "warn");
+/** Rome checklist with subtypes: required boxes plus at least one subtype. */
+const romeSub = (req: string[], subs: [string, string][], met: string, notMet: string) => (v: Values): ToolResult => {
+  const hit = subs.filter(([k]) => v.c(k)).map(([, l]) => l);
+  return req.every((k) => v.c(k)) && hit.length ? res(hit.join(" + "), met, "ok") : res("Criteria not met", notMet, "warn");
+};
+const SES_SEG = ["Ileum", "Right colon", "Transverse colon", "Left colon", "Rectum"];
+const giMeld = (v: Values) => {
+  const fl = (x: number) => Math.max(1, x), dial = v.c("dial");
+  const bili = fl(v.n("bili")), inr = fl(v.n("inr")), crIn = fl(v.n("cr"));
+  const fit = (x: number) => Math.max(6, Math.min(40, Math.round(x)));
+  const cr4 = dial ? 4 : Math.min(4, crIn), cr3 = dial ? 3 : Math.min(3, crIn);
+  const na = Math.max(125, Math.min(137, v.n("na"))), alb = Math.max(1.5, Math.min(3.5, v.n("alb")));
+  const mi = r(0.957 * Math.log(cr4) + 0.378 * Math.log(bili) + 1.12 * Math.log(inr) + 0.643, 1);
+  const meld = Math.round(mi * 10);
+  const meldNa = meld > 11 ? meld + 1.32 * (137 - na) - 0.033 * meld * (137 - na) : meld;
+  const lb = Math.log(bili), lc = Math.log(cr3);
+  const m3 = 1.33 * (v.s("sex") === 0 ? 1 : 0) + 4.56 * lb + 0.82 * (137 - na) - 0.24 * (137 - na) * lb + 9.09 * Math.log(inr) + 11.14 * lc + 1.85 * (3.5 - alb) - 1.83 * (3.5 - alb) * lc + 6;
+  return [fit(meld), fit(meldNa), fit(m3)];
+};
+
+const gastroenterology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "fib-4", number: 2, name: "Fibrosis-4 (FIB-4) Index for Liver Fibrosis", purpose: "Noninvasive liver fibrosis estimate", kind: "calculator",
+    keywords: ["fib-4", "fib4", "fibrosis", "liver", "masld", "nafld", "hepatitis c", "cirrhosis"],
+    fields: [num("age", "Age", "years"), num("ast", "AST", "U/L"), num("alt", "ALT", "U/L"), num("plt", "Platelets", "×10⁹/L")],
+    compute: (v) => {
+      const age = v.n("age"), ast = v.n("ast"), alt = v.n("alt"), plt = v.n("plt");
+      if (!ok(age, ast, alt, plt)) return null;
+      const x = (age * ast) / (plt * Math.sqrt(alt)), low = age >= 65 ? 2 : 1.3;
+      const [d, tone]: [string, Tone] = x < low ? [`< ${low.toFixed(2)}: low risk of advanced fibrosis (F3–F4).`, "ok"] : x <= 2.67 ? [`${low.toFixed(2)}–2.67: indeterminate; second-line test (VCTE/FibroScan or ELF).`, "warn"] : ["> 2.67: high risk of advanced fibrosis; refer to hepatology.", "danger"];
+      return res(`FIB-4 ${r(x, 2).toFixed(2)}`, `${d} Hepatitis C cut-offs: < 1.45 excludes, > 3.25 suggests advanced fibrosis.${age < 35 ? " Less reliable under age 35." : ""}`, tone);
+    },
+    reference: "Sterling RK et al. Hepatology 2006;43:1317-25; Shah AG et al. Clin Gastroenterol Hepatol 2009;7:1104-12"
+  },
+  {
+    id: "homa-ir", number: 4, name: "HOMA-IR (Homeostatic Model Assessment for Insulin Resistance)", purpose: "Insulin resistance", kind: "calculator",
+    keywords: ["homa-ir", "homa", "insulin resistance", "fasting insulin", "fasting glucose"],
+    fields: [num("ins", "Fasting insulin", "µIU/mL"), num("glu", "Fasting glucose"), sel("u", "Glucose unit", [["mg/dL", 405], ["mmol/L", 22.5]])],
+    compute: (v) => {
+      const ins = v.n("ins"), glu = v.n("glu"), d = v.s("u");
+      if (!ok(ins, glu, d)) return null;
+      const x = (ins * glu) / d;
+      const [t, tone]: [string, Tone] = x < 1 ? ["< 1.0: optimal insulin sensitivity.", "ok"] : x <= 1.9 ? ["1.0–1.9: normal.", "ok"] : x <= 2.9 ? ["> 1.9: early insulin resistance.", "warn"] : ["> 2.9: significant insulin resistance.", "danger"];
+      return res(`HOMA-IR ${r(x, 2).toFixed(2)}`, `${t} Research tool; not a diabetes test.`, tone);
+    },
+    reference: "Matthews DR et al. Diabetologia 1985;28:412-9"
+  },
+  {
+    id: "meld-combined", number: 6, name: "Model for End-Stage Liver Disease (Combined MELD)", purpose: "Several MELD versions for transplant", kind: "calculator",
+    keywords: ["meld", "meld-na", "meld 3.0", "combined meld", "cirrhosis", "liver transplant", "optn", "unos"],
+    fields: [sex, num("bili", "Total bilirubin", "mg/dL"), num("cr", "Creatinine", "mg/dL"), num("inr", "INR"), num("na", "Sodium", "mmol/L"), num("alb", "Albumin", "g/dL"), chk("dial", "Dialysis ≥ 2 times or CVVHD ≥ 24 h in the past 7 days")],
+    compute: (v) => {
+      if (!v.allSelected() || !ok(v.n("bili"), v.n("cr"), v.n("inr"), v.n("na"), v.n("alb"))) return null;
+      const [m, mna, m3] = giMeld(v);
+      const [mort, tone]: [string, Tone] = m <= 9 ? ["1.9%", "ok"] : m <= 19 ? ["6.0%", "warn"] : m <= 29 ? ["19.6%", "danger"] : m <= 39 ? ["52.6%", "danger"] : ["71.3%", "danger"];
+      return res(`MELD 3.0 ${m3}`, `MELD ${m} · MELD-Na ${mna} · MELD 3.0 ${m3}. Approximate 3-month mortality (original MELD) ${mort}. MELD 3.0 is used for US liver allocation.`, tone);
+    },
+    reference: "Kamath PS et al. Hepatology 2001;33:464-70; Kim WR et al. NEJM 2008;359:1018-26; Kim WR et al. Gastroenterology 2021;161:1887-95"
+  },
+  {
+    id: "r-factor", number: 8, name: "R Factor for Liver Injury", purpose: "Cholestatic vs hepatocellular injury", kind: "calculator",
+    keywords: ["r factor", "r ratio", "dili", "drug-induced liver injury", "hepatocellular", "cholestatic", "alt", "alp"],
+    fields: [num("alt", "ALT", "U/L"), num("altu", "ALT upper limit of normal", "U/L"), num("alp", "ALP", "U/L"), num("alpu", "ALP upper limit of normal", "U/L")],
+    compute: (v) => {
+      const a = v.n("alt"), au = v.n("altu"), p = v.n("alp"), pu = v.n("alpu");
+      if (!ok(a, au, p, pu)) return null;
+      const x = r((a / au) / (p / pu), 1);
+      return x >= 5 ? res(`R ${x}`, "R ≥ 5: hepatocellular pattern.", "danger") : x > 2 ? res(`R ${x}`, "R > 2 and < 5: mixed pattern.", "warn") : res(`R ${x}`, "R ≤ 2: cholestatic pattern.", "warn");
+    },
+    reference: "Chalasani NP et al. ACG Clinical Guideline: DILI. Am J Gastroenterol 2021;116:878-98"
+  },
+  {
+    id: "glasgow-blatchford", number: 9, name: "Glasgow-Blatchford Bleeding Score (GBS)", purpose: "Low-risk upper GI bleed for outpatient care", kind: "score",
+    keywords: ["glasgow-blatchford", "blatchford", "gbs", "upper gi bleed", "ugib", "outpatient", "melena"],
+    fields: [num("bun", "BUN", "mg/dL"), sex, num("hb", "Haemoglobin", "g/dL"), num("sbp", "Systolic BP", "mmHg"), chk("hr", "Heart rate ≥ 100"), chk("mel", "Melena present"), chk("syn", "Syncope at presentation", 2), chk("liv", "Hepatic disease history", 2), chk("hf", "Cardiac failure present", 2)],
+    compute: (v) => {
+      const bun = v.n("bun"), hb = v.n("hb"), sbp = v.n("sbp");
+      if (!v.allSelected() || !ok(bun, hb, sbp)) return null;
+      const b = bun < 18.2 ? 0 : bun < 22.4 ? 2 : bun < 28 ? 3 : bun < 70 ? 4 : 6;
+      const h = v.s("sex") === 1 ? (hb >= 13 ? 0 : hb >= 12 ? 1 : hb >= 10 ? 3 : 6) : (hb >= 12 ? 0 : hb >= 10 ? 1 : 6);
+      const s = sbp >= 110 ? 0 : sbp >= 100 ? 1 : sbp >= 90 ? 2 : 3;
+      return band(b + h + s + v.total() - v.s("sex"), [[0, "0: very low risk; outpatient care without urgent endoscopy.", "ok"], [1, "0–1: very low risk (ACG 2021); consider discharge with outpatient follow-up.", "ok"], [23, "≥ 2: increasing risk of transfusion, endoscopic therapy, surgery or death.", "danger"]]);
+    },
+    reference: "Blatchford O et al. Lancet 2000;356:1318-21; Laine L et al. Am J Gastroenterol 2021;116:899-917"
+  },
+  {
+    id: "apri", number: 14, name: "AST to Platelet Ratio Index (APRI)", purpose: "Fibrosis/cirrhosis in hepatitis C", kind: "calculator",
+    keywords: ["apri", "ast platelet ratio", "fibrosis", "cirrhosis", "hepatitis c", "who"],
+    fields: [num("ast", "AST", "U/L"), num("astu", "AST upper limit of normal (default 40)", "U/L"), num("plt", "Platelets", "×10⁹/L")],
+    compute: (v) => {
+      const ast = v.n("ast"), plt = v.n("plt"), u = Number.isFinite(v.n("astu")) && v.n("astu") > 0 ? v.n("astu") : 40;
+      if (!ok(ast, plt)) return null;
+      const x = ((ast / u) / plt) * 100;
+      const fib = x <= 0.5 ? "≤ 0.5: significant fibrosis unlikely" : x > 1.5 ? "> 1.5: significant fibrosis (≥ F2) likely" : "0.5–1.5: fibrosis indeterminate";
+      const cir = x < 1 ? "< 1.0: cirrhosis unlikely" : x > 2 ? "> 2.0: cirrhosis likely" : "1.0–2.0: cirrhosis indeterminate";
+      return res(`APRI ${r(x, 2).toFixed(2)}`, `${fib}; ${cir}.`, x > 2 ? "danger" : x > 0.5 ? "warn" : "ok");
+    },
+    reference: "Wai CT et al. Hepatology 2003;38:518-26"
+  },
+  {
+    id: "saag", number: 16, name: "Serum Ascites Albumin Gradient (SAAG)", purpose: "Portal hypertension in ascites", kind: "calculator",
+    keywords: ["saag", "serum ascites albumin gradient", "ascites", "portal hypertension", "paracentesis", "cirrhosis"],
+    fields: [num("sa", "Serum albumin", "g/dL"), num("aa", "Ascitic fluid albumin", "g/dL"), num("tp", "Ascitic total protein (optional)", "g/dL")],
+    compute: (v) => {
+      const sa = v.n("sa"), aa = v.n("aa"), tp = v.n("tp");
+      if (!ok(sa) || !Number.isFinite(aa) || aa < 0) return null;
+      const x = r(sa - aa, 1);
+      if (x < 1.1) return res(`SAAG ${x} g/dL`, "< 1.1: no portal hypertension (peritoneal carcinomatosis, TB, pancreatitis, nephrotic syndrome, serositis).", "warn");
+      const extra = Number.isFinite(tp) ? (tp >= 2.5 ? " Protein ≥ 2.5 g/dL suggests cardiac ascites or Budd-Chiari." : " Protein < 2.5 g/dL suggests cirrhosis.") : "";
+      return res(`SAAG ${x} g/dL`, `≥ 1.1: portal hypertension (cirrhosis, heart failure, Budd-Chiari, portal vein thrombosis); ~97% accurate.${extra}`, "danger");
+    },
+    reference: "Runyon BA et al. Ann Intern Med 1992;117:215-20"
+  },
+  {
+    id: "nafld-fibrosis", number: 18, name: "NAFLD (Non-Alcoholic Fatty Liver Disease) Fibrosis Score", purpose: "Liver fibrosis from labs", kind: "calculator",
+    keywords: ["nafld fibrosis score", "nfs", "nafld", "masld", "fibrosis", "liver"],
+    fields: [num("age", "Age", "years"), num("bmi", "BMI", "kg/m²"), chk("dm", "Impaired fasting glucose or diabetes"), num("ast", "AST", "U/L"), num("alt", "ALT", "U/L"), num("plt", "Platelets", "×10⁹/L"), num("alb", "Albumin", "g/dL")],
+    compute: (v) => {
+      const age = v.n("age"), bmi = v.n("bmi"), ast = v.n("ast"), alt = v.n("alt"), plt = v.n("plt"), alb = v.n("alb");
+      if (!ok(age, bmi, ast, alt, plt, alb)) return null;
+      const x = -1.675 + 0.037 * age + 0.094 * bmi + 1.13 * (v.c("dm") ? 1 : 0) + 0.99 * (ast / alt) - 0.013 * plt - 0.66 * alb;
+      const [d, tone]: [string, Tone] = x < -1.455 ? ["< -1.455: F0–F2; advanced fibrosis excluded (NPV ~93%).", "ok"] : x <= 0.675 ? ["-1.455 to 0.675: indeterminate; elastography or biopsy.", "warn"] : ["> 0.675: F3–F4; advanced fibrosis likely (PPV ~90%).", "danger"];
+      return res(`NFS ${r(x, 3).toFixed(3)}`, `${d}${age >= 65 ? " For age ≥ 65 a low cut-off of 0.12 has been proposed." : ""}`, tone);
+    },
+    reference: "Angulo P et al. Hepatology 2007;45:846-54"
+  },
+  {
+    id: "tsat", number: 19, name: "Transferrin Saturation (TSAT)", purpose: "Iron / TIBC saturation", kind: "calculator",
+    keywords: ["tsat", "transferrin saturation", "iron", "tibc", "iron deficiency", "haemochromatosis", "hemochromatosis"],
+    fields: [num("fe", "Serum iron", "µg/dL"), num("tibc", "TIBC (or transferrin × 1.25)", "µg/dL")],
+    compute: (v) => {
+      const fe = v.n("fe"), tibc = v.n("tibc");
+      if (!ok(fe, tibc)) return null;
+      const x = Math.round((fe / tibc) * 100);
+      return x < 20 ? res(`TSAT ${x}%`, "< 20%: iron deficiency (absolute or functional) likely; < 16% in adults strongly suggests deficiency.", "warn") : x <= 45 ? res(`TSAT ${x}%`, "20–45%: normal.", "ok") : res(`TSAT ${x}%`, "> 45%: possible iron overload; check ferritin and HFE genotype.", "danger");
+    },
+    reference: "ACG Clinical Guideline: Hereditary Hemochromatosis 2019"
+  },
+  {
+    id: "bicarbonate-deficit", number: 21, name: "Bicarbonate Deficit", purpose: "Total body bicarbonate deficit", kind: "calculator",
+    keywords: ["bicarbonate deficit", "hco3", "metabolic acidosis", "sodium bicarbonate"],
+    fields: [num("wt", "Weight", "kg"), num("hco3", "Measured HCO₃", "mEq/L"), num("goal", "Desired HCO₃ (default 24)", "mEq/L")],
+    compute: (v) => {
+      const wt = v.n("wt"), m = v.n("hco3"), g = Number.isFinite(v.n("goal")) && v.n("goal") > 0 ? v.n("goal") : 24;
+      if (!ok(wt, m)) return null;
+      const x = Math.round(0.4 * wt * (g - m));
+      if (x <= 0) return res("No deficit", "Measured HCO₃ is at or above the target.", "ok");
+      return res(`${x} mEq`, `Give about half over the first 3–4 h, then reassess with repeat blood gases.${m < 5 ? " Severe acidosis: volume of distribution rises; this is a minimum." : ""}`, "warn");
+    },
+    reference: "MDCalc Bicarbonate Deficit"
+  },
+  {
+    id: "ranson", number: 22, name: "Ranson’s Criteria for Pancreatitis Mortality", purpose: "Pancreatitis mortality (0 and 48 h labs)", kind: "score",
+    keywords: ["ranson", "pancreatitis", "mortality", "severity", "48 hours", "gallstone"],
+    fields: [sel("et", "Aetiology", [["Non-gallstone", 0], ["Gallstone", 1]]),
+      chk("a1", "Admission: age > 55 (gallstone > 70)"), chk("a2", "Admission: WBC > 16,000/µL (gallstone > 18,000)"), chk("a3", "Admission: glucose > 200 mg/dL (gallstone > 220)"), chk("a4", "Admission: LDH > 350 IU/L (gallstone > 400)"), chk("a5", "Admission: AST > 250 IU/L"),
+      chk("h1", "48 h: haematocrit fall > 10%"), chk("h2", "48 h: BUN rise > 5 mg/dL (gallstone > 2)"), chk("h3", "48 h: calcium < 8 mg/dL"), chk("h4", "48 h: PaO₂ < 60 mmHg (non-gallstone only)"), chk("h5", "48 h: base deficit > 4 mEq/L (gallstone > 5)"), chk("h6", "48 h: fluid sequestration > 6 L (gallstone > 4)")],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const adm = cnt(v, ["a1", "a2", "a3", "a4", "a5"]), h = cnt(v, v.s("et") === 1 ? ["h1", "h2", "h3", "h5", "h6"] : ["h1", "h2", "h3", "h4", "h5", "h6"]);
+      const b = band(adm + h, [[2, "0–2: mortality 0–3%.", "ok"], [4, "3–4: mortality ~15%; severe pancreatitis.", "warn"], [6, "5–6: mortality ~40%; severe pancreatitis.", "danger"], [11, "≥ 7: mortality ~100%.", "danger"]]);
+      return { ...b, detail: `${b.detail} Admission criteria: ${adm}; 48 h criteria: ${h}.` };
+    },
+    reference: "Ranson JH et al. Surg Gynecol Obstet 1974;139:69-81; Ranson JH. Am J Gastroenterol 1982;77:633-8"
+  },
+  {
+    id: "aims65", number: 30, name: "AIMS65 Score for Upper GI Bleeding Mortality", purpose: "In-hospital mortality in upper GI bleed", kind: "score",
+    keywords: ["aims65", "upper gi bleed", "ugib", "mortality", "albumin", "inr"],
+    fields: [chk("alb", "Albumin < 3.0 g/dL"), chk("inr", "INR > 1.5"), chk("ams", "Altered mental status (GCS < 14, disorientation, lethargy, stupor, coma)"), chk("sbp", "Systolic BP ≤ 90 mmHg"), chk("age", "Age ≥ 65")],
+    compute: tally([[0, "0: in-hospital mortality 0.3%.", "ok"], [1, "1: 1.2%.", "ok"], [2, "2: 5.3%; high risk.", "danger"], [3, "3: 10.3%; high risk.", "danger"], [4, "4: 16.5%; high risk.", "danger"], [5, "5: 24.5%; high risk.", "danger"]]),
+    reference: "Saltzman JR et al. Gastrointest Endosc 2011;74:1215-24"
+  },
+  {
+    id: "albi", number: 31, name: "ALBI (Albumin-Bilirubin) Grade for Hepatocellular Carcinoma", purpose: "HCC survival", kind: "calculator",
+    keywords: ["albi", "albumin-bilirubin", "hcc", "hepatocellular carcinoma", "liver function", "child-pugh"],
+    fields: [num("bili", "Total bilirubin", "µmol/L"), num("alb", "Albumin", "g/L")],
+    compute: (v) => {
+      const b = v.n("bili"), a = v.n("alb");
+      if (!ok(b, a)) return null;
+      const x = r(0.66 * Math.log10(b) - 0.085 * a, 2);
+      return x <= -2.6 ? res(`Grade 1 (${x.toFixed(2)})`, "≤ -2.60: best liver function, longest survival.", "ok") : x <= -1.39 ? res(`Grade 2 (${x.toFixed(2)})`, "-2.60 to -1.39: intermediate.", "warn") : res(`Grade 3 (${x.toFixed(2)})`, "> -1.39: worst liver function.", "danger");
+    },
+    reference: "Johnson PJ et al. J Clin Oncol 2015;33:550-8"
+  },
+  {
+    id: "bristol-stool", number: 36, name: "Bristol Stool Form Scale", purpose: "Stool form / transit time", kind: "score",
+    keywords: ["bristol", "stool form", "constipation", "diarrhoea", "diarrhea", "transit", "ibs"],
+    fields: [sel("t", "Stool type", [["Type 1: separate hard lumps, like nuts", 1], ["Type 2: sausage-shaped but lumpy", 2], ["Type 3: like a sausage with cracks on the surface", 3], ["Type 4: like a sausage or snake, smooth and soft", 4], ["Type 5: soft blobs with clear-cut edges", 5], ["Type 6: fluffy pieces with ragged edges, mushy", 6], ["Type 7: watery, no solid pieces", 7]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const t = v.s("t");
+      return t <= 2 ? res(`Type ${t}`, "Types 1–2: constipation / slow transit.", "warn") : t <= 4 ? res(`Type ${t}`, "Types 3–4: normal (type 4 is ideal).", "ok") : res(`Type ${t}`, "Types 5–7: loose stools / diarrhoea, fast transit.", "warn");
+    },
+    reference: "Lewis SJ, Heaton KW. Scand J Gastroenterol 1997;32:920-4"
+  },
+  {
+    id: "cdai", number: 43, name: "Crohn’s Disease Activity Index (CDAI)", purpose: "Crohn’s severity", kind: "calculator",
+    keywords: ["cdai", "crohn", "crohn's disease activity index", "ibd", "remission"],
+    fields: [num("st", "Liquid or soft stools, total over 7 days"), num("pain", "Abdominal pain ratings, sum over 7 days (0–3 each)"), num("wb", "General well-being ratings, sum over 7 days (0–4 each)"),
+      chk("c1", "Arthritis / arthralgia"), chk("c2", "Iritis / uveitis"), chk("c3", "Erythema nodosum, pyoderma gangrenosum or aphthous stomatitis"), chk("c4", "Anal fissure, fistula or abscess"), chk("c5", "Other fistula"), chk("c6", "Fever > 37.8 °C in the past week"),
+      chk("ad", "Antidiarrhoeal use (diphenoxylate / loperamide / opiates)"), sel("mass", "Abdominal mass", [["None", 0], ["Questionable", 2], ["Definite", 5]]), sex, num("hct", "Haematocrit", "%"), num("wt", "Body weight", "kg"), num("sw", "Standard (ideal) weight", "kg")],
+    compute: (v) => {
+      const st = v.n("st"), pain = v.n("pain"), wb = v.n("wb"), hct = v.n("hct"), wt = v.n("wt"), sw = v.n("sw");
+      if (!v.allSelected() || !fin(st, pain, wb, hct) || !ok(wt, sw)) return null;
+      const dev = (v.s("sex") === 1 ? 47 : 42) - hct, below = Math.max(-10, (1 - wt / sw) * 100);
+      const x = Math.round(2 * st + 5 * pain + 7 * wb + 20 * cnt(v, ["c1", "c2", "c3", "c4", "c5", "c6"]) + 30 * (v.c("ad") ? 1 : 0) + 10 * v.s("mass") + 6 * dev + below);
+      return x < 150 ? res(`CDAI ${x}`, "< 150: clinical remission.", "ok") : x < 220 ? res(`CDAI ${x}`, "150–219: mild disease.", "warn") : x <= 450 ? res(`CDAI ${x}`, "220–450: moderate disease.", "danger") : res(`CDAI ${x}`, "> 450: severe disease.", "danger");
+    },
+    reference: "Best WR et al. Gastroenterology 1976;70:439-44"
+  },
+  {
+    id: "egus", number: 57, name: "Edinburgh Gastric Ulcer Score (EGUS)", purpose: "Malignancy risk in gastric ulcer", kind: "score",
+    keywords: ["egus", "edinburgh", "gastric ulcer", "gastric cancer", "repeat endoscopy"],
+    fields: [sel("age", "Age", [["< 68", 0], ["68–79", 1], ["≥ 80", 2]]), sel("size", "Ulcer size", [["< 1.25 cm", 0], ["1.25–2.99 cm", 2], ["≥ 3.00 cm", 3]]), sel("loc", "Ulcer location", [["Antral", 0], ["Non-antral", 1]])],
+    compute: points([[2, "0–2 low risk: if ≥ 6 benign biopsies and symptoms resolve, repeat endoscopy may be avoided.", "ok"], [6, "≥ 3 high risk: repeat endoscopy in 6–8 weeks to confirm healing and re-biopsy.", "danger"]]),
+    reference: "Grant RK, Brindle WM et al. Edinburgh Gastric Ulcer Score (EGUS)"
+  },
+  {
+    id: "erefs", number: 58, name: "Eosinophilic Esophagitis Endoscopic Reference Score (EREFS)", purpose: "Endoscopic EoE severity", kind: "score",
+    keywords: ["erefs", "eosinophilic esophagitis", "eoe", "endoscopy", "rings", "furrows"],
+    fields: [sel("e", "Edema (loss of vascular markings)", [["Absent", 0], ["Present", 1]]), sel("r", "Rings", [["None", 0], ["Mild (subtle ridges)", 1], ["Moderate (distinct, scope passes)", 2], ["Severe (scope does not pass)", 3]]), sel("x", "Exudates", [["None", 0], ["Mild (≤ 10% of surface)", 1], ["Severe (> 10%)", 2]]), sel("f", "Furrows", [["Absent", 0], ["Present", 1]]), sel("s", "Stricture", [["Absent", 0], ["Present", 1]])],
+    compute: points([[1, "< 2: low endoscopic activity; biopsy (≥ 15 eos/hpf) still required.", "ok"], [8, "≥ 2 supports EoE in adults; biopsy (≥ 15 eos/hpf) still required. Track over time.", "warn"]]),
+    reference: "Hirano I et al. Gut 2013;62:489-95; Dellon ES et al. Clin Gastroenterol Hepatol 2016;14:31-9"
+  },
+  {
+    id: "fatty-liver-index", number: 62, name: "Fatty Liver Index", purpose: "Diagnoses fatty liver", kind: "calculator",
+    keywords: ["fatty liver index", "fli", "steatosis", "nafld", "masld", "ggt", "waist"],
+    fields: [num("tg", "Triglycerides", "mg/dL"), num("bmi", "BMI", "kg/m²"), num("ggt", "GGT", "U/L"), num("w", "Waist circumference", "cm")],
+    compute: (v) => {
+      const tg = v.n("tg"), bmi = v.n("bmi"), ggt = v.n("ggt"), w = v.n("w");
+      if (!ok(tg, bmi, ggt, w)) return null;
+      const y = 0.953 * Math.log(tg) + 0.139 * bmi + 0.718 * Math.log(ggt) + 0.053 * w - 15.745, x = Math.round((Math.exp(y) / (1 + Math.exp(y))) * 100);
+      return x < 30 ? res(`FLI ${x}`, "< 30: fatty liver ruled out (LR- 0.2).", "ok") : x < 60 ? res(`FLI ${x}`, "30–59: indeterminate.", "warn") : res(`FLI ${x}`, "≥ 60: fatty liver ruled in (LR+ 4.3).", "danger");
+    },
+    reference: "Bedogni G et al. BMC Gastroenterol 2006;6:33"
+  },
+  {
+    id: "fni", number: 63, name: "Fibrotic NASH Index (FNI)", purpose: "Screens fibrotic NASH", kind: "calculator",
+    keywords: ["fni", "fibrotic nash", "nash", "mash", "fibrosis", "hba1c", "hdl"],
+    fields: [num("ast", "AST", "U/L"), num("a1c", "HbA1c", "%"), num("hdl", "HDL cholesterol", "mg/dL")],
+    compute: (v) => {
+      const ast = v.n("ast"), a1c = v.n("a1c"), hdl = v.n("hdl");
+      if (!ok(ast, a1c, hdl)) return null;
+      const z = -10.33 + 2.54 * Math.log(ast) + 3.86 * Math.log(a1c) - 1.66 * Math.log(hdl), x = r(Math.exp(z) / (1 + Math.exp(z)), 2);
+      return x <= 0.1 ? res(`FNI ${x.toFixed(2)}`, "≤ 0.10: fibrotic NASH ruled out (NPV 0.93).", "ok") : x < 0.33 ? res(`FNI ${x.toFixed(2)}`, "0.11–0.32: indeterminate.", "warn") : res(`FNI ${x.toFixed(2)}`, "≥ 0.33: rule in (PPV 0.57); refer to hepatology.", "danger");
+    },
+    reference: "Tavaglione F et al. Clin Gastroenterol Hepatol 2023;21:1523-32"
+  },
+  {
+    id: "hbi", number: 75, name: "Harvey-Bradshaw Index (HBI) for Crohn’s Disease", purpose: "Crohn’s severity", kind: "score",
+    keywords: ["hbi", "harvey-bradshaw", "crohn", "ibd", "remission"],
+    fields: [sel("wb", "General well-being (previous day)", [["Very well", 0], ["Slightly below par", 1], ["Poor", 2], ["Very poor", 3], ["Terrible", 4]]), sel("pain", "Abdominal pain", [["None", 0], ["Mild", 1], ["Moderate", 2], ["Severe", 3]]), num("st", "Liquid or soft stools per day"), sel("mass", "Abdominal mass", [["None", 0], ["Dubious", 1], ["Definite", 2], ["Definite and tender", 3]]),
+      chk("c1", "Arthralgia"), chk("c2", "Uveitis"), chk("c3", "Erythema nodosum"), chk("c4", "Aphthous ulcers"), chk("c5", "Pyoderma gangrenosum"), chk("c6", "Anal fissure"), chk("c7", "New fistula"), chk("c8", "Abscess")],
+    compute: (v) => {
+      const st = v.n("st");
+      if (!v.allSelected() || !Number.isFinite(st) || st < 0) return null;
+      return band(v.total() + Math.round(st), [[4, "< 5: remission.", "ok"], [7, "5–7: mild disease.", "warn"], [16, "8–16: moderate disease.", "danger"], [999, "> 16: severe disease.", "danger"]]);
+    },
+    reference: "Harvey RF, Bradshaw JM. Lancet 1980;1(8167):514"
+  },
+  reuse(allergy, "irae-hepatitis", "gi-irae-hepatitis", 81),
+
+  {
+    id: "kruis", number: 86, name: "Kruis Score for Diagnosis of Irritable Bowel Syndrome (IBS)", purpose: "Diagnoses IBS", kind: "score",
+    keywords: ["kruis", "ibs", "irritable bowel syndrome", "diagnosis"],
+    fields: [chk("p", "Abdominal pain, flatulence or bowel irregularity", 34), chk("d", "Symptom duration > 2 years", 16), chk("q", "Pain described as burning, cutting, very strong, terrible, pressure, dull, boring or \"not so bad\"", 23), chk("alt", "Alternating constipation and diarrhoea", 14),
+      chk("x", "Abnormal physical findings or history pathognomonic for another disease", -47), chk("esr", "ESR > 10 mm/h", -13), chk("wbc", "WBC > 10,000/µL", -50), chk("hb", "Haemoglobin < 12 g/dL (women) or < 14 g/dL (men)", -98), chk("bl", "History of blood in stool", -98)],
+    compute: tally([[43, "< 44: IBS not diagnosed by this score; evaluate for other disease.", "warn"], [999, "≥ 44: IBS diagnosed (specificity ~97–99%).", "ok"]]),
+    reference: "Kruis W et al. Gastroenterology 1984;87:1-7"
+  },
+  {
+    id: "la-esophagitis", number: 90, name: "Los Angeles (LA) Grading of Esophagitis", purpose: "Endoscopic esophagitis grade", kind: "score",
+    keywords: ["los angeles", "la grade", "esophagitis", "oesophagitis", "gerd", "reflux", "lyon"],
+    fields: [sel("g", "Worst finding", [["No mucosal breaks", 0], ["A: breaks ≤ 5 mm, not between fold tops", 1], ["B: breaks > 5 mm, not continuous between fold tops", 2], ["C: continuous between ≥ 2 folds, < 75% of circumference", 3], ["D: ≥ 75% of circumference", 4]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const g = v.s("g");
+      return g === 0 ? res("No erosive oesophagitis", "No mucosal breaks.", "ok") : g === 1 ? res("LA grade A", "Not conclusive for GERD on its own (Lyon 2.0).", "warn") : res(`LA grade ${"ABCD"[g - 1]}`, `Conclusive evidence of GERD (Lyon 2.0).${g >= 3 ? " Higher risk of Barrett's and stricture; repeat endoscopy after 8 weeks of PPI." : ""}`, "danger");
+    },
+    reference: "Lundell LR et al. Gut 1999;45:172-80; Gyawali CP et al. Gut 2024;73:361-71"
+  },
+  {
+    id: "manning", number: 100, name: "Manning Criteria for Diagnosis of Irritable Bowel Syndrome (IBS)", purpose: "Likelihood of IBS", kind: "score",
+    keywords: ["manning", "ibs", "irritable bowel syndrome"],
+    fields: [chk("a", "Pain relieved by defecation"), chk("b", "More frequent stools at onset of pain"), chk("c", "Looser stools at onset of pain"), chk("d", "Visible abdominal distension"), chk("e", "Passage of mucus per rectum"), chk("f", "Sensation of incomplete evacuation")],
+    compute: tally([[2, "< 3: IBS less likely. Exclude alarm features first.", "warn"], [6, "≥ 3: IBS likely (sensitivity ~58–78%, specificity ~74%).", "ok"]]),
+    reference: "Manning AP et al. BMJ 1978;2:653-4"
+  },
+  {
+    id: "montreal-ibd", number: 104, name: "Montreal Classification for Inflammatory Bowel Disease (IBD)", purpose: "Classifies Crohn’s and UC", kind: "score",
+    keywords: ["montreal", "ibd", "crohn", "ulcerative colitis", "phenotype", "classification"],
+    fields: [sel("dz", "Disease", [["Crohn's disease", 0], ["Ulcerative colitis", 1]]),
+      sel("a", "CD: age at diagnosis", [["A1 ≤ 16 y", 1], ["A2 17–40 y", 2], ["A3 > 40 y", 3]]), sel("l", "CD: location", [["L1 terminal ileum", 1], ["L2 colon", 2], ["L3 ileocolon", 3], ["L4 isolated upper GI", 4]]), chk("l4", "CD: upper GI disease as well (L4 modifier)"), sel("b", "CD: behaviour", [["B1 non-stricturing, non-penetrating", 1], ["B2 stricturing", 2], ["B3 penetrating", 3]]), chk("p", "CD: perianal disease"),
+      sel("e", "UC: extent", [["E1 proctitis", 1], ["E2 left-sided", 2], ["E3 extensive", 3]]), sel("s", "UC: severity", [["S0 clinical remission", 0], ["S1 mild", 1], ["S2 moderate", 2], ["S3 severe", 3]])],
+    compute: (v) => {
+      const dz = v.s("dz");
+      if (dz === 0) {
+        const a = v.s("a"), l = v.s("l"), b = v.s("b");
+        if (!fin(a, l, b)) return null;
+        return res(`A${a} L${l}${v.c("l4") && l < 4 ? "+L4" : ""} B${b}${v.c("p") ? "p" : ""}`, "Crohn's phenotype. Behaviour can change over time; location is fairly stable.", "ok");
+      }
+      if (dz === 1) {
+        const e = v.s("e"), s = v.s("s");
+        if (!fin(e, s)) return null;
+        return res(`E${e} S${s}`, "Ulcerative colitis extent and severity.", s >= 3 ? "danger" : s === 2 ? "warn" : "ok");
+      }
+      return null;
+    },
+    reference: "Silverberg MS et al. Can J Gastroenterol 2005;19 Suppl A:5A-36A; Satsangi J et al. Gut 2006;55:749-53"
+  },
+  {
+    id: "myxedema-coma", number: 106, name: "Myxedema Coma Diagnostic Score", purpose: "Likelihood of myxoedema coma", kind: "score",
+    keywords: ["myxedema coma", "myxoedema", "hypothyroidism", "popoveniuc", "thyroid"],
+    fields: [sel("t", "Temperature", [["> 35 °C", 0], ["32–35 °C", 10], ["< 32 °C", 20]]), sel("cns", "CNS effects", [["Absent", 0], ["Somnolent / lethargic", 10], ["Obtunded", 15], ["Stupor", 20], ["Coma / seizures", 30]]), sel("gi", "GI findings", [["Absent", 0], ["Anorexia, abdominal pain or constipation", 5], ["Decreased intestinal motility", 15], ["Paralytic ileus", 20]]), sel("pe", "Precipitating event", [["Absent", 0], ["Present", 10]]),
+      sel("hr", "Bradycardia", [["Absent", 0], ["HR 50–59", 10], ["HR 40–49", 20], ["HR < 40", 30]]), chk("ecg", "Other ECG changes (QT prolongation, BBB, ST-T changes, heart block, low voltage)", 10), chk("eff", "Pericardial or pleural effusion", 10), chk("pe2", "Pulmonary oedema", 15), chk("cm", "Cardiomegaly", 15), chk("hyp", "Hypotension", 20),
+      sel("met", "Metabolic disturbance (hyponatraemia, hypoglycaemia, hypoxaemia, hypercarbia, decreased GFR)", [["Absent", 0], ["Present", 10]])],
+    compute: points([[24, "< 25: myxoedema coma unlikely.", "ok"], [59, "25–59: suggestive / at risk; treat if clinical suspicion is high.", "warn"], [999, "≥ 60: highly suggestive; treat promptly (IV levothyroxine ± liothyronine and stress-dose hydrocortisone).", "danger"]]),
+    reference: "Popoveniuc G et al. Endocr Pract 2014;20:808-17"
+  },
+  {
+    id: "nutric", number: 109, name: "Nutrition Risk in the Critically Ill (NUTRIC) Score", purpose: "ICU patients benefiting from nutrition", kind: "score",
+    keywords: ["nutric", "modified nutric", "icu", "nutrition", "critically ill", "malnutrition"],
+    fields: [sel("age", "Age", [["< 50", 0], ["50–74", 1], ["≥ 75", 2]]), sel("ap", "APACHE II", [["< 15", 0], ["15–19", 1], ["20–27", 2], ["≥ 28", 3]]), sel("sofa", "SOFA", [["< 6", 0], ["6–9", 1], ["≥ 10", 2]]), sel("co", "Comorbidities", [["0–1", 0], ["≥ 2", 1]]), sel("d", "Days from hospital to ICU admission", [["0", 0], ["≥ 1", 1]]), sel("il6", "IL-6", [["Not measured", -1], ["0–399 pg/mL", 0], ["≥ 400 pg/mL", 1]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const il = v.s("il6"), x = v.total() - (il < 0 ? il : 0), cut = il < 0 ? 5 : 6;
+      const b = band(x, [[cut - 1, `0–${cut - 1}: low malnutrition risk.`, "ok"], [10, `${cut}–${il < 0 ? 9 : 10}: high risk; most likely to benefit from aggressive nutrition therapy.`, "danger"]]);
+      return il < 0 ? { ...b, detail: `${b.detail} Modified NUTRIC (without IL-6).` } : b;
+    },
+    reference: "Heyland DK et al. Crit Care 2011;15:R268; Rahman A et al. Clin Nutr 2016;35:158-62"
+  },
+  {
+    id: "nrs-2002", number: 110, name: "Nutrition Risk Screening 2002 (NRS-2002)", purpose: "Malnutrition risk in inpatients", kind: "score",
+    keywords: ["nrs-2002", "nrs 2002", "nutrition risk screening", "malnutrition", "inpatient", "kondrup"],
+    fields: [chk("s1", "Step 1: BMI < 20.5", 0), chk("s2", "Step 1: weight loss in the last 3 months", 0), chk("s3", "Step 1: reduced dietary intake in the last week", 0), chk("s4", "Step 1: severely ill (e.g. ICU)", 0),
+      sel("ns", "Step 2: impaired nutritional status", [["Absent", 0], ["Mild: > 5% loss in 3 months or intake 50–75%", 1], ["Moderate: > 5% loss in 2 months, BMI 18.5–20.5 + impaired condition, or intake 25–60%", 2], ["Severe: > 5% loss in 1 month, BMI < 18.5 + impaired condition, or intake 0–25%", 3]]),
+      sel("ds", "Step 2: severity of disease", [["Absent: normal requirements", 0], ["Mild: hip fracture, chronic disease with complication, cirrhosis, COPD, haemodialysis, diabetes, oncology", 1], ["Moderate: major abdominal surgery, stroke, severe pneumonia, haematological malignancy", 2], ["Severe: head injury, BMT, ICU (APACHE II > 10)", 3]]), chk("age", "Age ≥ 70")],
+    compute: (v) => {
+      if (!cnt(v, ["s1", "s2", "s3", "s4"])) return res("No risk at present", "All step 1 answers are no: rescreen weekly.", "ok");
+      if (!v.allSelected()) return null;
+      return band(v.total(), [[2, "< 3: rescreen weekly; consider a preventive plan if major surgery is planned.", "ok"], [7, "≥ 3: at nutritional risk; start a nutritional care plan.", "danger"]]);
+    },
+    reference: "Kondrup J et al. Clin Nutr 2003;22:321-36"
+  },
+  {
+    id: "parc", number: 114, name: "Pediatric Appendicitis Risk Calculator (pARC)", purpose: "Appendicitis risk in children", kind: "calculator",
+    keywords: ["parc", "pediatric appendicitis risk calculator", "appendicitis", "children", "paediatric", "rlq"],
+    fields: [sel("set", "Setting", [["Paediatric ED", 0], ["Community ED", 1]]), sex, num("age", "Age (5–18)", "years"), sel("dur", "Pain duration", [["< 24 h", 0], ["24 to < 48 h", 0.4696], ["48–96 h", 0.1003], ["> 96 h", 0], ["Unknown", 0]]),
+      num("wbc", "WBC (optional)", "×10³/µL"), num("neut", "Neutrophils (optional)", "%"), chk("walk", "Pain with walking"), chk("rlq", "Maximal tenderness in RLQ"), chk("guard", "Abdominal guarding"), chk("mig", "Migration of pain to RLQ")],
+    compute: (v) => {
+      const age = v.n("age"), wbc = v.n("wbc"), ne = v.n("neut");
+      if (!v.allSelected() || !Number.isFinite(age) || age < 5 || age > 18) return null;
+      const male = v.s("sex") === 1;
+      const anc = Number.isFinite(wbc) && wbc > 0 ? (Number.isFinite(ne) && ne > 0 ? (ne * wbc) / 100 : (-0.8783 + 1.1008 * Math.sqrt(wbc)) ** 2) : 7;
+      const ageT = male ? (age < 8 ? -0.6653 : age <= 13 ? -0.0654 : 0) : (age < 8 ? 0.381 : age <= 11 ? 0.6513 : 0);
+      const x = -8.6855 + (male ? 1.278 : 0) + ageT + v.s("dur") + (anc < 14 ? 1.7734 * Math.sqrt(anc) : 6.6195) + (v.c("walk") ? 1.0494 : 0) + (v.c("rlq") ? 1.1435 : 0) + (v.c("guard") ? 0.6736 : 0) + (v.c("mig") ? 0.4557 : 0);
+      const z = v.s("set") === 1 ? -0.615 + 1.1 * x : x, p = (Math.exp(z) / (1 + Math.exp(z))) * 100;
+      const [d, tone]: [string, Tone] = p < 5 ? ["< 5% very low: consider discharge or ED observation without imaging.", "ok"] : p < 15 ? ["5–14% low: consider discharge or ED observation without imaging.", "ok"] : p < 75 ? [`${p < 25 ? "15–24%" : p < 50 ? "25–49%" : "50–74%"} intermediate: ultrasound.`, "warn"] : p < 85 ? ["75–84% high-intermediate: surgical consult; advanced imaging may not be needed.", "danger"] : ["≥ 85% high (specificity 99.7%): surgical consult.", "danger"];
+      return res(pct(p), d, tone);
+    },
+    reference: "Kharbanda AB et al. Pediatrics 2018;141(4):e20172699"
+  },
+  {
+    id: "simplified-aih", number: 178, name: "Simplified Autoimmune Hepatitis (AIH) Score", purpose: "Diagnoses autoimmune hepatitis", kind: "score",
+    keywords: ["simplified aih", "autoimmune hepatitis", "aih", "ana", "sma", "igg", "hennes"],
+    fields: [sel("ab", "Autoantibodies (highest single value)", [["Negative", 0], ["ANA or SMA ≥ 1:40", 1], ["ANA or SMA ≥ 1:80, LKM ≥ 1:40 or SLA positive", 2]]), sel("igg", "IgG", [["Normal", 0], ["> ULN", 1], ["> 1.10 × ULN", 2]]), sel("h", "Liver histology", [["Atypical", 0], ["Compatible with AIH", 1], ["Typical of AIH", 2]]), sel("vir", "Absence of viral hepatitis", [["No", 0], ["Yes", 2]])],
+    compute: points([[5, "< 6: AIH unlikely by this score.", "ok"], [6, "6: probable autoimmune hepatitis.", "warn"], [8, "≥ 7: definite autoimmune hepatitis.", "danger"]]),
+    reference: "Hennes EM et al. Hepatology 2008;48:169-76"
+  },
+  {
+    id: "ses-cd", number: 179, name: "Simplified Endoscopic Activity Score for Crohn’s Disease (SES-CD)", purpose: "Endoscopic Crohn’s severity", kind: "score",
+    keywords: ["ses-cd", "crohn", "endoscopic", "colonoscopy", "ibd", "mucosal healing"],
+    fields: SES_SEG.flatMap((s, i) => [
+      sel(`u${i}`, `${s}: ulcer size`, [["None", 0], ["Aphthous 0.1–0.5 cm", 1], ["Large 0.5–2 cm", 2], ["Very large > 2 cm", 3]]),
+      sel(`us${i}`, `${s}: ulcerated surface`, [["None", 0], ["< 10%", 1], ["10–30%", 2], ["> 30%", 3]]),
+      sel(`a${i}`, `${s}: affected surface`, [["Unaffected", 0], ["< 50%", 1], ["50–75%", 2], ["> 75%", 3]]),
+      sel(`n${i}`, `${s}: narrowing`, [["None", 0], ["Single, can be passed", 1], ["Multiple, can be passed", 2], ["Cannot be passed", 3]])
+    ]),
+    compute: points([[2, "0–2: inactive (endoscopic remission).", "ok"], [6, "3–6: mild activity.", "warn"], [15, "7–15: moderate activity.", "danger"], [60, "≥ 16: severe activity.", "danger"]]),
+    reference: "Daperno M et al. Gastrointest Endosc 2004;60:505-12"
+  },
+  {
+    id: "safe-score", number: 181, name: "Steatosis-Associated Fibrosis Estimator (SAFE) Score", purpose: "Fibrosis risk in MASLD", kind: "calculator",
+    keywords: ["safe score", "steatosis-associated fibrosis estimator", "masld", "nafld", "fibrosis", "primary care"],
+    fields: [num("age", "Age", "years"), num("bmi", "BMI", "kg/m²"), chk("dm", "Diabetes"), num("ast", "AST", "U/L"), num("alt", "ALT", "U/L"), num("glob", "Globulin (total protein − albumin)", "g/dL"), num("plt", "Platelets", "×10⁹/L")],
+    compute: (v) => {
+      const age = v.n("age"), bmi = v.n("bmi"), ast = v.n("ast"), alt = v.n("alt"), g = v.n("glob"), plt = v.n("plt");
+      if (!ok(age, bmi, ast, alt, g, plt)) return null;
+      const x = Math.round(2.97 * age + 5.99 * Math.min(40, bmi) + 62.85 * (v.c("dm") ? 1 : 0) + 154.85 * Math.log(ast) - 58.23 * Math.log(alt) + 195.48 * Math.log(g) - 141.61 * Math.log(plt) - 75);
+      return x < 0 ? res(`SAFE ${x}`, "< 0: low risk; manage in primary care.", "ok") : x < 100 ? res(`SAFE ${x}`, "0–99: intermediate; second-line test (e.g. elastography).", "warn") : res(`SAFE ${x}`, "≥ 100: high risk (~50% probability of ≥ F2); refer to hepatology.", "danger");
+    },
+    reference: "Sripongpun P et al. Hepatology 2023;77:256-67"
+  },
+  {
+    id: "stool-osmotic-gap", number: 182, name: "Stool Osmolar/Osmotic Gap", purpose: "Osmotic vs secretory diarrhoea", kind: "calculator",
+    keywords: ["stool osmotic gap", "stool osmolar gap", "diarrhoea", "diarrhea", "secretory", "osmotic"],
+    fields: [num("na", "Stool sodium", "mEq/L"), num("k", "Stool potassium", "mEq/L"), num("osm", "Measured stool osmolality (optional)", "mOsm/kg")],
+    compute: (v) => {
+      const na = v.n("na"), k = v.n("k"), m = v.n("osm");
+      if (!fin(na, k) || na < 0 || k < 0) return null;
+      const x = Math.round(290 - 2 * (na + k)), dil = Number.isFinite(m) && m < 250 ? " Measured osmolality < 250 suggests dilution with water or urine (factitious)." : "";
+      return x < 50 ? res(`${x} mOsm/kg`, `< 50: secretory diarrhoea (toxins, VIPoma, microscopic colitis, bile acid, stimulant laxatives).${dil}`, "warn") : x <= 100 ? res(`${x} mOsm/kg`, `50–100: indeterminate.${dil}`, "warn") : res(`${x} mOsm/kg`, `> 100: osmotic diarrhoea (carbohydrate malabsorption, Mg or PEG laxatives).${dil}`, "warn");
+    },
+    reference: "Eherer AJ, Fordtran JS. Gastroenterology 1992;103:545-51"
+  },
+  {
+    id: "travis", number: 185, name: "Travis Criteria", purpose: "Colectomy risk in severe UC", kind: "score",
+    keywords: ["travis", "oxford", "acute severe ulcerative colitis", "colectomy", "day 3", "crp"],
+    fields: [num("st", "Stool frequency on day 3 of IV steroids", "/day"), num("crp", "CRP", "mg/L")],
+    compute: (v) => {
+      const st = v.n("st"), crp = v.n("crp");
+      if (!Number.isFinite(st) || st < 0 || (st >= 3 && st <= 8 && !Number.isFinite(crp))) return null;
+      return st > 8 || (st >= 3 && crp > 45) ? res("Positive", "~85% risk of colectomy this admission; discuss rescue therapy (infliximab/ciclosporin) or surgery.", "danger") : res("Negative", "Lower risk; continue steroids and reassess.", "ok");
+    },
+    reference: "Travis SP et al. Gut 1996;38:905-10"
+  },
+  {
+    id: "truelove-witts", number: 188, name: "Truelove and Witts Severity Index for Ulcerative Colitis", purpose: "UC severity", kind: "score",
+    keywords: ["truelove", "witts", "ulcerative colitis", "acute severe", "uc severity"],
+    fields: [num("st", "Bloody stools per day"), num("t", "Temperature", "°C"), num("hr", "Heart rate", "bpm"), num("hb", "Haemoglobin", "g/dL"), num("esr", "ESR", "mm/h")],
+    compute: (v) => {
+      const st = v.n("st"), t = v.n("t"), hr = v.n("hr"), hb = v.n("hb"), esr = v.n("esr");
+      if (!fin(st, t, hr, hb, esr)) return null;
+      const sys = t > 37.8 || hr > 90 || hb < 10.5 || esr > 30;
+      if (st >= 6 && sys) return res("Severe", "Acute severe UC: admit for IV corticosteroids, VTE prophylaxis, C. difficile testing and flexible sigmoidoscopy; reassess at day 3 (Travis criteria).", "danger");
+      if (st < 4 && !sys) return res("Mild", "Outpatient therapy per guidelines.", "ok");
+      return res("Moderate", "Between mild and severe; outpatient therapy per guidelines.", "warn");
+    },
+    reference: "Truelove SC, Witts LJ. BMJ 1955;2:1041-8"
+  },
+  {
+    id: "uceis", number: 189, name: "Ulcerative Colitis Endoscopic Index of Severity (UCEIS)", purpose: "Endoscopic UC severity", kind: "score",
+    keywords: ["uceis", "ulcerative colitis", "endoscopic", "colonoscopy", "sigmoidoscopy"],
+    fields: [sel("vp", "Vascular pattern", [["Normal", 0], ["Patchy obliteration", 1], ["Obliterated", 2]]), sel("bl", "Bleeding", [["None", 0], ["Mucosal", 1], ["Luminal mild", 2], ["Luminal moderate or severe", 3]]), sel("er", "Erosions and ulcers", [["None", 0], ["Erosions", 1], ["Superficial ulcer", 2], ["Deep ulcer", 3]])],
+    compute: points([[1, "0–1: remission.", "ok"], [4, "2–4: mild activity.", "warn"], [6, "5–6: moderate activity.", "danger"], [8, "7–8: severe activity; in acute severe UC predicts need for rescue therapy.", "danger"]]),
+    reference: "Travis SP et al. Gut 2012;61:535-42; Travis SP et al. Gastroenterology 2013;145:987-95"
+  },
+  {
+    id: "wexner", number: 197, name: "Wexner Continence Grading Scale", purpose: "Faecal incontinence severity", kind: "score",
+    keywords: ["wexner", "cleveland clinic", "faecal incontinence", "fecal incontinence", "continence"],
+    fields: [["sol", "Incontinence to solid stool"], ["liq", "Incontinence to liquid stool"], ["gas", "Incontinence to gas"], ["pad", "Wears pad"], ["life", "Lifestyle alteration"]].map(([k, l]) => sel(k, l, [["Never", 0], ["Rarely (< 1/month)", 1], ["Sometimes (< 1/week, ≥ 1/month)", 2], ["Usually (< 1/day, ≥ 1/week)", 3], ["Always (≥ 1/day)", 4]])),
+    compute: points([[0, "0: perfect continence.", "ok"], [8, "1–8: mild.", "warn"], [14, "9–14: moderate.", "danger"], [20, "15–20: severe (20 = complete incontinence).", "danger"]]),
+    reference: "Jorge JM, Wexner SD. Dis Colon Rectum 1993;36:77-97"
+  },
+  guide("aclf-acg", 29, "Acute-on-Chronic Liver Failure", "ACG guideline summary", ["acute-on-chronic", "liver", "failure", "acg", "guideline"], ["Define ACLF (ACG): chronic liver disease with acute deterioration (bilirubin and INR rise) and ≥ 1 extrahepatic organ failure (renal, cerebral, circulatory, respiratory), with high 28-day mortality", "Search for and treat precipitant: cultures, imaging, diagnostic paracentesis; empiric antibiotics if infection suspected", "ICU care for ≥ 2 organ failures or any respiratory/circulatory failure", "Albumin for SBP and HRS-AKI (with terlipressin or norepinephrine); avoid nephrotoxins", "Early referral for liver transplant evaluation; CLIF-C ACLF > 70 or ≥ 4 organ failures after 3-7 days of full support suggests futility", "Alcohol-associated hepatitis with ACLF: corticosteroids only if Maddrey DF ≥ 32 / MELD > 20 and no uncontrolled infection; assess Lille at day 7"], "Bajaj JS et al. ACG Clinical Guideline: Acute-on-Chronic Liver Failure. Am J Gastroenterol 2022;117:225-52"),
+  guide("alcoholic-liver-disease-acg", 32, "Alcoholic Liver Disease", "ACG guideline summary", ["alcoholic", "liver", "disease", "acg", "guideline"], ["Screen all patients for alcohol use (AUDIT-C); offer treatment for alcohol use disorder (counselling, naltrexone/ acamprosate/baclofen if cirrhosis) - abstinence is the most effective therapy", "Alcohol-associated hepatitis (AH): jaundice onset within 8 weeks of heavy use (> 3 drinks/day women, > 4 men for ≥ 6 months), bilirubin > 3 mg/dL, AST > 50, AST/ALT > 1.5, both < 400", "Severe AH: MELD > 20 (or DF ≥ 32) → prednisolone 40 mg/day for 28 days if no contraindication (infection, GI bleed, AKI)", "Day 7 Lille ≥ 0.45 → stop steroids (non-response)", "Nutrition: 35-40 kcal/kg/day and 1.2-1.5 g/kg protein; enteral if oral intake inadequate", "Early liver transplant can be considered in selected severe AH not responding to medical therapy", "Screen cirrhosis for HCC (US +/- AFP every 6 months) and varices"], "Jophlin LL et al. ACG Clinical Guideline: Alcohol-Associated Liver Disease. Am J Gastroenterol 2024;119:30-54"),
+  guide("chronic-pancreatitis-acg", 39, "Chronic Pancreatitis", "ACG guideline summary", ["chronic", "pancreatitis", "acg", "guideline"], ["Diagnose with CT or MRI first; EUS only if non-diagnostic; secretin-MRCP if still unclear. Histology is the gold standard but rarely needed", "Consider genetic testing (PRSS1, SPINK1, CFTR, CTRC) when no clear aetiology, especially in young patients", "Stop alcohol and smoking", "Pancreatic exocrine insufficiency (faecal elastase < 100-200 ug/g or symptoms): pancreatic enzyme replacement therapy with meals (e.g. ≥ 40,000-50,000 lipase units per meal)", "Pain: analgesia; for obstructive pain consider endoscopic therapy or early surgery (surgery superior to endoscopy for long-term pain relief in selected patients); celiac plexus block for selected cases", "Screen for diabetes (type 3c) yearly, and for osteoporosis/fat-soluble vitamin deficiency"], "Gardner TB et al. ACG Clinical Guideline: Chronic Pancreatitis. Am J Gastroenterol 2020;115:322-39"),
+  guide("uc-moderate-severe-aga", 40, "Clinical Practice Guideline on Pharmacological Management of Moderate-to-Severe Ulcerative Colitis", "AGA guideline summary", ["pharmacological", "moderate-to-severe", "ulcerative", "colitis", "aga", "guideline"], ["Use advanced therapies early rather than step-up after 5-ASA failure (recommendation for early use)", "Recommended options (strong/conditional): infliximab, adalimumab, golimumab, vedolizumab, ustekinumab, tofacitinib, upadacitinib, filgotinib (not US), ozanimod, etrasimod, risankizumab, guselkumab, mirikizumab", "Advanced-therapy naive: prefer higher-efficacy drugs (infliximab, vedolizumab, ozanimod, etrasimod, upadacitinib, risankizumab, guselkumab) over adalimumab", "Prior TNF exposure: prefer tofacitinib, upadacitinib or ustekinumab (higher efficacy) over adalimumab, vedolizumab or ozanimod", "Infliximab plus an immunomodulator (thiopurine) rather than monotherapy for infliximab (and suggested for other TNF antagonists)", "Do not use thiopurine monotherapy for induction; suggest against methotrexate monotherapy"], "Singh S et al. AGA Living Clinical Practice Guideline on Pharmacological Management of Moderate-to-Severe UC. Gastroenterology 2024;166:1096-1112"),
+  guide("esophageal-physiologic-testing-acg", 41, "Clinical Use of Esophageal Physiologic Testing", "ACG guideline summary", ["esophageal", "physiologic", "testing", "acg", "guideline"], ["Typical GERD symptoms without alarm features: empirical PPI trial 8 weeks; if no response or needed long-term, stop PPI and do upper endoscopy", "No conclusive GERD at endoscopy (no LA B/C/D or long-segment Barrett's): ambulatory reflux monitoring OFF PPI (96-h wireless pH preferred, or 24-h catheter pH or pH-impedance)", "Proven GERD with persistent symptoms on PPI: pH-impedance ON PPI", "Before antireflux surgery or endoscopic therapy: high-resolution manometry (HRM) to exclude achalasia / absent contractility", "Non-obstructive dysphagia: HRM classified by Chicago Classification v4.0; add timed barium oesophagram or FLIP if inconclusive", "Extra-oesophageal symptoms without typical GERD: reflux testing upfront rather than empirical PPI"], "Gyawali CP et al. ACG Clinical Guideline: Clinical Use of Esophageal Physiologic Testing. Am J Gastroenterol 2020;115:1412-28"),
+  guide("colorectal-cancer-screening-acg", 42, "Colorectal Cancer Screening", "ACG guideline summary", ["colorectal", "cancer", "screening", "acg", "guideline"], ["Average risk: start at 45 (conditional) - 50 (strong); continue to 75; individualise 76-85; stop after 85", "Primary tests: colonoscopy every 10 years or annual FIT", "Alternatives if declined: multitarget stool DNA (FIT-DNA) every 3 years, CT colonography every 5 years, flexible sigmoidoscopy every 5-10 years, colon capsule every 5 years", "Any positive non-colonoscopy test → colonoscopy promptly", "One first-degree relative with CRC or advanced adenoma at age < 60, or ≥ 2 first-degree relatives at any age: colonoscopy at 40 or 10 years before the youngest diagnosis, every 5 years", "One first-degree relative diagnosed ≥ 60: start at 40, average-risk intervals", "Quality: adenoma detection rate ≥ 25%, withdrawal time ≥ 6 min, adequate bowel prep"], "Shaukat A et al. ACG Clinical Guidelines: Colorectal Cancer Screening 2021. Am J Gastroenterol 2021;116:458-79"),
+  guide("barretts-esophagus-acg", 46, "Diagnosis and Management of Barrett’s Esophagus", "ACG guideline summary", ["barretts", "esophagus", "acg", "guideline"], ["Screen men with chronic (> 5 y) and/or frequent (weekly) GERD symptoms plus ≥ 2 risk factors (age > 50, white, central obesity, smoking, first-degree relative with BE/EAC)", "Diagnosis: salmon-coloured mucosa ≥ 1 cm above the GEJ with intestinal metaplasia; Seattle protocol biopsies (4- quadrant every 2 cm)", "Surveillance without dysplasia: every 3-5 years (shorter for long segment)", "Indefinite for dysplasia: optimise PPI and repeat endoscopy in 3-6 months", "LGD (confirmed by expert pathologist): endoscopic eradication therapy (RFA) preferred; or surveillance every 12 months", "HGD or intramucosal cancer: endoscopic resection of visible lesions then ablation", "After eradication: surveillance per dysplasia grade"], "Shaheen NJ et al. ACG Clinical Guideline: Diagnosis and Management of Barrett's Esophagus. Am J Gastroenterol 2016;111:30-50"),
+  guide("celiac-disease-acg", 47, "Diagnosis and Management of Celiac Disease", "ACG guideline summary", ["celiac", "disease", "acg", "guideline"], ["Test while eating gluten: tTG-IgA plus total IgA. If IgA deficient: IgG-based tests (DGP-IgG or tTG-IgG)", "Positive serology → upper endoscopy with ≥ 4 biopsies of distal duodenum and 1-2 of the bulb", "Children: no-biopsy diagnosis may be considered if tTG-IgA ≥ 10 x ULN and positive EMA on a second sample", "Already gluten-free: HLA-DQ2/DQ8 testing (negative essentially excludes coeliac) or gluten challenge (≥ 3 g/day for 2 weeks) before testing", "Treatment: lifelong strict gluten-free diet with dietitian; check for iron, folate, B12, vitamin D deficiency and bone density", "Follow-up: tTG-IgA at 6 and 12 months then yearly; non-responsive disease → review diet, consider repeat biopsy, refractory coeliac work-up"], "Rubio-Tapia A et al. ACG Guidelines Update: Diagnosis and Management of Celiac Disease. Am J Gastroenterol 2023; 118:59-76"),
+  guide("eoe-acg", 48, "Diagnosis and Management of Eosinophilic Esophagitis (EoE)", "ACG guideline summary", ["eoe", "eosinophilic", "esophagitis", "acg", "guideline"], ["Diagnosis: symptoms of oesophageal dysfunction + ≥ 15 eos/hpf on oesophageal biopsy + other causes excluded. PPI trial is no longer required for diagnosis", "Take ≥ 6 biopsies from at least 2 oesophageal levels, targeting exudates and furrows", "First-line options (shared decision): PPI (high dose), swallowed topical corticosteroids (budesonide or fluticasone), or elimination diet (e.g. 1- or 2-food elimination with dairy +/- wheat)", "Dupilumab for patients ≥ 1 year (≥ 15 kg) who fail or are not suited to other therapies", "Dilation for strictures/rings with persistent dysphagia (does not treat inflammation)", "Assess response with symptoms, endoscopy and histology (< 15 eos/hpf; ideally < 6) after 8-12 weeks; continue maintenance therapy"], "Dellon ES et al. ACG Clinical Guideline: Diagnosis and Management of Eosinophilic Esophagitis. Am J Gastroenterol 2025"),
+  guide("gerd-acg", 49, "Diagnosis and Management of Gastroesophageal Reflux Disease", "ACG guideline summary", ["gastroesophageal", "reflux", "disease", "acg", "guideline"], ["Typical symptoms, no alarm features: 8-week PPI trial once daily before a meal; if response, try to stop/taper", "No response to 8 weeks or need for long-term PPI: stop PPI and do reflux monitoring off PPI (2-4 weeks off), with endoscopy", "Alarm features: endoscopy first", "LA grade C/D, Barrett's or peptic stricture: long-term PPI indefinitely", "Lifestyle: weight loss if overweight; avoid meals 2-3 h before bed; raise head of bed for nocturnal symptoms; avoid personal trigger foods", "Refractory proven GERD: antireflux surgery (fundoplication), magnetic sphincter augmentation or TIF after manometry; Roux-en-Y gastric bypass if obese", "Do not use baclofen without objective GERD; no role for sucralfate except pregnancy"], "Katz PO et al. ACG Clinical Guideline for the Diagnosis and Management of GERD. Am J Gastroenterol 2022;117:27- 56"),
+  guide("dili-acg", 50, "Diagnosis and Management of Idiosyncratic Drug-Induced Liver Injury", "ACG guideline summary", ["idiosyncratic", "drug-induced", "liver", "injury", "acg", "guideline"], ["Calculate R factor at presentation: ≥ 5 hepatocellular, 2-5 mixed, ≤ 2 cholestatic", "Hepatocellular: exclude HAV, HBV, HCV (RNA), HEV (if HCV RNA-negative/at risk), autoimmune hepatitis serology, ischaemic hepatitis, Wilson in young patients", "Cholestatic: imaging (US/MRCP) to exclude biliary obstruction; AMA", "Use RUCAM or expert opinion for causality; check LiverTox for drug signature", "Stop the suspect agent promptly, especially if ALT > 8 x ULN, ALT > 5 x ULN for 2 weeks, or ALT > 3 x ULN with bilirubin > 2 x ULN or INR > 1.5 (Hy's law)", "Hy's law (hepatocellular + jaundice): ~10% mortality → monitor closely; refer to transplant centre if coagulopathy or encephalopathy (acute liver failure)", "NAC can be considered in adults with early non-acetaminophen ALF. Corticosteroids for DILI with autoimmune features"], "Chalasani NP et al. ACG Clinical Guideline: DILI. Am J Gastroenterol 2021;116:878-98"),
+  guide("pancreatic-cysts-acg", 51, "Diagnosis and Management of Pancreatic Cysts", "ACG guideline summary", ["pancreatic", "cysts", "acg", "guideline"], ["Characterise with MRI/MRCP (preferred)", "EUS-FNA if: cyst ≥ 3 cm, main duct dilated (≥ 5 mm), change in duct calibre with upstream atrophy, mural nodule or solid component, or increase in size ≥ 3 mm/year", "Refer for surgery (multidisciplinary team) if: obstructive jaundice from the cyst, acute pancreatitis caused by the cyst, significantly raised CA 19-9, mural nodule or solid component, main duct > 5 mm, high-grade dysplasia or cancer on cytology", "Surveillance for presumed IPMN/MCN without features: < 1 cm MRI every 2 years; 1-2 cm every 1 year; 2-3 cm every 6- 12 months (consider EUS); > 3 cm alternating MRI/EUS every 6 months", "Stop surveillance if patient no longer a surgical candidate", "CEA > 192 ng/mL suggests mucinous cyst (not malignancy)"], "Elta GH et al. ACG Clinical Guideline: Diagnosis and Management of Pancreatic Cysts. Am J Gastroenterol 2018;113: 464-79"),
+  guide("acute-diarrhea-acg", 53, "Diagnosis, Treatment, and Prevention of Acute Diarrheal Infections in Adults", "ACG guideline summary", ["prevention", "diarrheal", "infections", "acg", "guideline"], ["Most acute watery diarrhoea is viral and self-limited: oral rehydration; no stool testing", "Stool testing (culture-independent panels preferred) for: dysentery, moderate-severe disease, symptoms > 7 days, outbreaks, immunocompromise", "Test for C. difficile if recent antibiotics or healthcare exposure", "Loperamide is safe for travellers' diarrhoea, can be combined with antibiotics; avoid in bloody/febrile diarrhoea without antibiotics", "Empiric antibiotics not recommended for community-acquired diarrhoea except severe travellers' diarrhoea: azithromycin (preferred, especially dysentery), rifaximin (non-invasive), or fluoroquinolone", "Bismuth subsalicylate may reduce symptoms; probiotics not recommended for treatment (except post-antibiotic)"], "Riddle MS et al. ACG Clinical Guideline: Acute Diarrheal Infections in Adults. Am J Gastroenterol 2016;111:602- 22"),
+  guide("disorders-hepatic-mesenteric-acg", 54, "Disorders of the Hepatic and Mesenteric Circulation", "ACG guideline summary", ["disorders", "hepatic", "mesenteric", "circulation", "acg", "guideline"], ["Acute PVT without cirrhosis: anticoagulate for at least 6 months (longer if thrombophilia); screen for myeloproliferative neoplasm (JAK2)", "PVT in cirrhosis: anticoagulation for recent occlusive or > 50% thrombosis, extension to SMV, or transplant candidates; screen/treat varices first", "Budd-Chiari: anticoagulation for all; step-wise angioplasty/stenting → TIPS → liver transplant if not improving", "SOS after HSCT: defibrotide for severe disease", "Acute mesenteric ischaemia: CT angiography urgently; revascularisation and resection of non-viable bowel; anticoagulation", "Ischaemic hepatitis: treat underlying cardiac/circulatory failure"], "Simonetto DA et al. ACG Clinical Guideline: Disorders of the Hepatic and Mesenteric Circulation. Am J Gastroenterol 2020;115:18-40"),
+  guide("colon-ischemia-acg", 59, "Epidemiology, Risk Factors, Patterns of Presentation, Diagnosis, and Management of Colon Ischemia (CI)", "ACG guideline summary", ["ci", "epidemiology", "risk", "factors", "patterns", "presentation", "acg", "guideline"], ["Diagnose with CT (with IV/oral contrast) and early colonoscopy (within 48 h) with biopsies; minimal insufflation ( CO2)", "Isolated right colon ischaemia (IRCI): CT angiography to assess superior mesenteric artery (higher mortality)", "Severity - poor-prognosis factors: male, hypotension (SBP < 90), tachycardia (> 100), abdominal pain without rectal bleeding, BUN > 20 mg/dL, Hb < 12 g/dL, LDH > 350, Na < 136, WBC > 15,000, colonic mucosal ulceration", "Mild: supportive care, bowel rest, IV fluids, treat cause", "Moderate/severe: antibiotics; surgical consult; surgery for peritonitis, perforation, gangrene, persistent bleeding or failure to improve", "Evaluate for cardiac embolic source in IRCI or atrial fibrillation; thrombophilia testing only for young or recurrent cases"], "Brandt LJ et al. ACG Clinical Guideline: Colon Ischemia. Am J Gastroenterol 2015;110:18-44"),
+  guide("abnormal-liver-chemistries-acg", 60, "Evaluation of Abnormal Liver Chemistries", "ACG guideline summary", ["abnormal", "liver", "chemistries", "acg", "guideline"], ["Use true normal ALT ULN: 29-33 IU/L men, 19-25 IU/L women", "Hepatocellular (ALT/AST raised): borderline < 2 x ULN, mild 2-5, moderate 5-15, severe > 15, massive > 10,000", "Work-up for mild-moderate: HBsAg, anti-HCV (RNA if positive), iron studies (TSAT), MASLD risk + ultrasound, alcohol, drugs; then autoimmune serology, ceruloplasmin (< 55 y), alpha-1 antitrypsin, coeliac serology", "Severe elevation (> 15 x ULN): acute viral hepatitis (A, B, E), ischaemia, DILI/acetaminophen, autoimmune, Wilson, Budd-Chiari; check INR and mental status for acute liver failure", "Cholestatic (ALP raised with GGT): ultrasound; if ducts dilated → MRCP/ERCP; if not → AMA (PBC), MRCP for PSC, drugs", "Isolated indirect hyperbilirubinaemia: consider Gilbert syndrome or haemolysis", "Liver biopsy if diagnosis unclear after work-up"], "Kwo PY et al. ACG Clinical Guideline: Evaluation of Abnormal Liver Chemistries. Am J Gastroenterol 2017;112:18- 35"),
+  guide("gastrointestinal-iron-deficiency-aga", 67, "Gastrointestinal Evaluation of Iron Deficiency Anemia", "AGA guideline summary", ["gastrointestinal", "iron", "deficiency", "anemia", "aga", "guideline"], ["Iron deficiency defined by ferritin < 45 ng/mL in the anaemic patient (higher cutoffs with inflammation)", "Asymptomatic post-menopausal women and men with IDA: bidirectional endoscopy (EGD + colonoscopy) rather than iron alone", "Pre-menopausal women: bidirectional endoscopy suggested (conditional; individualise)", "Test for H. pylori non-invasively and treat if positive", "Test for coeliac disease (serology then duodenal biopsy if positive) rather than routine biopsy", "Against routine gastric biopsies for atrophic gastritis", "Normal bidirectional endoscopy + persistent IDA: video capsule endoscopy (small bowel)"], "Ko CW et al. AGA Clinical Practice Guidelines on the GI Evaluation of Iron Deficiency Anemia. Gastroenterology 2020;159:1085-94"),
+  guide("genetic-testing-hereditary-acg", 68, "Genetic Testing and Management of Hereditary Gastrointestinal Cancer Syndromes", "ACG guideline summary", ["genetic", "testing", "hereditary", "gastrointestinal", "cancer", "acg", "guideline"], ["Universal tumour testing of all CRC (and endometrial cancer) for mismatch repair deficiency (IHC or MSI)", "Lynch syndrome (MLH1, MSH2, MSH6, PMS2, EPCAM): colonoscopy every 1-2 years from age 20-25 (MLH1/MSH2) or 30-35 ( MSH6/PMS2); consider hysterectomy/BSO after childbearing; aspirin may reduce risk", "Adenomatous polyposis (≥ 10 cumulative adenomas): germline APC and MUTYH testing", "Classic FAP: annual colonoscopy/sigmoidoscopy from age 10-12; colectomy when polyp burden can't be managed; upper endoscopy from 25-30 for duodenal polyps (Spigelman stage)", "MUTYH-associated polyposis: colonoscopy every 1-2 years from 25-30", "Hamartomatous polyposis (Peutz-Jeghers STK11, juvenile polyposis SMAD4/BMPR1A, Cowden PTEN): syndrome-specific surveillance", "Hereditary diffuse gastric cancer (CDH1): prophylactic total gastrectomy considered"], "Syngal S et al. ACG Clinical Guideline: Genetic Testing and Management of Hereditary GI Cancer Syndromes. Am J Gastroenterol 2015;110:223-62"),
+  guide("c-difficile-acg", 73, "Guidelines for Diagnosis, Treatment, and Prevention of Clostridium difficile Infections", "ACG guideline summary", ["prevention", "clostridium", "difficile", "infections", "acg", "guideline"], ["Test only patients with ≥ 3 unformed stools in 24 h; use two-step (GDH/NAAT + toxin EIA) testing", "Non-severe: WBC < 15,000 and creatinine < 1.5 mg/dL. Severe: WBC ≥ 15,000 or creatinine > 1.5. Fulminant: hypotension/shock, ileus or megacolon", "Initial non-severe: oral vancomycin 125 mg 4x daily x 10 days or fidaxomicin 200 mg 2x daily x 10 days; metronidazole 500 mg 3x daily only for low-risk outpatients", "Severe: vancomycin or fidaxomicin", "Fulminant: vancomycin 500 mg orally 4x daily (+ rectal if ileus) + IV metronidazole 500 mg 3x daily; early surgical consult; FMT if not surgical candidate", "First recurrence: tapered/pulsed vancomycin or fidaxomicin. Second+ recurrence: faecal microbiota transplant. Bezlotoxumab may be considered to prevent recurrence in high-risk patients", "Stop unnecessary antibiotics and PPI if possible"], "Kelly CR et al. ACG Clinical Guidelines: Prevention, Diagnosis, and Treatment of C. difficile Infections. Am J Gastroenterol 2021;116:1124-47"),
+  guide("hereditary-hemochromatosis-acg", 77, "Hereditary Hemochromatosis", "ACG guideline summary", ["hereditary", "hemochromatosis", "acg", "guideline"], ["Screen with fasting transferrin saturation and ferritin if abnormal liver tests, family history, or suggestive features", "TSAT ≥ 45% and/or raised ferritin → HFE genotyping", "C282Y homozygote with ferritin < 1,000 ng/mL and normal ALT/AST: no liver biopsy needed; start phlebotomy if ferritin above normal", "Ferritin > 1,000 ng/mL or raised liver enzymes: assess for advanced fibrosis (biopsy or elastography/MRI)", "Phlebotomy (~500 mL weekly as tolerated) until ferritin 50-100 ng/mL, then maintenance; check Hb before each", "Screen first-degree relatives with HFE testing and iron studies", "Cirrhosis: HCC surveillance every 6 months. Avoid iron and vitamin C supplements, raw shellfish"], "Kowdley KV et al. ACG Clinical Guideline: Hereditary Hemochromatosis. Am J Gastroenterol 2019;114:1202-18"),
+  guide("acute-pancreatitis-initial-aga", 83, "Initial Management of Acute Pancreatitis", "AGA guideline summary", ["initial", "pancreatitis", "aga", "guideline"], ["Goal-directed fluid therapy (suggest); suggest against hydroxyethyl starch", "Suggest against prophylactic antibiotics in predicted severe or necrotising pancreatitis", "Suggest against urgent ERCP in biliary pancreatitis without cholangitis (ERCP for cholangitis)", "Recommend early oral feeding (within 24 h) as tolerated, rather than NPO", "If oral feeding not tolerated: enteral (nasogastric or nasojejunal) rather than parenteral nutrition", "Biliary pancreatitis: cholecystectomy during the same admission (recommend)", "Alcohol-induced: brief alcohol intervention during admission (recommend)"], "Crockett SD et al. AGA Institute Guideline on Initial Management of Acute Pancreatitis. Gastroenterology 2018; 154:1096-1101"),
+  guide("laboratory-functional-diarrhea-aga", 87, "Laboratory Evaluation of Functional Diarrhea and Diarrhea-Predominant IBS in Adults (IBS-D)", "AGA guideline summary", ["ibs-d", "laboratory", "functional", "diarrhea", "diarrhea-predominant", "ibs", "aga", "guideline"], ["Recommend: faecal calprotectin or faecal lactoferrin to screen for IBD (suggest; CRP not recommended alone, ESR against)", "Recommend testing for Giardia (antigen or PCR)", "Recommend against routine ova and parasite testing unless travel/high-risk exposure", "Recommend IgA tTG with total IgA for coeliac disease", "Suggest testing for bile acid diarrhoea (SeHCAT where available, serum 7aC4 or 48-h faecal bile acids)", "No recommendation for/against stool culture in the US", "Normal results support a functional diagnosis (IBS-D or functional diarrhoea)"], "Smalley W et al. AGA Clinical Practice Guidelines on the Laboratory Evaluation of Functional Diarrhea and IBS-D. Gastroenterology 2019;157:851-4"),
+  guide("diverticulitis-aga", 92, "Management of Acute Diverticulitis", "AGA guideline summary", ["diverticulitis", "aga", "guideline"], ["CT abdomen/pelvis when diagnosis uncertain or to assess severity", "Uncomplicated diverticulitis in immunocompetent patients: antibiotics can be used selectively rather than routinely; outpatient care if able to take oral fluids", "Antibiotics for: immunocompromise, systemic illness, high CRP/WBC, fluid collection, longer symptom duration, frailty", "Abscess ≥ 3-4 cm: percutaneous drainage plus antibiotics; smaller: antibiotics", "Colonoscopy 6-8 weeks after complicated diverticulitis or a first episode of uncomplicated disease if no recent high-quality colonoscopy", "Elective colectomy decision is individualised (not based on number of episodes alone)", "Prevention: fibre-rich diet, physical activity, avoid smoking and NSAIDs; nuts and seeds need not be avoided; mesalamine and probiotics not recommended"], "Peery AF et al. AGA Clinical Practice Update on Medical Management of Colonic Diverticulitis. Gastroenterology 2021;160:906-11"),
+  guide("anticoagulants-gi-bleed-acg-cag", 94, "Management of Anticoagulants and Antiplatelets During Acute Gastrointestinal Bleeding and the Periendoscopic Period", "ACG-CAG guideline summary", ["anticoagulants", "antiplatelets", "gastrointestinal", "bleeding", "periendoscopic", "acg-cag", "guideline"], ["Acute GI bleeding on warfarin: suggest against FFP and against routine vitamin K; PCC only for life-threatening bleeding", "Acute GI bleeding on DOAC: suggest against reversal agents (idarucizumab, andexanet) and PCC routinely", "Suggest against platelet transfusion for patients on antiplatelets", "Aspirin for secondary cardiovascular prevention: continue (or resume as soon as possible); stop for primary prevention", "Elective high-risk endoscopy: on warfarin - hold, suggest against bridging; on DOAC - hold 1-2 days (no testing of levels); continue aspirin for secondary prevention; hold P2Y12 inhibitor 5 days (clopidogrel/ticagrelor) or 7 days (prasugrel) if safe", "Restart anticoagulation after haemostasis, usually within 7 days for warfarin/DOAC (individualise)"], "Abraham NS et al. ACG-CAG Clinical Practice Guideline. Am J Gastroenterol 2022;117:542-58"),
+  guide("crohns-disease-acg", 95, "Management of Crohn’s Disease in Adults", "ACG guideline summary", ["crohns", "disease", "acg", "guideline"], ["Mild, low-risk ileocaecal disease: controlled-release budesonide for induction; mesalamine not effective", "Moderate-severe or high-risk: early advanced therapy - anti-TNF (infliximab, adalimumab, certolizumab), anti- integrin (vedolizumab), anti-IL-12/23 (ustekinumab), anti-IL-23 (risankizumab, mirikizumab, guselkumab), JAK ( upadacitinib after anti-TNF failure)", "Combination of infliximab with thiopurine more effective than monotherapy", "Systemic steroids for induction only, not maintenance", "Perianal fistula: anti-TNF (infliximab) plus antibiotics/seton drainage of abscess", "Treat-to-target: clinical response and endoscopic healing; use calprotectin and imaging for monitoring", "Post-operative: colonoscopy 6-12 months after ileocolic resection; prophylactic anti-TNF for high-risk patients"], "Lichtenstein GR et al. ACG Clinical Guideline: Management of Crohn's Disease in Adults. Am J Gastroenterol 2025"),
+  guide("gastroparesis-acg", 97, "Management of Gastroparesis", "ACG guideline summary", ["gastroparesis", "acg", "guideline"], ["Diagnose with 4-hour solid-meal gastric emptying scintigraphy (> 10% retention at 4 h) after excluding obstruction; stop opioids/GLP-1 RA before testing; glucose < 275 mg/dL", "Dietary: small-particle, low-fat, low-fibre meals; frequent small meals; optimise glucose control", "Metoclopramide (lowest dose, liquid form, ≤ 12 weeks unless benefit outweighs tardive dyskinesia risk) is first- line prokinetic", "Domperidone where available (check QTc); antiemetics for symptom relief", "Refractory: gastric electrical stimulation (for nausea/vomiting), G-POEM in selected patients; jejunal feeding for malnutrition", "Avoid botulinum toxin injection outside trials"], "Camilleri M et al. ACG Clinical Guideline: Gastroparesis. Am J Gastroenterol 2022;117:1197-1220"),
+  guide("irritable-bowel-syndrome-acg", 98, "Management of Irritable Bowel Syndrome", "ACG guideline summary", ["irritable", "bowel", "syndrome", "acg", "guideline"], ["Use a positive diagnostic strategy (Rome IV) rather than diagnosis of exclusion", "IBS-D: serology for coeliac; faecal calprotectin/lactoferrin and CRP to exclude IBD; no routine colonoscopy if < 45 y without alarm features", "Limited trial of low-FODMAP diet; soluble (psyllium) fibre (not insoluble)", "IBS-C: chloride secretagogues (linaclotide, lubiprostone, plecanatide), tegaserod (women < 65, no CV risk), tenapanor; PEG for constipation only (not pain)", "IBS-D: rifaximin, eluxadoline, alosetron (women with severe IBS-D)", "Global symptoms: tricyclic antidepressants; gut-directed psychotherapy (CBT, hypnotherapy)", "Antispasmodics and peppermint oil (conditional). Recommend against antibiotics other than rifaximin and against faecal transplant"], "Lacy BE et al. ACG Clinical Guideline: Management of IBS. Am J Gastroenterol 2021;116:17-44"),
+  guide("microscopic-colitis-aga", 102, "Medical Management of Microscopic Colitis", "AGA guideline summary", ["microscopic", "colitis", "aga", "guideline"], ["Stop potentially causative drugs where possible", "Symptomatic microscopic colitis: budesonide 9 mg/day for induction (strong) rather than no treatment, mesalamine or bismuth", "Budesonide contraindicated/declined: mesalamine, bismuth subsalicylate or prednisolone (conditional; prednisolone not preferred)", "Recurrence after stopping induction: budesonide for maintenance (lowest effective dose, e.g. 6 mg/day)", "Refractory to budesonide: test for coeliac disease and bile acid diarrhoea; consider thiopurines, anti-TNF or vedolizumab (low-quality evidence)", "Loperamide may be used for symptom control"], "Nguyen GC et al. AGA Institute Guideline on Management of Microscopic Colitis. Gastroenterology 2016;150:242-6"),
+  guide("nutrition-therapy-hospitalized-acg", 111, "Nutrition Therapy in the Adult Hospitalized Patient", "ACG guideline summary", ["nutrition", "therapy", "hospitalized", "acg", "guideline"], ["Assess nutrition risk on admission (NRS-2002 ≥ 3 or NUTRIC ≥ 5 = high risk)", "Start enteral nutrition (EN) within 24-48 h in critically ill patients unable to eat; EN preferred over parenteral ( PN)", "Gastric feeding is fine for most; post-pyloric if high aspiration risk or intolerance", "Do not hold EN for gastric residual volumes < 500 mL without other signs of intolerance", "Low-risk patients: no PN for the first 7 days if EN is not feasible; high-risk/malnourished: start PN as soon as possible if EN not feasible", "Target energy 25-30 kcal/kg/day and protein 1.2-2.0 g/kg/day in ICU", "Monitor for refeeding syndrome in malnourished patients (phosphate, potassium, magnesium)"], "McClave SA et al. ACG Clinical Guideline: Nutrition Therapy in the Adult Hospitalized Patient. Am J Gastroenterol 2016;111:315-34"),
+  guide("ibs-c-pharmacologic-aga", 120, "Pharmacological Management of Irritable Bowel Syndrome With Constipation (IBS-C)", "AGA guideline summary", ["ibs-c", "pharmacological", "irritable", "bowel", "syndrome", "constipation", "aga", "guideline"], ["Recommend linaclotide (strong)", "Suggest plecanatide, lubiprostone, tenapanor (conditional)", "Suggest tegaserod only in women < 65 years with ≤ 1 cardiovascular risk factor who fail secretagogues", "Suggest polyethylene glycol (PEG) laxatives (improves stools, not pain)", "Suggest tricyclic antidepressants and antispasmodics for pain", "Patients should try diet (soluble fibre) and lifestyle measures first; escalate based on predominant symptoms"], "Chang L et al. AGA Clinical Practice Guideline on the Pharmacological Management of IBS-C. Gastroenterology 2022; 163:118-36"),
+  guide("ibs-d-pharmacologic-aga", 121, "Pharmacological Management of Irritable Bowel Syndrome With Diarrhea (IBS-D)", "AGA guideline summary", ["ibs-d", "pharmacological", "irritable", "bowel", "syndrome", "diarrhea", "aga", "guideline"], ["Suggest eluxadoline (avoid if no gallbladder, sphincter of Oddi disorder, pancreatitis, > 3 alcoholic drinks/day, severe liver impairment)", "Suggest rifaximin 550 mg 3x daily for 14 days (can repeat up to 2 times for recurrence)", "Suggest alosetron for women with severe IBS-D (risk of ischaemic colitis, severe constipation)", "Suggest loperamide (helps stool frequency, not global symptoms)", "Suggest tricyclic antidepressants and antispasmodics", "Suggest against SSRIs"], "Lembo A et al. AGA Clinical Practice Guideline on the Pharmacological Management of IBS-D. Gastroenterology 2022; 163:137-51"),
+  guide("prevention-hepatitis-b-aga", 124, "Prevention and Treatment of Hepatitis B Virus Reactivation (HBVr) in At-Risk Individuals", "AGA guideline summary", ["hbvr", "prevention", "hepatitis", "virus", "reactivation", "aga", "guideline"], ["Test HBsAg and anti-HBc (total) before immunosuppressive or chemotherapy (all patients)", "High risk (> 10%) - e.g. B-cell depleting agents (rituximab, ofatumumab) in HBsAg+ or HBsAg-/anti-HBc+; anthracyclines or prednisone ≥ 10 mg for ≥ 4 weeks in HBsAg+; HSCT/CAR-T: give antiviral prophylaxis", "Moderate risk (1-10%) - e.g. TNF inhibitors, other cytokine/integrin inhibitors, TKIs, low-dose steroids in HBsAg+: prophylaxis suggested", "Low risk (< 1%) - e.g. methotrexate, azathioprine, intra-articular steroids: monitor rather than prophylaxis", "Use entecavir, tenofovir disoproxil or tenofovir alafenamide (not lamivudine)", "Continue prophylaxis for ≥ 6 months after stopping immunosuppression (≥ 12 months for B-cell depleting agents)", "If monitoring instead: HBV DNA +/- HBsAg every 1-3 months; start antiviral at reactivation"], "AGA Clinical Practice Guideline on the Prevention and Treatment of HBV Reactivation in At-Risk Individuals. Gastroenterology 2025"),
+  guide("ibd-preventive-care-acg", 125, "Preventive Care in Inflammatory Bowel Disease", "ACG guideline summary", ["preventive", "care", "inflammatory", "bowel", "disease", "acg", "guideline"], ["Vaccines: inactivated influenza yearly; pneumococcal (PCV and PPSV23 per schedule) for those on immunosuppression; hepatitis B and A if non-immune; HPV per age; recombinant zoster for ≥ 50 (and ≥ 18 at risk); avoid live vaccines on immunosuppressants", "Cervical cancer screening yearly for women on immunosuppressants", "Skin cancer: yearly skin exam for melanoma (anti-TNF) and non-melanoma skin cancer (thiopurines); sun protection", "Bone health: DXA if steroids > 3 months, or other risk factors; vitamin D and calcium", "Screen for depression and anxiety", "Smoking cessation (especially Crohn's)", "Colorectal cancer surveillance colonoscopy 8 years after symptom onset for colitis involving > 1/3 colon (yearly if PSC)"], "Farraye FA et al. ACG Clinical Guideline: Preventive Care in IBD. Am J Gastroenterol 2017;112:241-58"),
+  guide("primary-sclerosing-cholangitis-acg", 126, "Primary Sclerosing Cholangitis", "ACG guideline summary", ["primary", "sclerosing", "cholangitis", "acg", "guideline"], ["Diagnose with MRCP (multifocal strictures and dilations); ERCP for therapy/brush cytology only", "Liver biopsy only for suspected small-duct PSC or overlap with AIH", "Ursodeoxycholic acid at high dose (28-30 mg/kg/day) should not be used", "Colonoscopy with biopsies at diagnosis; if IBD present, surveillance colonoscopy every 1-2 years", "Cholangiocarcinoma surveillance: US or MRI/MRCP +/- CA 19-9 every 6-12 months; gallbladder polyps → cholecystectomy", "Dominant stricture with symptoms: ERCP with dilation and brushings", "Refer for liver transplant when MELD ≥ 15 or complications (recurrent cholangitis, intractable pruritus)"], "Lindor KD et al. ACG Clinical Guideline: Primary Sclerosing Cholangitis. Am J Gastroenterol 2015;110:646-59"),
+  guide("sibo-acg", 180, "Small Intestinal Bacterial Overgrowth", "ACG guideline summary", ["small", "intestinal", "bacterial", "overgrowth", "acg", "guideline"], ["Use glucose or lactulose hydrogen breath testing to diagnose SIBO in IBS, abdominal pain/bloating, or suspected motility disorders", "Positive hydrogen breath test: rise of ≥ 20 ppm above baseline within 90 minutes", "Methane ≥ 10 ppm at any time = intestinal methanogen overgrowth (IMO), often with constipation", "Small bowel aspirate and culture (> 10^3 CFU/mL) is the reference standard but rarely used", "Treat symptomatic SIBO with antibiotics (rifaximin 550 mg 3x daily for 14 days is commonly used); IMO: rifaximin + neomycin", "Address underlying causes (motility, anatomy)"], "Pimentel M et al. ACG Clinical Guideline: Small Intestinal Bacterial Overgrowth. Am J Gastroenterol 2020;115:165- 78"),
+  guide("focal-liver-lesions-acg", 183, "The Diagnosis and Management of Focal Liver Lesions", "ACG guideline summary", ["focal", "liver", "lesions", "acg", "guideline"], ["Cirrhosis or chronic HBV: lesion ≥ 1 cm → multiphase CT or MRI; arterial enhancement with washout = HCC (LI-RADS 5), no biopsy needed", "Haemangioma: typical imaging → no follow-up", "Focal nodular hyperplasia: confident imaging diagnosis → no follow-up; OCPs can continue", "Hepatic adenoma: stop OCPs and weight loss; resect if > 5 cm, in men, or beta-catenin mutated; re-image at 6-12 months; avoid pregnancy without monitoring if > 5 cm", "Simple cysts: no follow-up; complex cysts/biliary cystadenoma: surgical evaluation", "Indeterminate lesions in non-cirrhotic liver: MRI with hepatobiliary contrast; biopsy if still unclear"], "Marrero JA et al. ACG Clinical Guideline: Diagnosis and Management of Focal Liver Lesions. Am J Gastroenterol 2014;109:1328-47"),
+  guide("helicobacter-pylori-infection-acg", 186, "Treatment of Helicobacter pylori Infection", "ACG guideline summary", ["helicobacter", "pylori", "infection", "acg", "guideline"], ["Treatment-naive, susceptibility unknown: optimised bismuth quadruple therapy (PPI + bismuth + tetracycline + metronidazole) for 14 days", "No penicillin allergy alternatives: rifabutin triple therapy (PPI + amoxicillin + rifabutin) or vonoprazan- amoxicillin dual therapy, 14 days", "Clarithromycin triple therapy only if clarithromycin susceptibility is confirmed (vonoprazan preferred over PPI)", "Prior treatment failure: avoid repeating clarithromycin or levofloxacin; use bismuth quadruple if not used, or rifabutin triple; susceptibility-guided therapy where possible", "Test of cure for everyone ≥ 4 weeks after therapy (urea breath test, stool antigen, or biopsy), off PPI for 2 weeks"], "Chey WD et al. ACG Clinical Guideline: Treatment of Helicobacter pylori Infection. Am J Gastroenterol 2024;119: 1730-53"),
+  guide("hcc-treatment-aasld", 187, "Treatment of Hepatocellular Carcinoma", "AASLD guideline summary", ["hepatocellular", "carcinoma", "aasld", "guideline"], ["Very early/early (BCLC 0/A), preserved liver function, no portal hypertension: resection", "Within Milan criteria (1 lesion ≤ 5 cm or up to 3 lesions ≤ 3 cm) and not resectable: liver transplant; ablation ( RFA/MWA) for lesions ≤ 3 cm", "Intermediate (BCLC B): transarterial chemoembolisation (TACE) or radioembolisation (TARE)", "Advanced (BCLC C) with Child-Pugh A: first-line atezolizumab + bevacizumab or durvalumab + tremelimumab; sorafenib or lenvatinib if immunotherapy contraindicated; second-line regorafenib, cabozantinib, ramucirumab (AFP ≥ 400)", "Terminal (BCLC D): best supportive care", "Surveillance: US +/- AFP every 6 months in cirrhosis and high-risk HBV"], "Marrero JA et al. Hepatology 2018;68:723-50; Singal AG et al. AASLD Practice Guidance. Hepatology 2023;78:1922- 65"),
+  guide("ulcerative-colitis-acg", 190, "Ulcerative Colitis in Adults", "ACG guideline summary", ["ulcerative", "colitis", "acg", "guideline"], ["Mild-moderate proctitis: rectal 5-ASA (suppositories) 1 g/day; add rectal steroids if needed", "Mild-moderate left-sided/extensive: oral 5-ASA ≥ 2 g/day plus rectal 5-ASA; budesonide MMX if 5-ASA fails", "Moderate-severe: advanced therapy (anti-TNF, vedolizumab, ustekinumab, IL-23 inhibitors, JAK inhibitors, S1P modulators); systemic steroids for induction only", "Acute severe UC: admit, IV methylprednisolone 60 mg/day, VTE prophylaxis, exclude C. difficile and CMV; assess at day 3 (Travis/Oxford) → rescue infliximab or ciclosporin, or colectomy", "Treat-to-target: endoscopic improvement (Mayo endoscopic subscore 0-1) and calprotectin normalisation", "Surveillance colonoscopy from 8 years after diagnosis (chromoendoscopy preferred)"], "Rubin DT et al. ACG Clinical Guideline Update: Ulcerative Colitis in Adults. Am J Gastroenterol 2025"),
+  guide("barretts-esophagus-update-acg", 192, "Updated Diagnosis and Management of Barrett’s Esophagus", "ACG guideline summary", ["barretts", "esophagus", "acg", "guideline"], ["Screening: single screening endoscopy for chronic GERD plus ≥ 3 risk factors (male, age > 50, white race, smoking, obesity, family history of BE/EAC); non-endoscopic swallowable capsule device is an acceptable alternative", "Diagnosis: salmon mucosa ≥ 1 cm above GEJ with intestinal metaplasia; Seattle protocol biopsies; do not biopsy normal/irregular Z-line", "Non-dysplastic BE: surveillance every 5 years if < 3 cm, every 3 years if ≥ 3 cm; stop at age 75 or if not a candidate for therapy", "LGD (confirmed by second GI pathologist): endoscopic eradication therapy (preferred) or surveillance every 6 months x 1 year then yearly", "HGD/IMC: endoscopic resection of visible lesions + ablation; surveillance after complete eradication of intestinal metaplasia: HGD at 3, 6, 12 months then yearly; LGD at 1 and 3 years then every 2 years", "PPI daily for all; twice daily for those after eradication therapy"], "Shaheen NJ et al. ACG Clinical Guideline Update: Diagnosis and Management of Barrett's Esophagus. Am J Gastroenterol 2022;117:559-87"),
+  guide("upper-gi-ulcer-bleeding-acg", 193, "Upper Gastrointestinal and Ulcer Bleeding", "ACG guideline summary", ["upper", "gastrointestinal", "ulcer", "bleeding", "acg", "guideline"], ["Risk stratify with Glasgow-Blatchford: score 0-1 = very low risk → outpatient management", "Restrictive transfusion threshold Hb 8 g/dL (higher for cardiovascular disease)", "Endoscopy within 24 h of presentation; IV erythromycin before endoscopy suggested", "Endoscopic therapy for active spurting/oozing (Forrest Ia/Ib) and non-bleeding visible vessel (IIa); consider for adherent clot (IIb); not for flat spot or clean base (IIc/III)", "Methods: bipolar electrocoagulation, heater probe, sclerosant injection (with or without epinephrine), clips; hemostatic powder (TC-325) for active bleeding as temporising; OTSC for recurrent bleeding", "After successful endoscopic therapy: high-dose PPI (continuous or intermittent bolus) for 3 days, then twice daily oral to 14 days, then daily", "Recurrent bleeding: repeat endoscopy; then transcatheter embolisation, then surgery"], "Laine L et al. ACG Clinical Guideline: Upper GI and Ulcer Bleeding. Am J Gastroenterol 2021;116:899-917"),
+  {
+    id: "rome-ii-irritable-bowel-syndrome", number: 133, name: "Rome II Diagnostic Criteria for Irritable Bowel Syndrome (IBS)", purpose: "Rome II criteria for irritable bowel syndrome (IBS)", kind: "score",
+    keywords: ["rome ii", "rome criteria", "functional gi", "irritable", "bowel", "syndrome", "ibs"],
+    fields: [chk("i1", "Abdominal discomfort or pain for at least 12 weeks (need not be consecutive) in the preceding 12 months"), chk("c2", "≥ 2 of: Relieved with defecation"), chk("c3", "≥ 2 of: Onset associated with a change in stool frequency"), chk("c4", "≥ 2 of: Onset associated with a change in stool form (appearance)"), chk("t", "Timing: 12 weeks in the preceding 12 months")],
+    compute: rome(["i1", "t"], [[["c2", "c3", "c4"], 2]], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Thompson WG et al. Gut 1999;45 Suppl 2:II43-7"
+  },
+  {
+    id: "rome-iii-irritable-bowel-syndrome", number: 134, name: "Rome III Diagnostic Criteria for Irritable Bowel Syndrome (IBS)", purpose: "Rome III criteria for irritable bowel syndrome (IBS)", kind: "score",
+    keywords: ["rome iii", "rome criteria", "functional gi", "irritable", "bowel", "syndrome", "ibs"],
+    fields: [chk("i1", "Recurrent abdominal pain or discomfort at least 3 days per month in the last 3 months"), chk("c2", "≥ 2 of: Improvement with defecation"), chk("c3", "≥ 2 of: Onset associated with a change in frequency of stool"), chk("c4", "≥ 2 of: Onset associated with a change in form (appearance) of stool"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "t"], [[["c2", "c3", "c4"], 2]], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Longstreth GF et al. Gastroenterology 2006;130:1480-91"
+  },
+  {
+    id: "rome-iv-functional-heartburn", number: 135, name: "Rome IV Diagnosis Criteria for Functional Heartburn", purpose: "Rome IV criteria for functional heartburn", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "heartburn"],
+    fields: [chk("i1", "Burning retrosternal discomfort or pain"), chk("i2", "No symptom relief despite optimal antisecretory therapy"), chk("i3", "Absence of evidence that gastro-oesophageal reflux (elevated acid exposure and/or symptom-reflux association) or eosinophilic oesophagitis causes the symptom"), chk("i4", "Absence of major oesophageal motor disorders (achalasia/EGJ outflow obstruction, diffuse oesophageal spasm, jackhammer oesophagus, absent peristalsis)"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. Frequency at least 2 days a week")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Functional heartburn; manage with neuromodulators (e.g. low-dose TCA/SSRI) and stop escalating PPI.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Aziz Q et al. Gastroenterology 2016;150:1368-79"
+  },
+  {
+    id: "rome-iv-belching-disorders", number: 136, name: "Rome IV Diagnostic Criteria for Belching Disorders", purpose: "Rome IV criteria for belching disorders", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "belching", "disorders"],
+    fields: [chk("i1", "Bothersome belching (severe enough to impact usual activities) from the oesophagus or stomach"), chk("i2", "More than 3 days a week"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "t"], [], "Belching disorder; supragastric belching responds to behavioural/speech therapy (diaphragmatic breathing).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-biliary-pain", number: 137, name: "Rome IV Diagnostic Criteria for Biliary Pain", purpose: "Rome IV criteria for biliary pain", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "biliary", "pain"],
+    fields: [chk("i1", "Pain located in the epigastrium and/or right upper quadrant"), chk("i2", "Builds up to a steady level and lasts 30 minutes or longer"), chk("i3", "Occurs at different intervals (not daily)"), chk("i4", "Severe enough to interrupt daily activities or lead to an emergency department visit"), chk("i5", "Not significantly (< 20%) related to bowel movements"), chk("i6", "Not significantly relieved by postural change or acid suppression"), chk("t", "Timing: Episodic; no fixed duration requirement")],
+    compute: rome(["i1", "i2", "i3", "i4", "i5", "i6", "t"], [], "Biliary-type pain; next look for gallstones (then functional gallbladder disorder or functional biliary SOD criteria).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Cotton PB et al. Gastroenterology 2016;150:1420-9"
+  },
+  {
+    id: "rome-iv-cannabinoid-hyperemesis-syndrome", number: 138, name: "Rome IV Diagnostic Criteria for Cannabinoid Hyperemesis Syndrome (CHS)", purpose: "Rome IV criteria for cannabinoid hyperemesis syndrome (CHS)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "cannabinoid", "hyperemesis", "syndrome", "chs"],
+    fields: [chk("i1", "Stereotypical episodic vomiting resembling cyclic vomiting syndrome in onset, duration and frequency"), chk("i2", "Presentation after prolonged, excessive cannabis use"), chk("i3", "Relief of vomiting episodes by sustained cessation of cannabis use"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Cannabinoid hyperemesis syndrome; counsel cannabis cessation; acute care with IV fluids, haloperidol or topical capsaicin.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-centrally-mediated-abdominal", number: 139, name: "Rome IV Diagnostic Criteria for Centrally Mediated Abdominal Pain Syndrome (CAPS)", purpose: "Rome IV criteria for centrally mediated abdominal pain syndrome (CAPS)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "centrally", "mediated", "abdominal", "pain", "caps"],
+    fields: [chk("i1", "Continuous or nearly continuous abdominal pain"), chk("i2", "No or only occasional relationship of pain with physiological events (eating, defecation, menses)"), chk("i3", "Pain limits some aspect of daily functioning (work, intimacy, social/leisure, family life, self-care)"), chk("i4", "Pain is not feigned"), chk("i5", "Pain is not explained by another structural or functional GI disorder or other medical condition"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "i3", "i4", "i5", "t"], [], "Centrally mediated abdominal pain syndrome; treat with neuromodulators and psychological therapy; avoid opioids.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Keefer L et al. Gastroenterology 2016;150:1408-19"
+  },
+  {
+    id: "rome-iv-child-abdominal-migraine", number: 140, name: "Rome IV Diagnostic Criteria for Child Abdominal Migraine", purpose: "Rome IV criteria for child abdominal migraine", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "abdominal", "migraine"],
+    fields: [chk("i1", "Paroxysmal episodes of intense, acute periumbilical, midline or diffuse abdominal pain lasting 1 hour or more (the most severe and distressing symptom)"), chk("i2", "Episodes separated by weeks to months"), chk("i3", "Pain is incapacitating and interferes with normal activities"), chk("i4", "Stereotypical pattern and symptoms in the individual patient"), chk("i5", "Pain associated with 2 or more of: anorexia, nausea, vomiting, headache, photophobia, pallor"), chk("i6", "After appropriate evaluation, symptoms cannot be fully explained by another medical condition"), chk("i7", "All of the above occurred at least twice"), chk("t", "Timing: Criteria fulfilled for at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "i3", "i4", "i5", "i6", "i7", "t"], [], "Abdominal migraine (child); consider migraine prophylaxis (e.g. pizotifen, propranolol, cyproheptadine) if frequent.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-aerophagia", number: 141, name: "Rome IV Diagnostic Criteria for Child Aerophagia", purpose: "Rome IV criteria for child aerophagia", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "aerophagia"],
+    fields: [chk("i1", "Excessive air swallowing"), chk("i2", "Abdominal distension due to intraluminal air which increases during the day"), chk("i3", "Repetitive belching and/or increased flatus"), chk("i4", "After appropriate evaluation, symptoms cannot be fully explained by another medical condition"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Aerophagia (child); explain and use behavioural therapy.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-cyclic-vomiting", number: 142, name: "Rome IV Diagnostic Criteria for Child Cyclic Vomiting Syndrome", purpose: "Rome IV criteria for child cyclic vomiting syndrome", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "cyclic", "vomiting", "syndrome"],
+    fields: [chk("i1", "2 or more periods of intense, unremitting nausea and paroxysmal vomiting, lasting hours to days, within a 6-month period"), chk("i2", "Episodes are stereotypical in each patient"), chk("i3", "Episodes separated by weeks to months with return to baseline health between episodes"), chk("i4", "After appropriate medical evaluation, symptoms cannot be attributed to another condition"), chk("t", "Timing: 2 or more episodes within 6 months")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Cyclic vomiting syndrome (child); abortive therapy (ondansetron, sumatriptan if > 12 y) and prophylaxis ( cyproheptadine < 5 y, amitriptyline ≥ 5 y, propranolol).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-functional-abdominal", number: 143, name: "Rome IV Diagnostic Criteria for Child Functional Abdominal Pain", purpose: "Rome IV criteria for child functional abdominal pain", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "functional", "abdominal", "pain"],
+    fields: [chk("i1", "Episodic or continuous abdominal pain that does not occur solely during physiological events (eating, menses)"), chk("i2", "Insufficient criteria for IBS, functional dyspepsia or abdominal migraine"), chk("i3", "After appropriate evaluation, the pain cannot be fully explained by another medical condition"), chk("i4", "Occurs at least 4 times per month"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Functional abdominal pain - not otherwise specified (child).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-functional-constipation", number: 144, name: "Rome IV Diagnostic Criteria for Child Functional Constipation", purpose: "Rome IV criteria for child functional constipation", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "functional", "constipation"],
+    fields: [chk("i1", "Infant/child developmental age ≥ 4 years"), chk("c2", "≥ 2 of: 2 or fewer defecations in the toilet per week"), chk("c3", "≥ 2 of: At least 1 episode of faecal incontinence per week"), chk("c4", "≥ 2 of: History of retentive posturing or excessive volitional stool retention"), chk("c5", "≥ 2 of: History of painful or hard bowel movements"), chk("c6", "≥ 2 of: Presence of a large faecal mass in the rectum"), chk("c7", "≥ 2 of: History of large-diameter stools that can obstruct the toilet"), chk("i8", "Insufficient criteria for IBS"), chk("i9", "After appropriate evaluation, symptoms cannot be fully explained by another medical condition"), chk("t", "Timing: At least 1 month")],
+    compute: rome(["i1", "i8", "i9", "t"], [[["c2", "c3", "c4", "c5", "c6", "c7"], 2]], "Functional constipation (child); disimpaction then PEG maintenance and toilet training.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-functional-dyspepsia", number: 145, name: "Rome IV Diagnostic Criteria for Child Functional Dyspepsia", purpose: "Rome IV criteria for child functional dyspepsia", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "functional", "dyspepsia"],
+    fields: [chk("i1", "1 or more of these bothersome symptoms at least 4 days per month: postprandial fullness; early satiation; epigastric pain or burning not associated with defecation"), chk("i2", "After appropriate evaluation, symptoms cannot be fully explained by another medical condition"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: rome(["i1", "i2", "t"], [], "Functional dyspepsia (child).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-functional-nausea", number: 146, name: "Rome IV Diagnostic Criteria for Child Functional Nausea and Vomiting", purpose: "Rome IV criteria for child functional nausea and vomiting", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "functional", "nausea", "vomiting"],
+    fields: [chk("i1", "Functional Nausea: bothersome nausea as the predominant symptom at least twice per week, generally not related to meals; not consistently associated with vomiting"), chk("i2", "Functional Vomiting: on average 1 or more episodes of vomiting per week; absence of self-induced vomiting or criteria for an eating disorder or rumination"), chk("i3", "After appropriate evaluation, the symptoms cannot be fully explained by another medical condition"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: romeSub(["i3", "t"], [["i1", "Functional Nausea"], ["i2", "Functional Vomiting"]], "Functional nausea and/or functional vomiting (child).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-irritable-bowel", number: 147, name: "Rome IV Diagnostic Criteria for Child Irritable Bowel Syndrome (IBS)", purpose: "Rome IV criteria for child irritable bowel syndrome (IBS)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "irritable", "bowel", "syndrome", "ibs"],
+    fields: [chk("i1", "Abdominal pain at least 4 days per month"), chk("i2", "Associated with 1 or more of: related to defecation; a change in frequency of stool; a change in form (appearance) of stool"), chk("i3", "In children with constipation, the pain does not resolve with resolution of the constipation (children whose pain resolves have functional constipation, not IBS)"), chk("i4", "After appropriate evaluation, the symptoms cannot be fully explained by another medical condition"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "IBS (child/adolescent); subtype by stool form as in adults.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-non-retentive", number: 148, name: "Rome IV Diagnostic Criteria for Child Non-retentive Fecal Incontinence", purpose: "Rome IV criteria for child non-retentive fecal incontinence", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "non-retentive", "fecal", "incontinence"],
+    fields: [chk("i1", "Developmental age at least 4 years"), chk("i2", "Defecation into places inappropriate to the sociocultural context"), chk("i3", "No evidence of faecal retention"), chk("i4", "After appropriate evaluation, the faecal incontinence cannot be explained by another medical condition"), chk("t", "Timing: At least 1 month")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Non-retentive faecal incontinence (child); behavioural therapy, no laxatives.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-child-rumination-syndrome", number: 149, name: "Rome IV Diagnostic Criteria for Child Rumination Syndrome", purpose: "Rome IV criteria for child rumination syndrome", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "child", "rumination", "syndrome"],
+    fields: [chk("i1", "Repeated regurgitation and rechewing or expulsion of food that begins soon after ingestion of a meal"), chk("i2", "Does not occur during sleep"), chk("i3", "Not preceded by retching"), chk("i4", "After appropriate evaluation, the symptoms cannot be fully explained by another medical condition; an eating disorder must be ruled out"), chk("t", "Timing: Criteria fulfilled for at least 2 months before diagnosis (unless stated)")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Rumination syndrome (child); diaphragmatic breathing / behavioural therapy.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Hyams JS et al. Gastroenterology 2016;150:1456-68 (child/adolescent)"
+  },
+  {
+    id: "rome-iv-chronic-nausea-vomiting", number: 150, name: "Rome IV Diagnostic Criteria for Chronic Nausea Vomiting Syndrome (CNVS)", purpose: "Rome IV criteria for chronic nausea vomiting syndrome (CNVS)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "chronic", "nausea", "vomiting", "syndrome", "cnvs"],
+    fields: [chk("i1", "Bothersome nausea (severe enough to impact usual activities) occurring at least 1 day per week and/or 1 or more vomiting episodes per week"), chk("i2", "Self-induced vomiting, eating disorders, regurgitation or rumination are excluded"), chk("i3", "No evidence of organic, systemic or metabolic diseases likely to explain the symptoms on routine investigations ( including upper endoscopy)"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Chronic nausea vomiting syndrome.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-cyclic-vomiting-syndrome", number: 151, name: "Rome IV Diagnostic Criteria for Cyclic Vomiting Syndrome", purpose: "Rome IV criteria for cyclic vomiting syndrome", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "cyclic", "vomiting", "syndrome"],
+    fields: [chk("i1", "Stereotypical episodes of vomiting regarding onset (acute) and duration (less than 1 week)"), chk("i2", "At least 3 discrete episodes in the prior year and 2 episodes in the past 6 months, occurring at least 1 week apart"), chk("i3", "Absence of vomiting between episodes (other milder symptoms can be present between cycles)"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Cyclic vomiting syndrome (adult); prophylaxis with amitriptyline; abortive triptan/antiemetic.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-fecal-incontinence", number: 152, name: "Rome IV Diagnostic Criteria for Fecal Incontinence", purpose: "Rome IV criteria for fecal incontinence", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "fecal", "incontinence"],
+    fields: [chk("i1", "Recurrent uncontrolled passage of faecal material"), chk("i2", "Individual with a developmental age of at least 4 years"), chk("t", "Timing: Criteria fulfilled for the last 3 months. For research: onset at least 6 months before, with 2-4 or more episodes over 4 weeks")],
+    compute: rome(["i1", "i2", "t"], [], "Faecal incontinence; grade severity (e.g. Wexner score) and look for cause (diarrhoea, sphincter injury, neuropathy, overflow).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Rao SS et al. Gastroenterology 2016;150:1430-42"
+  },
+  {
+    id: "rome-iv-functional-abdominal-bloating", number: 153, name: "Rome IV Diagnostic Criteria for Functional Abdominal Bloating/Distension", purpose: "Rome IV criteria for functional abdominal bloating/distension", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "abdominal", "bloating", "distension"],
+    fields: [chk("i1", "Recurrent bloating and/or distension occurring on average at least 1 day per week; abdominal bloating and/or distension predominates over other symptoms"), chk("i2", "There are insufficient criteria for a diagnosis of IBS, functional constipation, functional diarrhoea or postprandial distress syndrome"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Lacy BE et al. Gastroenterology 2016;150:1393-1407"
+  },
+  {
+    id: "rome-iv-functional-anorectal-pain", number: 154, name: "Rome IV Diagnostic Criteria for Functional Anorectal Pain", purpose: "Rome IV criteria for functional anorectal pain", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "anorectal", "pain"],
+    fields: [chk("i1", "Levator Ani Syndrome: chronic or recurrent rectal pain or aching; episodes last 30 minutes or longer; tenderness during traction on the puborectalis"), chk("i2", "Unspecified Functional Anorectal Pain: as above but NO tenderness during traction on the puborectalis"), chk("i3", "Proctalgia Fugax: recurrent episodes of pain localised to the rectum and unrelated to defecation; episodes last seconds to minutes (max 30 minutes); no anorectal pain between episodes"), chk("i4", "Exclusion of other causes of rectal pain (IBD, intramuscular abscess, fissure, thrombosed haemorrhoids, prostatitis, coccygodynia, major structural alterations of the pelvic floor)"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. (For proctalgia fugax, the 3-month/6-month rule is for research; clinical diagnosis can be made at any time.)")],
+    compute: romeSub(["i4", "t"], [["i1", "Levator Ani Syndrome"], ["i2", "Unspecified Functional Anorectal Pain"], ["i3", "Proctalgia Fugax"]], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Rao SS et al. Gastroenterology 2016;150:1430-42"
+  },
+  {
+    id: "rome-iv-functional-biliary-sphincter", number: 155, name: "Rome IV Diagnostic Criteria for Functional Biliary Sphincter of Oddi Disorder (SOD)", purpose: "Rome IV criteria for functional biliary sphincter of oddi disorder (SOD)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "biliary", "sphincter", "oddi", "sod"],
+    fields: [chk("i1", "Criteria for biliary pain are met"), chk("i2", "Elevated liver enzymes OR dilated bile duct, but not both"), chk("i3", "Absence of bile duct stones or other structural abnormalities"), chk("t", "Timing: Episodic (biliary pain criteria)")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Functional biliary sphincter of Oddi disorder; ERCP with sphincterotomy only after careful selection (EPISOD trial).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Cotton PB et al. Gastroenterology 2016;150:1420-9"
+  },
+  {
+    id: "rome-iv-functional-chest-pain", number: 156, name: "Rome IV Diagnostic Criteria for Functional Chest Pain", purpose: "Rome IV criteria for functional chest pain", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "chest", "pain"],
+    fields: [chk("i1", "Retrosternal chest pain or discomfort (cardiac causes should be ruled out)"), chk("i2", "Absence of associated oesophageal symptoms such as heartburn and dysphagia"), chk("i3", "Absence of evidence that gastro-oesophageal reflux or eosinophilic oesophagitis is the cause of the symptom"), chk("i4", "Absence of major oesophageal motor disorders"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. Frequency at least once a week")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Aziz Q et al. Gastroenterology 2016;150:1368-79"
+  },
+  {
+    id: "rome-iv-functional-constipation", number: 157, name: "Rome IV Diagnostic Criteria for Functional Constipation", purpose: "Rome IV criteria for functional constipation", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "constipation"],
+    fields: [chk("c1", "≥ 2 of: Straining during > 25% of defecations"), chk("c2", "≥ 2 of: Lumpy or hard stools (Bristol 1-2) > 25% of defecations"), chk("c3", "≥ 2 of: Sensation of incomplete evacuation > 25%"), chk("c4", "≥ 2 of: Sensation of anorectal obstruction/blockage > 25%"), chk("c5", "≥ 2 of: Manual manoeuvres to facilitate > 25% of defecations (digital evacuation, pelvic floor support)"), chk("c6", "≥ 2 of: Fewer than 3 spontaneous bowel movements per week"), chk("i7", "Loose stools are rarely present without the use of laxatives"), chk("i8", "Insufficient criteria for IBS"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i7", "i8", "t"], [[["c1", "c2", "c3", "c4", "c5", "c6"], 2]], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Lacy BE et al. Gastroenterology 2016;150:1393-1407"
+  },
+  {
+    id: "rome-iv-functional-defecation-disorders", number: 158, name: "Rome IV Diagnostic Criteria for Functional Defecation Disorders", purpose: "Rome IV criteria for functional defecation disorders", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "defecation", "disorders"],
+    fields: [chk("i1", "Fulfils criteria for functional constipation and/or IBS with constipation"), chk("c2", "≥ 2 of: Abnormal balloon expulsion test"), chk("c3", "≥ 2 of: Abnormal anorectal evacuation pattern on manometry or anal surface EMG"), chk("c4", "≥ 2 of: Impaired rectal evacuation by imaging"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "t"], [[["c2", "c3", "c4"], 2]], "Functional defecation disorder; biofeedback therapy is first line.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Rao SS et al. Gastroenterology 2016;150:1430-42"
+  },
+  {
+    id: "rome-iv-functional-diarrhea", number: 159, name: "Rome IV Diagnostic Criteria for Functional Diarrhea", purpose: "Rome IV criteria for functional diarrhea", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "diarrhea"],
+    fields: [chk("i1", "Loose or watery stools (Bristol 6-7), without predominant abdominal pain or bothersome bloating, occurring in > 25% of stools"), chk("i2", "Patients meeting criteria for IBS-D are excluded"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Lacy BE et al. Gastroenterology 2016;150:1393-1407"
+  },
+  {
+    id: "rome-iv-functional-dyspepsia", number: 160, name: "Rome IV Diagnostic Criteria for Functional Dyspepsia", purpose: "Rome IV criteria for functional dyspepsia", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "dyspepsia"],
+    fields: [chk("c1", "≥ 1 of: Bothersome postprandial fullness"), chk("c2", "≥ 1 of: Bothersome early satiation"), chk("c3", "≥ 1 of: Bothersome epigastric pain"), chk("c4", "≥ 1 of: Bothersome epigastric burning"), chk("i5", "No evidence of structural disease (including at upper endoscopy) likely to explain the symptoms"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i5", "t"], [[["c1", "c2", "c3", "c4"], 1]], "Functional dyspepsia; test and treat H. pylori, then PPI (EPS) or prokinetic/TCA (PDS).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-functional-dysphagia", number: 161, name: "Rome IV Diagnostic Criteria for Functional Dysphagia", purpose: "Rome IV criteria for functional dysphagia", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "dysphagia"],
+    fields: [chk("i1", "Sense of solid and/or liquid foods sticking, lodging or passing abnormally through the oesophagus"), chk("i2", "Absence of evidence that oesophageal mucosal or structural abnormality is the cause"), chk("i3", "Absence of evidence that gastro-oesophageal reflux or eosinophilic oesophagitis is the cause"), chk("i4", "Absence of major oesophageal motor disorders"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. Frequency at least once a week")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Aziz Q et al. Gastroenterology 2016;150:1368-79"
+  },
+  {
+    id: "rome-iv-functional-gallbladder-disorder", number: 162, name: "Rome IV Diagnostic Criteria for Functional Gallbladder Disorder", purpose: "Rome IV criteria for functional gallbladder disorder", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "gallbladder", "disorder"],
+    fields: [chk("i1", "Criteria for biliary pain are met"), chk("i2", "Absence of gallstones or other structural pathology"), chk("t", "Timing: Episodic (biliary pain criteria)")],
+    compute: rome(["i1", "i2", "t"], [], "Functional gallbladder disorder; cholecystectomy only for selected patients with typical pain and low EF.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Cotton PB et al. Gastroenterology 2016;150:1420-9"
+  },
+  {
+    id: "rome-iv-functional-pancreatic-sphincter", number: 163, name: "Rome IV Diagnostic Criteria for Functional Pancreatic Sphincter of Oddi Disorder (SOD)", purpose: "Rome IV criteria for functional pancreatic sphincter of oddi disorder (SOD)", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "functional", "pancreatic", "sphincter", "oddi", "sod"],
+    fields: [chk("i1", "Documented recurrent episodes of pancreatitis (typical pain with amylase or lipase > 3 x normal and/or imaging evidence of acute pancreatitis)"), chk("i2", "Other aetiologies of pancreatitis excluded"), chk("i3", "Negative endoscopic ultrasound"), chk("i4", "Abnormal sphincter manometry"), chk("t", "Timing: Recurrent episodes")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Functional pancreatic sphincter of Oddi disorder; consider pancreatic sphincterotomy.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Cotton PB et al. Gastroenterology 2016;150:1420-9"
+  },
+  {
+    id: "rome-iv-globus", number: 164, name: "Rome IV Diagnostic Criteria for Globus", purpose: "Rome IV criteria for globus", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "globus"],
+    fields: [chk("i1", "Persistent or intermittent, non-painful sensation of a lump or foreign body in the throat with no structural lesion on physical exam, laryngoscopy or endoscopy"), chk("i2", "Occurrence of the sensation between meals"), chk("i3", "Absence of dysphagia or odynophagia"), chk("i4", "Absence of a gastric inlet patch in the proximal oesophagus"), chk("i5", "Absence of evidence that gastro-oesophageal reflux or eosinophilic oesophagitis is the cause"), chk("i6", "Absence of major oesophageal motor disorders"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. Frequency at least once a week")],
+    compute: rome(["i1", "i2", "i3", "i4", "i5", "i6", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Aziz Q et al. Gastroenterology 2016;150:1368-79"
+  },
+  {
+    id: "rome-iv-infant-colic", number: 165, name: "Rome IV Diagnostic Criteria for Infant Colic", purpose: "Rome IV criteria for infant colic", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "infant", "colic"],
+    fields: [chk("i1", "Infant younger than 5 months when the symptoms start and stop"), chk("i2", "Recurrent and prolonged periods of crying, fussing or irritability reported by caregivers that occur without obvious cause and cannot be prevented or resolved by caregivers"), chk("i3", "No evidence of failure to thrive, fever or illness"), chk("t", "Timing: Clinical criteria as above")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Infant colic; reassure caregivers and support them; self-limited.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Benninga MA et al. Gastroenterology 2016;150:1443-55 (neonate/toddler)"
+  },
+  {
+    id: "rome-iv-infant-dyschezia", number: 166, name: "Rome IV Diagnostic Criteria for Infant Dyschezia", purpose: "Rome IV criteria for infant dyschezia", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "infant", "dyschezia"],
+    fields: [chk("i1", "Infant younger than 9 months"), chk("i2", "At least 10 minutes of straining and crying before successful or unsuccessful passage of soft stools"), chk("i3", "No other health problems"), chk("t", "Timing: As above")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Infant dyschezia; reassure; avoid rectal stimulation and laxatives.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Benninga MA et al. Gastroenterology 2016;150:1443-55 (neonate/toddler)"
+  },
+  {
+    id: "rome-iv-infant-functional-constipation", number: 167, name: "Rome IV Diagnostic Criteria for Infant Functional Constipation", purpose: "Rome IV criteria for infant functional constipation", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "infant", "functional", "constipation"],
+    fields: [chk("i1", "Child up to 4 years of age"), chk("c2", "≥ 2 of: 2 or fewer defecations per week"), chk("c3", "≥ 2 of: History of excessive stool retention"), chk("c4", "≥ 2 of: History of painful or hard bowel movements"), chk("c5", "≥ 2 of: History of large-diameter stools"), chk("c6", "≥ 2 of: Presence of a large faecal mass in the rectum"), chk("c7", "≥ 2 of (toilet-trained): At least 1 episode per week of incontinence after acquiring toileting skills"), chk("c8", "≥ 2 of (toilet-trained): History of large-diameter stools that may obstruct the toilet"), chk("t", "Timing: At least 1 month")],
+    compute: rome(["i1", "t"], [[["c2", "c3", "c4", "c5", "c6", "c7", "c8"], 2]], "Functional constipation (infant/toddler); PEG or lactulose, dietary advice.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Benninga MA et al. Gastroenterology 2016;150:1443-55 (neonate/toddler)"
+  },
+  {
+    id: "rome-iv-infant-functional-diarrhea", number: 168, name: "Rome IV Diagnostic Criteria for Infant Functional Diarrhea", purpose: "Rome IV criteria for infant functional diarrhea", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "infant", "functional", "diarrhea"],
+    fields: [chk("i1", "Daily painless, recurrent passage of 4 or more large, unformed stools"), chk("i2", "Symptoms last more than 4 weeks"), chk("i3", "Onset between 6 and 60 months of age"), chk("i4", "No failure to thrive if caloric intake is adequate"), chk("t", "Timing: More than 4 weeks")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Functional diarrhoea (toddler's diarrhoea); normalise diet (reduce fruit juice, adequate fat).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Benninga MA et al. Gastroenterology 2016;150:1443-55 (neonate/toddler)"
+  },
+  {
+    id: "rome-iv-infant-regurgitation", number: 169, name: "Rome IV Diagnostic Criteria for Infant Regurgitation", purpose: "Rome IV criteria for infant regurgitation", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "infant", "regurgitation"],
+    fields: [chk("i1", "Otherwise healthy infant 3 weeks to 12 months of age"), chk("i2", "2 or more regurgitations per day for 3 or more weeks"), chk("i3", "No retching, haematemesis, aspiration, apnoea, failure to thrive, feeding or swallowing difficulties, or abnormal posturing"), chk("t", "Timing: 3 weeks or more")],
+    compute: rome(["i1", "i2", "i3", "t"], [], "Infant regurgitation; reassure; no acid suppression needed.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Benninga MA et al. Gastroenterology 2016;150:1443-55 (neonate/toddler)"
+  },
+  {
+    id: "rome-iv-narcotic-bowel-syndrome", number: 171, name: "Rome IV Diagnostic Criteria for Narcotic Bowel Syndrome", purpose: "Rome IV criteria for narcotic bowel syndrome", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "narcotic", "bowel", "syndrome"],
+    fields: [chk("i1", "Chronic or frequently recurring abdominal pain that is treated with acute high-dose or chronic narcotics"), chk("i2", "The nature and intensity of the pain is not explained by a current or previous GI diagnosis"), chk("c3", "≥ 2 of: The pain worsens or incompletely resolves with continued or escalating doses of narcotics"), chk("c4", "≥ 2 of: There is marked worsening of pain when the narcotic dose wanes and improvement when narcotics are re-instituted ( soar and crash)"), chk("c5", "≥ 2 of: There is a progression of the frequency, duration and intensity of pain episodes")],
+    compute: rome(["i1", "i2"], [[["c3", "c4", "c5"], 2]], "Narcotic bowel syndrome / opioid-induced GI hyperalgesia; supervised opioid taper with neuromodulator support.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Keefer L et al. Gastroenterology 2016;150:1408-19"
+  },
+  {
+    id: "rome-iv-opioid-induced-constipation", number: 172, name: "Rome IV Diagnostic Criteria for Opioid-Induced Constipation", purpose: "Rome IV criteria for opioid-induced constipation", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "opioid-induced", "constipation"],
+    fields: [chk("i1", "New or worsening symptoms of constipation when initiating, changing or increasing opioid therapy"), chk("c2", "≥ 2 of: Straining > 25%"), chk("c3", "≥ 2 of: Lumpy or hard stools (Bristol 1-2) > 25%"), chk("c4", "≥ 2 of: Incomplete evacuation > 25%"), chk("c5", "≥ 2 of: Anorectal obstruction/blockage > 25%"), chk("c6", "≥ 2 of: Manual manoeuvres > 25%"), chk("c7", "≥ 2 of: Fewer than 3 spontaneous bowel movements per week"), chk("i8", "Loose stools are rarely present without the use of laxatives")],
+    compute: rome(["i1", "i8"], [[["c2", "c3", "c4", "c5", "c6", "c7"], 2]], "Opioid-induced constipation; laxatives first, then PAMORA (naloxegol, methylnaltrexone, naldemedine).", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Lacy BE et al. Gastroenterology 2016;150:1393-1407"
+  },
+  {
+    id: "rome-iv-proctalgia-fugax", number: 173, name: "Rome IV Diagnostic Criteria for Proctalgia Fugax", purpose: "Rome IV criteria for proctalgia fugax", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "proctalgia", "fugax"],
+    fields: [chk("i1", "Recurrent episodes of pain localised to the rectum and unrelated to defecation"), chk("i2", "Episodes last from seconds to minutes, with a maximum duration of 30 minutes"), chk("i3", "No anorectal pain between episodes"), chk("i4", "Exclusion of other causes of rectal pain (IBD, intramuscular abscess, fissure, thrombosed haemorrhoids, prostatitis, coccygodynia, major pelvic floor structural alterations)"), chk("t", "Timing: For research purposes criteria must be fulfilled for 3 months with onset at least 6 months before; clinical diagnosis may be made at any time")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Proctalgia fugax; reassurance; inhaled salbutamol may shorten episodes.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Rao SS et al. Gastroenterology 2016;150:1430-42"
+  },
+  {
+    id: "rome-iv-reflux-hypersensitivity", number: 174, name: "Rome IV Diagnostic Criteria for Reflux Hypersensitivity", purpose: "Rome IV criteria for reflux hypersensitivity", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "reflux", "hypersensitivity"],
+    fields: [chk("i1", "Retrosternal symptoms including heartburn and chest pain"), chk("i2", "Normal endoscopy and absence of evidence that eosinophilic oesophagitis is the cause"), chk("i3", "Absence of major oesophageal motor disorders"), chk("i4", "Evidence of triggering of symptoms by reflux events despite normal acid exposure on pH or pH-impedance monitoring ( positive symptom-reflux association)"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis. Frequency at least twice a week")],
+    compute: rome(["i1", "i2", "i3", "i4", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Aziz Q et al. Gastroenterology 2016;150:1368-79"
+  },
+  {
+    id: "rome-iv-rumination-syndrome", number: 175, name: "Rome IV Diagnostic Criteria for Rumination Syndrome", purpose: "Rome IV criteria for rumination syndrome", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "rumination", "syndrome"],
+    fields: [chk("i1", "Persistent or recurrent regurgitation of recently ingested food into the mouth with subsequent spitting or remastication and swallowing"), chk("i2", "Regurgitation is not preceded by retching"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "t"], [], "Rumination syndrome; diaphragmatic breathing (behavioural therapy) is first line.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Stanghellini V et al. Gastroenterology 2016;150:1380-92"
+  },
+  {
+    id: "rome-iv-unspecified-functional-bowel", number: 176, name: "Rome IV Diagnostic Criteria for Unspecified Functional Bowel Disorder", purpose: "Rome IV criteria for unspecified functional bowel disorder", kind: "score",
+    keywords: ["rome iv", "rome criteria", "functional gi", "unspecified", "functional", "bowel", "disorder"],
+    fields: [chk("i1", "Bowel symptoms not attributable to an organic aetiology"), chk("i2", "Symptoms do not meet criteria for IBS, functional constipation, functional diarrhoea or functional abdominal bloating/distension"), chk("t", "Timing: Criteria fulfilled for the last 3 months with symptom onset at least 6 months before diagnosis")],
+    compute: rome(["i1", "i2", "t"], [], "Diagnosis supported by Rome criteria; consider management per current ACG/AGA guidance.", "Consider other functional GI disorders or alternative diagnoses."),
+    reference: "Lacy BE et al. Gastroenterology 2016;150:1393-1407"
+  },
+  reuse(rehab, "cockcroft-gault", "gi-cockcroft-gault", 1),
+  reuse(generalSurgery, "child-pugh", "gi-child-pugh", 3),
+  reuse(tools, "steroid-conversion", "gi-steroid-conversion", 5),
+  reuse(generalSurgery, "meld-na-optn", "gi-meld-na-optn", 7),
+  reuse(generalSurgery, "meld-na", "gi-meld-na", 10),
+  reuse(toxicology, "maddrey", "gi-maddrey", 11),
+  reuse(cardiology, "rpi", "gi-rpi", 12),
+  reuse(toxicology, "abg-analyzer", "gi-abg-analyzer", 13),
+  reuse(generalSurgery, "meld", "gi-meld", 15),
+  reuse(radiology, "oakland", "gi-oakland", 17),
+  reuse(generalSurgery, "tg18-cholangitis", "gi-tg18-cholangitis", 20),
+  reuse(generalSurgery, "bisap", "gi-bisap", 23),
+  reuse(toxicology, "lille", "gi-lille", 24),
+  reuse(toxicology, "abic", "gi-abic", 26),
+  reuse(tools, "acetaminophen-nac", "gi-acetaminophen-nac", 27),
+  reuse(urology, "body-fluid-balance", "gi-body-fluid-balance", 34),
+  reuse(neurology, "boston-syncope", "gi-boston-syncope", 35),
+  reuse(sleep, "cage", "gi-cage", 37),
+  reuse(tools, "dhaka", "gi-dhaka", 44),
+  reuse(generalSurgery, "achalasia-acg", "gi-achalasia-acg", 45),
+  reuse(generalSurgery, "small-bowel-bleeding", "gi-small-bowel-bleeding", 52),
+  reuse(psychiatry, "dsm5-bed", "gi-dsm5-bed", 55),
+  reuse(radiationOncology, "colon-oxaliplatin-duration", "gi-colon-oxaliplatin-duration", 56),
+  reuse(generalSurgery, "evendo", "gi-evendo", 61),
+  reuse(radiology, "figo-ovarian", "gi-figo-ovarian", 64),
+  reuse(generalSurgery, "fong-crs", "gi-fong-crs", 65),
+  reuse(generalSurgery, "forrest", "gi-forrest", 66),
+  reuse(toxicology, "gahs", "gi-gahs", 69),
+  reuse(radiationOncology, "gps", "gi-gps", 70),
+  reuse(generalSurgery, "glasgow-imrie", "gi-glasgow-imrie", 71),
+  reuse(neurology, "gi-gpa", "gi-gi-gpa", 72),
+  reuse(generalSurgery, "haps", "gi-haps", 74),
+  reuse(obgyn, "esmo-hereditary-crc", "gi-esmo-hereditary-crc", 76),
+  reuse(radiationOncology, "hfa-icos-vegf", "gi-hfa-icos-vegf", 78),
+  reuse(generalSurgery, "irae-colitis", "gi-irae-colitis", 80),
+  reuse(allergy, "i-see", "gi-i-see", 82),
+  reuse(rehab, "katz-adl", "gi-katz-adl", 84),
+  reuse(toxicology, "kings-college", "gi-kings-college", 85),
+  reuse(obgyn, "acg-liver-pregnancy", "gi-acg-liver-pregnancy", 89),
+  reuse(palliative, "malt-ipi", "gi-malt-ipi", 91),
+  reuse(generalSurgery, "acute-pancreatitis-acg", "gi-acute-pancreatitis-acg", 93),
+  reuse(psychiatry, "dyspepsia-management", "gi-dyspepsia-management", 96),
+  reuse(generalSurgery, "lgib-acg", "gi-lgib-acg", 99),
+  reuse(generalSurgery, "mayo-uc", "gi-mayo-uc", 101),
+  reuse(radiationOncology, "mgps", "gi-mgps", 103),
+  reuse(pathology, "nafld-activity", "gi-nafld-activity", 107),
+  reuse(tools, "nirudak", "gi-nirudak", 108),
+  reuse(generalSurgery, "os-mrs", "gi-os-mrs", 112),
+  reuse(generalSurgery, "fistula-risk", "gi-fistula-risk", 113),
+  reuse(tools, "pcdai", "gi-pcdai", 115),
+  reuse(tools, "pucai", "gi-pucai", 117),
+  reuse(tools, "peld", "gi-peld", 119),
+  reuse(radiationOncology, "pancreatic-curable", "gi-pancreatic-curable", 122),
+  reuse(generalSurgery, "prague-cm", "gi-prague-cm", 123),
+  reuse(allergy, "aih-score", "gi-aih-score", 129),
+  reuse(generalSurgery, "ripasa", "gi-ripasa", 130),
+  reuse(generalSurgery, "rockall", "gi-rockall", 131),
+  reuse(generalSurgery, "rockall-pre", "gi-rockall-pre", 132),
+  reuse(psychiatry, "rome-iv-ibs", "gi-rome-iv-ibs", 170),
+  reuse(generalSurgery, "tg18-cholecystitis", "gi-tg18-cholecystitis", 184),
+  reuse(generalSurgery, "ukeld", "gi-ukeld", 191),
+  reuse(tools, "urine-anion-gap", "gi-urine-anion-gap", 194),
+  reuse(palliative, "west-haven", "gi-west-haven", 196)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Hematology and Oncology tools; shared tools are reused under a heme- prefix. */
+const ISS = (b2m: number, alb: number) => (b2m < 3.5 && alb >= 3.5 ? 1 : b2m >= 5.5 ? 3 : 2);
+const ROMAN = ["0", "I", "II", "III", "IV"];
+
+const hematologyOncology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "ganzoni", number: 11, name: "Ganzoni Equation for Iron Deficiency Anemia", purpose: "Total iron deficit for replacement", kind: "calculator",
+    keywords: ["ganzoni", "iron deficit", "iron deficiency", "anemia", "iv iron", "ferric carboxymaltose", "iron sucrose"],
+    fields: [num("w", "Weight", "kg"), num("t", "Target haemoglobin", "g/dL"), num("hb", "Actual haemoglobin", "g/dL"), num("st", "Iron stores (blank = 500 mg, or 15 mg/kg if < 35 kg)", "mg")],
+    compute: (v) => {
+      const w = v.n("w"), t = v.n("t"), hb = v.n("hb");
+      if (!ok(w, t, hb)) return null;
+      const st = Number.isFinite(v.n("st")) ? v.n("st") : w >= 35 ? 500 : 15 * w;
+      const x = Math.round((w * Math.max(0, t - hb) * 2.4 + st) / 10) * 10;
+      return res(`${x} mg iron`, `Total iron deficit (Hb iron + ${r(st, 0)} mg stores). Split into doses per the chosen IV iron product's maximum single dose.`, "ok");
+    },
+    reference: "Ganzoni AM. Schweiz Med Wochenschr 1970;100:301-3; Koch TA et al. Anemia 2015;2015:763576"
+  },
+  {
+    id: "4ts-hit", number: 20, name: "4Ts Score for Heparin-Induced Thrombocytopenia", purpose: "Probability of HIT", kind: "score",
+    keywords: ["4ts", "4t", "hit", "heparin-induced thrombocytopenia", "heparin", "platelets", "thrombocytopenia"],
+    fields: [
+      sel("tc", "Thrombocytopenia", [["Fall > 50% and nadir ≥ 20 ×10⁹/L", 2], ["Fall 30–50% or nadir 10–19", 1], ["Fall < 30% or nadir < 10", 0]]),
+      sel("ti", "Timing of platelet fall", [["Clear onset day 5–10, or ≤ 1 day with heparin in past 30 days", 2], ["Consistent with day 5–10 but unclear, onset after day 10, or ≤ 1 day with heparin 30–100 days ago", 1], ["Fall < 4 days without recent heparin", 0]]),
+      sel("th", "Thrombosis or other sequelae", [["New proven thrombosis, skin necrosis, or acute systemic reaction after IV bolus", 2], ["Progressive/recurrent thrombosis, non-necrotising skin lesions, or suspected thrombosis", 1], ["None", 0]]),
+      sel("ot", "Other causes for thrombocytopenia", [["None apparent", 2], ["Possible", 1], ["Definite", 0]])],
+    compute: points([[3, "0–3 low probability (NPV ~99%): HIT testing not recommended; continue heparin if indicated.", "ok"], [5, "4–5 intermediate (~11–14% HIT): stop heparin, start a non-heparin anticoagulant, send HIT immunoassay.", "warn"], [8, "6–8 high (~34–64% HIT): stop heparin, start a non-heparin anticoagulant, send immunoassay ± functional assay (SRA).", "danger"]]),
+    reference: "Lo GK et al. J Thromb Haemost 2006;4:759-65; Cuker A et al. Blood 2012;120:4160-7"
+  },
+  {
+    id: "smm-kyle", number: 39, name: "Asymptomatic Myeloma Prognosis", purpose: "Progression of smoldering myeloma", kind: "score",
+    keywords: ["smoldering myeloma", "smm", "asymptomatic myeloma", "kyle", "m-protein", "plasma cells", "progression"],
+    fields: [num("pc", "Bone marrow plasma cells", "%"), num("m", "Serum M-protein", "g/dL")],
+    compute: (v) => {
+      const pc = v.n("pc"), m = v.n("m");
+      if (!fin(pc, m) || pc < 0 || m < 0) return null;
+      if (pc >= 10 && m >= 3) return res("High risk", "Progression to active myeloma/amyloidosis 69% at 5 y, 77% at 10 y, 87% at 15 y; median ~27 months.", "danger");
+      if (pc >= 10) return res("Intermediate risk", "Progression 43% at 5 y, 64% at 10 y, 70% at 15 y; median ~93 months.", "warn");
+      if (m >= 3) return res("Low risk", "Progression 15% at 5 y, 33% at 10 y, 39% at 15 y; median ~228 months.", "ok");
+      return res("Criteria for SMM not met", "Smoldering myeloma needs M-protein ≥ 3 g/dL and/or marrow plasma cells ≥ 10% without CRAB features.", "warn");
+    },
+    reference: "Kyle RA et al. N Engl J Med 2007;356:2582-90"
+  },
+  {
+    id: "binet-cll", number: 43, name: "Binet Staging System for Chronic Lymphocytic Leukemia (CLL)", purpose: "Stages CLL", kind: "score",
+    keywords: ["binet", "cll", "chronic lymphocytic leukemia", "staging", "lymphoid areas"],
+    fields: [chk("c", "Cervical nodes"), chk("a", "Axillary nodes"), chk("i", "Inguinal nodes"), chk("s", "Spleen"), chk("l", "Liver"), num("hb", "Haemoglobin", "g/dL"), num("plt", "Platelets", "×10⁹/L")],
+    compute: (v) => {
+      const hb = v.n("hb"), plt = v.n("plt"), n = cnt(v, ["c", "a", "i", "s", "l"]);
+      if (!ok(hb, plt)) return null;
+      if (hb < 10 || plt < 100) return res("Stage C", "High risk; median OS ~2–4 years; treatment usually indicated.", "danger");
+      if (n >= 3) return res("Stage B", `${n} areas. Intermediate risk; median OS ~7 years; treat if active disease (iwCLL).`, "warn");
+      return res("Stage A", `${n} area${n === 1 ? "" : "s"}. Low risk; median OS ~12 years; watch and wait unless active.`, "ok");
+    },
+    reference: "Binet JL et al. Cancer 1981;48:198-206; Nabhan C, Rosen ST. JAMA 2014;312:2265-76"
+  },
+  {
+    id: "cisne", number: 51, name: "Clinical Index of Stable Febrile Neutropenia (CISNE)", purpose: "Low-risk febrile neutropenia", kind: "score",
+    keywords: ["cisne", "febrile neutropenia", "neutropenic fever", "solid tumor", "outpatient", "chemotherapy"],
+    fields: [chk("ecog", "ECOG performance status ≥ 2", 2), chk("glu", "Stress hyperglycaemia (glucose ≥ 121 mg/dL, or ≥ 250 if diabetic/on steroids)", 2), chk("copd", "COPD on treatment"), chk("cv", "Chronic cardiovascular disease"), chk("muc", "NCI mucositis grade ≥ 2"), chk("mono", "Monocytes < 200/µL")],
+    compute: tally([[0, "Class I (low): 1.1% serious complications; consider discharge on oral antibiotics after oncology discussion.", "ok"], [2, "Class II (intermediate): 6.2%; clinical judgement, consider admission.", "warn"], [8, "Class III (high): 36%; admit.", "danger"]]),
+    reference: "Carmona-Bayonas A et al. Br J Cancer 2011;105:612-7; J Clin Oncol 2015;33:465-71"
+  },
+  {
+    id: "eutos", number: 69, name: "EUTOS Score for Chronic Myelogenous Leukemia (CML)", purpose: "CML outcome on TKIs", kind: "calculator",
+    keywords: ["eutos", "cml", "chronic myeloid leukemia", "imatinib", "tki", "basophils", "spleen"],
+    fields: [num("b", "Basophils", "%"), num("s", "Spleen below costal margin (0 if not palpable)", "cm")],
+    compute: (v) => {
+      const b = v.n("b"), s = v.n("s");
+      if (!fin(b, s) || b < 0 || s < 0) return null;
+      const x = 7 * b + 4 * s, e = Math.exp(-2.1007 + 0.07 * b + 0.0402 * s), p = (100 * e) / (1 + e);
+      return x <= 87
+        ? res(`EUTOS ${r(x, 0)}`, `≤ 87 low risk: CCyR at 18 months ~86%, 5-year PFS ~90%. No CCyR at 18 months: ${pct(p)}.`, "ok")
+        : res(`EUTOS ${r(x, 0)}`, `> 87 high risk: CCyR at 18 months ~66%, 5-year PFS ~82%; consider a second-generation TKI. No CCyR at 18 months: ${pct(p)}.`, "danger");
+    },
+    reference: "Hasford J et al. Blood 2011;118:686-92"
+  },
+  {
+    id: "flipi", number: 72, name: "Follicular Lymphoma International Prognostic Index (FLIPI)", purpose: "Overall survival in follicular lymphoma", kind: "score",
+    keywords: ["flipi", "follicular lymphoma", "nolash", "prognosis", "lymphoma"],
+    fields: [chk("n", "Nodal areas > 4"), chk("l", "LDH > upper limit of normal"), chk("a", "Age > 60 years"), chk("s", "Ann Arbor stage III–IV"), chk("h", "Haemoglobin < 12 g/dL")],
+    compute: tally([[1, "0–1 low risk: 5-year OS ~91%, 10-year ~71%.", "ok"], [2, "2 intermediate: 5-year OS ~78%, 10-year ~51%.", "warn"], [5, "≥ 3 high risk: 5-year OS ~53%, 10-year ~36%.", "danger"]]),
+    reference: "Solal-Céligny P et al. Blood 2004;104:1258-65"
+  },
+  {
+    id: "flipi-24", number: 73, name: "Follicular Lymphoma International Prognostic Index (FLIPI) 24", purpose: "24-month event risk in follicular lymphoma", kind: "calculator",
+    keywords: ["flipi24", "flipi 24", "follicular lymphoma", "pod24", "event risk", "b2m"],
+    fields: [num("age", "Age", "years"), num("ldh", "LDH", "U/L"), num("uln", "LDH upper limit of normal", "U/L"), num("b2m", "β2-microglobulin", "mg/L"), num("hb", "Haemoglobin", "g/dL"), num("wbc", "WBC", "×10⁹/L")],
+    compute: (v) => {
+      const age = v.n("age"), ldh = v.n("ldh"), uln = v.n("uln"), b2m = v.n("b2m"), hb = v.n("hb"), wbc = v.n("wbc");
+      if (!ok(age, ldh, uln, b2m, hb, wbc)) return null;
+      const cap = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+      const a60 = cap(age, 60, 90), a75 = age >= 75 ? Math.min(age, 90) - 75 : 0;
+      const eta = -0.7115 + 0.01 * a60 + 0.038 * a75 + 0.364 * cap(ldh / uln, 0.5, 5) + 0.159 * cap(b2m, 1, 10) - 0.081 * cap(hb, 8, 17) + 0.075 * cap(wbc, 4, 11);
+      const p = 1 - Math.pow(0.89, Math.exp(eta));
+      const [t, tone]: [string, Tone] = p <= 0.1 ? ["Low risk: 5-year OS ~98%; 24-month event-free ~88–90%.", "ok"] : p <= 0.15 ? ["Intermediate risk: 5-year OS ~92%; 24-month event-free ~81–88%.", "warn"] : ["High risk: 5-year OS ~75%; 24-month event-free ~65–78%.", "danger"];
+      return res(`${pct(100 * p)} 24-month event risk`, t, tone);
+    },
+    reference: "Maurer MJ et al. J Clin Oncol 2026;44:117-28"
+  },
+  {
+    id: "galad", number: 79, name: "GALAD Model for Hepatocellular Carcinoma (HCC)", purpose: "HCC diagnosis from biomarkers", kind: "calculator",
+    keywords: ["galad", "hcc", "hepatocellular carcinoma", "afp", "afp-l3", "dcp", "pivka-ii", "surveillance"],
+    fields: [sex, num("age", "Age", "years"), num("l3", "AFP-L3", "%"), num("afp", "AFP", "ng/mL"), num("dcp", "DCP (PIVKA-II)", "ng/mL")],
+    compute: (v) => {
+      const age = v.n("age"), l3 = v.n("l3"), afp = v.n("afp"), dcp = v.n("dcp");
+      if (!v.allSelected() || !ok(age, afp, dcp) || !fin(l3)) return null;
+      const z = -10.08 + 0.09 * age + 1.67 * v.s("sex") + 2.34 * Math.log10(afp) + 0.04 * l3 + 1.33 * Math.log10(dcp);
+      const p = 100 / (1 + Math.exp(-z));
+      return z >= -0.63
+        ? res(`Z ${r(z, 2)} · ${pct(p)}`, "Z ≥ −0.63 suggests HCC (sensitivity ~92%, specificity ~79%): arrange multiphase CT/MRI.", "danger")
+        : res(`Z ${r(z, 2)} · ${pct(p)}`, "Z < −0.63: HCC less likely; continue surveillance. Decision support only.", "ok");
+    },
+    reference: "Johnson PJ et al. Cancer Epidemiol Biomarkers Prev 2014;23:144-53"
+  },
+  {
+    id: "gelf", number: 86, name: "Groupe d’Etude des Lymphomes Folliculaires (GELF) Criteria", purpose: "Need for immediate follicular lymphoma therapy", kind: "score",
+    keywords: ["gelf", "follicular lymphoma", "tumor burden", "watch and wait", "treatment indication"],
+    fields: [chk("m", "Nodal or extranodal mass > 7 cm"), chk("n", "≥ 3 nodal sites each > 3 cm"), chk("b", "Systemic or B symptoms"), chk("s", "Splenomegaly below the umbilical line"), chk("c", "Compression syndrome (ureteral, orbital, GI)"), chk("e", "Pleural or peritoneal effusion"), chk("l", "Leukaemic phase (> 5.0 ×10⁹/L malignant cells)"), chk("cy", "Cytopenia (granulocytes < 1.0 and/or platelets < 100 ×10⁹/L)")],
+    compute: (v) => (v.total() > 0 ? res("High tumour burden", `${v.total()} criteria met: treatment indicated.`, "danger") : res("Low tumour burden", "No criteria met: watch and wait (or rituximab monotherapy) is reasonable.", "ok")),
+    reference: "Brice P et al. J Clin Oncol 1997;15:1110-7"
+  },
+  {
+    id: "hct-ci", number: 88, name: "Hematopoietic Cell Transplantation-specific Comorbidity Index (HCT-CI)", purpose: "Survival after HCT", kind: "score",
+    keywords: ["hct-ci", "sorror", "transplant", "allogeneic", "autologous", "comorbidity", "non-relapse mortality", "bmt"],
+    fields: [sel("tx", "Transplant type", [["Allogeneic HCT", 1], ["Autologous SCT", 0]]),
+      chk("arr", "Arrhythmia"), chk("card", "Cardiac: CAD, CHF, MI or EF ≤ 50%"), chk("ibd", "Inflammatory bowel disease"), chk("dm", "Diabetes on treatment"), chk("cva", "Cerebrovascular disease"), chk("psy", "Psychiatric disturbance needing treatment"), chk("obe", "Obesity (BMI ≥ 35)"), chk("inf", "Infection needing treatment after day 0"),
+      chk("rheum", "Rheumatologic disease", 2), chk("pu", "Peptic ulcer needing treatment", 2), chk("ren", "Renal: creatinine > 2 mg/dL, dialysis or prior renal transplant", 2), chk("tum", "Prior solid tumour (excluding non-melanoma skin)", 3), chk("valve", "Heart valve disease (except MVP)", 3),
+      sel("hep", "Hepatic", [["None", 0], ["Mild: chronic hepatitis, bilirubin ≤ 1.5× ULN or AST/ALT ≤ 2.5× ULN", 1], ["Moderate/severe: cirrhosis, bilirubin > 1.5× ULN or AST/ALT > 2.5× ULN", 3]]),
+      sel("pul", "Pulmonary", [["None", 0], ["Moderate: DLco/FEV1 66–80% or dyspnoea on slight activity", 2], ["Severe: DLco/FEV1 ≤ 65%, dyspnoea at rest or oxygen", 3]]),
+      chk("age", "Age ≥ 40 years (age-adjusted, allogeneic only)", 0)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const allo = v.s("tx") === 1, s = v.total() - v.s("tx"), aa = allo && v.c("age") ? s + 1 : s;
+      const t: [string, Tone] = s === 0 ? [allo ? "0 low risk: 1-y NRM 17%, OS 69%; 3-y NRM 24%, OS 54%." : "0: 1-y NRM 3%, OS 91%.", "ok"] : s <= 2 ? [allo ? "1–2 intermediate: 1-y NRM 21%, OS 62%; 3-y NRM 28%, OS 47%." : "1–2: 1-y NRM 3%, OS 88%.", "warn"] : [allo ? "≥ 3 high risk: 1-y NRM 26%, OS 56%; 3-y NRM 35%, OS 38%." : "≥ 3: 1-y NRM 5%, OS 86%.", "danger"];
+      return res(`HCT-CI ${s}${allo ? ` · aaHCT-CI ${aa}` : ""}`, t[0] + (allo ? " aaHCT-CI groups 0, 1–2, 3–4, ≥ 5 (2-year NRM with MAC ~10%, 20%, 37%, 49%)." : ""), t[1]);
+    },
+    reference: "Sorror ML et al. Blood 2005;106:2912-9; Sorror ML et al. J Clin Oncol 2014;32:3249-56"
+  },
+  {
+    id: "herdoo2", number: 90, name: "HERDOO2 Rule for Discontinuing Anticoagulation in Unprovoked VTE", purpose: "Women safe to stop VTE treatment", kind: "score",
+    keywords: ["herdoo2", "herdoo", "unprovoked vte", "stop anticoagulation", "women", "recurrence", "d-dimer"],
+    fields: [chk("pts", "Post-thrombotic signs (hyperpigmentation, oedema or redness) in either leg"), chk("dd", "D-dimer ≥ 250 µg/L on anticoagulation"), chk("bmi", "BMI ≥ 30 kg/m²"), chk("age", "Age ≥ 65 years")],
+    compute: tally([[1, "0–1 low risk (women only): recurrent VTE ~3%/year; anticoagulation can be stopped.", "ok"], [4, "≥ 2 high risk: ~8%/year if stopped; continue anticoagulation. Men are high risk regardless.", "danger"]]),
+    reference: "Rodger MA et al. CMAJ 2008;179:417-26; Rodger MA et al. BMJ 2017;356:j1065"
+  },
+  {
+    id: "hep-score", number: 99, name: "HIT Expert Probability (HEP) Score for Heparin-Induced Thrombocytopenia", purpose: "Pre-test probability of HIT", kind: "score",
+    keywords: ["hep score", "hit", "heparin-induced thrombocytopenia", "expert probability", "heparin"],
+    fields: [sel("on", "Suspected onset", [["Typical", 0], ["Rapid (heparin within past 100 days)", 1]]),
+      sel("mag", "Platelet fall", [["< 30%", -1], ["30–50%", 1], ["> 50%", 3]]),
+      sel("tt", "Timing (typical onset)", [["Not applicable (rapid onset)", 0], ["< 4 days", -2], ["Day 4", 2], ["Days 5–10", 3], ["Days 11–14", 2], ["> 14 days", -1]]),
+      sel("tr", "Timing (rapid onset)", [["Not applicable (typical onset)", 0], ["< 48 h after re-exposure", 2], ["> 48 h", -1]]),
+      sel("nad", "Nadir platelets", [["≤ 20 ×10⁹/L", -2], ["> 20 ×10⁹/L", 2]]),
+      sel("thr", "Thrombosis", [["None", 0], ["New VTE/ATE (typical: ≥ 4 days after heparin)", 3], ["Progression of pre-existing VTE/ATE", 2]]),
+      chk("nec", "Skin necrosis at SC injection sites", 3), chk("sys", "Acute systemic reaction after IV bolus", 2), chk("bl", "Bleeding, petechiae or extensive bruising", -1), chk("chr", "Chronic thrombocytopenic disorder", -1), chk("drug", "New non-heparin drug that causes thrombocytopenia", -2), chk("sep", "Severe infection", -2), chk("dic", "Severe DIC", -2), chk("dev", "Intra-arterial device (IABP, VAD, ECMO)", -2), chk("cpb", "Cardiopulmonary bypass within 96 h", -1), chk("none", "No other apparent cause", 3)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total() - v.s("on") - (v.s("on") === 0 ? v.s("tr") : v.s("tt"));
+      return band(s, [[1, "< 2: HIT unlikely (100% sensitivity in derivation). Use with the 4Ts score.", "ok"], [4, "≥ 2: HIT cannot be excluded; send HIT testing, consider a non-heparin anticoagulant.", "warn"], [99, "≥ 5: high probability (sensitivity 86%, specificity 88%); send HIT testing and switch to a non-heparin anticoagulant.", "danger"]]);
+    },
+    reference: "Cuker A et al. J Thromb Haemost 2010;8:2642-50"
+  },
+  guide("gastroesophageal-immunotherapy-asco", 106, "Immunotherapy and Targeted Therapy for Advanced Gastroesophageal Cancer", "ASCO living guideline", ["gastric cancer", "esophageal cancer", "gej", "escc", "immunotherapy", "nivolumab", "pembrolizumab", "her2", "pd-l1", "claudin", "asco"], [
+    "Work up: histology (adenocarcinoma vs oesophageal SCC), line of therapy, HER2, PD-L1 CPS (and TPS for ESCC), MMR/MSI and claudin 18.2.",
+    "First line, HER2-negative adenocarcinoma, CPS ≥ 5: nivolumab + fluoropyrimidine/platinum chemotherapy (strong).",
+    "First line, HER2-negative oesophageal/GEJ adenocarcinoma, CPS ≥ 10: pembrolizumab + chemotherapy.",
+    "HER2-negative, claudin 18.2 positive: zolbetuximab + chemotherapy is an option.",
+    "HER2-positive adenocarcinoma: trastuzumab + chemotherapy; add pembrolizumab if CPS ≥ 1.",
+    "ESCC with TPS ≥ 1% or CPS ≥ 10: nivolumab + chemotherapy, nivolumab + ipilimumab, or pembrolizumab + chemotherapy.",
+    "dMMR/MSI-H: immune checkpoint inhibitor-based therapy.",
+    "Second line adenocarcinoma: ramucirumab + paclitaxel; HER2-positive after trastuzumab: trastuzumab deruxtecan.",
+    "Second line ESCC without prior checkpoint inhibitor: nivolumab or pembrolizumab (CPS ≥ 10).",
+    "Third line or later: trifluridine-tipiracil; checkpoint inhibitor if not given before and MSI-H.",
+    "Decision support only; check the current living update."], "Shah MA et al. J Clin Oncol 2023;41:1470-91 (ASCO living guideline)"),
+  {
+    id: "cll-ipi", number: 112, name: "International Prognostic Index for Chronic Lymphocytic Leukemia (CLL-IPI)", purpose: "Four-tier CLL risk", kind: "score",
+    keywords: ["cll-ipi", "cll", "chronic lymphocytic leukemia", "tp53", "del17p", "ighv", "b2m", "prognosis"],
+    fields: [chk("tp53", "TP53 status: del(17p) and/or TP53 mutation", 4), chk("ighv", "IGHV unmutated", 2), chk("b2m", "β2-microglobulin > 3.5 mg/L", 2), chk("st", "Binet B–C or Rai I–IV"), chk("age", "Age > 65 years")],
+    compute: tally([[1, "0–1 low risk: 5-year OS 93.2%.", "ok"], [3, "2–3 intermediate: 5-year OS 79.3%.", "warn"], [6, "4–6 high risk: 5-year OS 63.3%.", "danger"], [10, "7–10 very high risk: 5-year OS 23.3%.", "danger"]]),
+    reference: "International CLL-IPI working group. Lancet Oncol 2016;17:779-90"
+  },
+  {
+    id: "ips-e", number: 114, name: "International Prognostic Score for Asymptomatic Early-stage CLL (IPS-E)", purpose: "Prognosis in early asymptomatic CLL", kind: "score",
+    keywords: ["ips-e", "cll", "early stage", "asymptomatic", "time to first treatment", "ighv"],
+    fields: [chk("ighv", "Unmutated IGHV"), chk("alc", "Absolute lymphocyte count > 15 ×10⁹/L"), chk("ln", "Palpable lymph nodes")],
+    compute: tally([[0, "0 low risk: 5-year risk of first treatment ~8%.", "ok"], [1, "1 intermediate: ~28%.", "warn"], [3, "2–3 high risk: ~61%.", "danger"]]),
+    reference: "Condoluci A et al. Blood 2020;135:1859-69"
+  },
+  {
+    id: "hcc-hepatectomy-decompensation", number: 123, name: "Liver Decompensation Risk after Hepatectomy for Hepatocellular Carcinoma (HCC)", purpose: "Decompensation risk after HCC hepatectomy", kind: "score",
+    keywords: ["hepatectomy", "hcc", "liver decompensation", "portal hypertension", "citterio", "liver resection", "meld"],
+    fields: [sel("ph", "Portal hypertension (≥ F1 varices, or platelets < 100,000 with spleen > 12 cm)", [["No", 0], ["Yes", 1]]), sel("ext", "Extent of hepatectomy", [["Minor", 0], ["Major (≥ 3 adjacent segments)", 1]]), sel("meld", "MELD (only for no portal HTN + minor)", [["≤ 9", 0], ["> 9", 1]])],
+    compute: (v) => {
+      const ph = v.s("ph"), ext = v.s("ext"), m = v.s("meld");
+      if (!fin(ph, ext) || (!ph && !ext && !fin(m))) return null;
+      if (ph && ext) return res("High risk", "Decompensation 60.0%; median stay 11 days; liver-failure mortality 25.0%.", "danger");
+      if (ph || ext || m) return res("Intermediate risk", "Decompensation 28.6%; median stay 8 days; liver-failure mortality 9.0%.", "warn");
+      return res("Low risk", "Decompensation 4.9%; median stay 7 days; liver-failure mortality 4.4%.", "ok");
+    },
+    reference: "Citterio D et al. JAMA Surg 2016;151:846-53"
+  },
+  {
+    id: "mipi", number: 128, name: "Mantle Cell Lymphoma International Prognostic Index (MIPI)", purpose: "Survival in mantle cell lymphoma", kind: "calculator",
+    keywords: ["mipi", "mipi-b", "mantle cell lymphoma", "mcl", "ki-67", "prognosis"],
+    fields: [num("age", "Age", "years"), sel("ecog", "ECOG performance status", [["0–1", 0], ["2–4", 1]]), num("ldh", "LDH", "U/L"), num("uln", "LDH upper limit of normal", "U/L"), num("wbc", "WBC", "×10⁹/L"), num("ki", "Ki-67 (optional, for MIPI-b)", "%")],
+    compute: (v) => {
+      const age = v.n("age"), ldh = v.n("ldh"), uln = v.n("uln"), wbc = v.n("wbc"), ki = v.n("ki");
+      if (!v.allSelected() || !ok(age, ldh, uln, wbc)) return null;
+      const m = 0.03535 * age + 0.6978 * v.s("ecog") + 1.367 * Math.log10(ldh / uln) + 0.9393 * Math.log10(wbc);
+      const [t, tone]: [string, Tone] = m < 5.7 ? ["Low risk: median OS not reached (5-year ~60%).", "ok"] : m < 6.2 ? ["Intermediate risk: median OS ~51 months.", "warn"] : ["High risk: median OS ~29 months.", "danger"];
+      let b = "";
+      if (fin(ki)) { const mb = m + 0.02142 * ki; b = ` MIPI-b ${r(mb, 2)}: ${mb < 5.7 ? "low (median OS not reached)" : mb < 6.5 ? "intermediate (~58 months)" : "high (~37 months)"}.`; }
+      return res(`MIPI ${r(m, 2)}`, t + b, tone);
+    },
+    reference: "Hoster E et al. Blood 2008;111:558-65"
+  },
+  {
+    id: "mascc", number: 129, name: "MASCC Risk Index for Febrile Neutropenia", purpose: "Low-risk febrile neutropenia", kind: "score",
+    keywords: ["mascc", "febrile neutropenia", "neutropenic fever", "outpatient antibiotics", "chemotherapy"],
+    fields: [sel("bur", "Burden of illness", [["None or mild", 5], ["Moderate", 3], ["Severe", 0]]), chk("hyp", "No hypotension (SBP ≥ 90)", 5), chk("copd", "No active COPD", 4), chk("tum", "Solid tumour, or haematologic malignancy without previous fungal infection", 4), chk("deh", "No dehydration needing IV fluids", 3), chk("out", "Outpatient at fever onset", 3), chk("age", "Age < 60 years", 2)],
+    compute: points([[20, "< 21 high risk: admit for IV empirical antibiotics.", "danger"], [26, "≥ 21 low risk: consider oral and/or outpatient empirical antibiotics (IDSA/ASCO).", "ok"]]),
+    reference: "Klastersky J et al. J Clin Oncol 2000;18:3038-51"
+  },
+  guide("hr-her2neg-breast-asco", 134, "Medical Therapy for Hormone Receptor–Positive, Human Epidermal Growth Factor Receptor 2–Negative Stage I to III Breast Cancer", "ASCO living guideline", ["breast cancer", "hr-positive", "her2-negative", "endocrine therapy", "abemaciclib", "ribociclib", "olaparib", "oncotype", "asco"], [
+    "Work up: menopausal status, stage, size, grade, nodes, genomic assay (e.g. Oncotype DX, MammaPrint), germline BRCA1/2, Ki-67, neoadjuvant response.",
+    "All: adjuvant endocrine therapy (tamoxifen or aromatase inhibitor; AI ± ovarian suppression in higher-risk premenopausal women) for 5–10 years.",
+    "Chemotherapy: use a genomic assay in eligible patients (node-negative or 1–3 nodes); postmenopausal 1–3 nodes with low recurrence score may omit chemotherapy.",
+    "Abemaciclib 2 years + endocrine therapy: node-positive high risk (≥ 4 nodes, or 1–3 nodes with grade 3 or tumour ≥ 5 cm).",
+    "Ribociclib 3 years + AI: stage II–III high risk (NATALEE population).",
+    "Olaparib 1 year: germline BRCA1/2 with high-risk disease after (neo)adjuvant chemotherapy.",
+    "Postmenopausal (natural or induced): consider an adjuvant bisphosphonate.",
+    "Decision support only; check the current living update."], "Freedman RA et al. ASCO Guideline Rapid Recommendation Updates. J Clin Oncol 2022-2024"),
+  guide("breast-risk-reduction-uspstf", 135, "Medication Use to Reduce Risk of Breast Cancer", "USPSTF recommendation", ["breast cancer", "chemoprevention", "tamoxifen", "raloxifene", "aromatase inhibitor", "gail", "uspstf", "risk reduction"], [
+    "Women ≥ 35 years at increased risk and low risk of adverse effects: offer risk-reducing medication (tamoxifen, raloxifene or an aromatase inhibitor), Grade B.",
+    "Women not at increased risk: recommend against routine use, Grade D.",
+    "Increased risk: e.g. 5-year Gail risk ≥ 3% (greatest net benefit), atypical ductal/lobular hyperplasia, LCIS.",
+    "Drug choice: tamoxifen (pre- or postmenopausal); raloxifene or AI (postmenopausal only).",
+    "Avoid tamoxifen/raloxifene with prior VTE, stroke or TIA; tamoxifen raises endometrial cancer risk.",
+    "Not for women with current or previous breast cancer or DCIS."], "US Preventive Services Task Force. JAMA 2019;322:857-67"),
+  {
+    id: "mm-iss", number: 145, name: "Multiple Myeloma International Staging System (ISS)", purpose: "Myeloma stage from labs", kind: "score",
+    keywords: ["iss", "multiple myeloma", "myeloma", "staging", "b2m", "albumin"],
+    fields: [num("b2m", "Serum β2-microglobulin", "mg/L"), num("alb", "Serum albumin", "g/dL")],
+    compute: (v) => {
+      const b = v.n("b2m"), a = v.n("alb");
+      if (!ok(b, a)) return null;
+      const s = ISS(b, a);
+      return res(`ISS stage ${ROMAN[s]}`, `Median OS ${[0, 62, 44, 29][s]} months (original cohort).`, (["ok", "ok", "warn", "danger"] as Tone[])[s]);
+    },
+    reference: "Greipp PR et al. J Clin Oncol 2005;23:3412-20"
+  },
+  {
+    id: "nci-ctc-mucositis", number: 151, name: "National Cancer Institute Common Toxicity Criteria (NCI-CTC) for Mucositis", purpose: "Grades radiation mucositis", kind: "score",
+    keywords: ["nci-ctc", "mucositis", "radiation mucositis", "oral mucositis", "toxicity", "grade"],
+    fields: [sel("g", "Mucosal appearance", [["Normal", 0], ["Mucosal erythema", 1], ["Patchy pseudomembranous reaction (patches ≤ 1.5 cm, non-contiguous)", 2], ["Confluent pseudomembranous reaction (contiguous patches > 1.5 cm)", 3], ["Necrosis or deep ulceration ± spontaneous bleeding", 4]])],
+    compute: (v) => {
+      const g = v.s("g");
+      if (!fin(g)) return null;
+      return res(`Grade ${g}`, ["No mucositis.", "Mild mucositis.", "Moderate mucositis.", "Severe mucositis.", "Life-threatening mucositis."][g], g <= 1 ? "ok" : g === 2 ? "warn" : "danger");
+    },
+    reference: "Trotti A et al. Int J Radiat Oncol Biol Phys 2000;47:13-47"
+  },
+  {
+    id: "plasmic", number: 162, name: "PLASMIC Score for TTP", purpose: "ADAMTS13 deficiency in suspected TTP", kind: "score",
+    keywords: ["plasmic", "ttp", "thrombotic thrombocytopenic purpura", "adamts13", "tma", "plasma exchange"],
+    fields: [chk("p", "Platelets < 30 ×10⁹/L"), chk("l", "Haemolysis (retic > 2.5%, undetectable haptoglobin, or indirect bilirubin > 2 mg/dL)"), chk("a", "No active cancer in past year"), chk("s", "No solid-organ or stem-cell transplant"), chk("m", "MCV < 90 fL"), chk("i", "INR < 1.5"), chk("c", "Creatinine < 2.0 mg/dL")],
+    compute: tally([[4, "0–4 low risk: 0–4% severe ADAMTS13 deficiency.", "ok"], [5, "5 intermediate: ~5–24%.", "warn"], [7, "6–7 high risk: ~62–82%; start plasma exchange while ADAMTS13 is pending.", "danger"]]),
+    reference: "Bendapudi PK et al. Lancet Haematol 2017;4:e157-64"
+  },
+  {
+    id: "pompe-c", number: 163, name: "POMPE-C Tool for Pulmonary Embolism Mortality", purpose: "PE mortality in cancer", kind: "calculator",
+    keywords: ["pompe-c", "pulmonary embolism", "pe", "cancer", "mortality", "30-day"],
+    fields: [chk("dnr", "Do-not-resuscitate status"), chk("rd", "Respiratory distress"), chk("ls", "Unilateral limb swelling"), chk("ams", "New altered mental status"), chk("hr", "Heart rate ≥ 100 in past 6 h"), num("rr", "Highest respiratory rate (6 h)", "/min"), num("sao2", "SaO₂ on room air", "%"), num("w", "Weight", "kg")],
+    compute: (v) => {
+      const rr = v.n("rr"), s = v.n("sao2"), w = v.n("w");
+      if (!ok(rr, s, w)) return null;
+      const x = 3.718 + 1.551 * +v.c("dnr") + 0.799 * +v.c("rd") + 0.734 * +v.c("ls") + 1.473 * +v.c("ams") + 1.027 * +v.c("hr") + 0.044 * rr - 0.0636 * s - 0.012 * w;
+      const p = lg(x);
+      return res(`${pct(p)} 30-day mortality`, p <= 5 ? "≤ 5%: low risk (100% sensitivity in validation)." : p <= 50 ? "> 5%: higher risk." : "> 50%: very high risk.", p <= 5 ? "ok" : p <= 50 ? "warn" : "danger");
+    },
+    reference: "Kline JA et al. Thromb Res 2012;129:e194-9"
+  },
+  {
+    id: "rai-cll", number: 170, name: "Rai Staging System for Chronic Lymphocytic Leukemia (CLL)", purpose: "Stages CLL", kind: "score",
+    keywords: ["rai", "cll", "chronic lymphocytic leukemia", "staging", "lymphocytosis"],
+    fields: [chk("ln", "Lymphadenopathy"), chk("sp", "Splenomegaly"), chk("hm", "Hepatomegaly"), num("hb", "Haemoglobin", "g/dL"), num("plt", "Platelets", "×10⁹/L")],
+    compute: (v) => {
+      const hb = v.n("hb"), plt = v.n("plt");
+      if (!ok(hb, plt)) return null;
+      const s = plt < 100 ? 4 : hb < 11 ? 3 : v.c("sp") || v.c("hm") ? 2 : v.c("ln") ? 1 : 0;
+      return s === 0 ? res("Stage 0", "Low risk; median OS > 10 years; watch and wait.", "ok")
+        : s <= 2 ? res(`Stage ${ROMAN[s]}`, "Intermediate risk; median OS ~7 years; watch and wait unless active disease.", "warn")
+        : res(`Stage ${ROMAN[s]}`, "High risk; median OS ~1.5–4 years; treatment usually indicated.", "danger");
+    },
+    reference: "Rai KR et al. Blood 1975;46:219-34; Nabhan C, Rosen ST. JAMA 2014;312:2265-76"
+  },
+  {
+    id: "resect-90", number: 175, name: "RESECT-90", purpose: "90-day mortality after lung resection", kind: "calculator",
+    keywords: ["resect-90", "lung resection", "lobectomy", "thoracic surgery", "90-day mortality", "dlco"],
+    fields: [num("age", "Age", "years"), sex, sel("ecog", "ECOG performance status", [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4]]), num("dlco", "DLCO", "% predicted"), num("bmi", "BMI", "kg/m²"), num("cr", "Creatinine", "µmol/L"), chk("an", "Anaemia"), chk("arr", "Arrhythmia history"), chk("right", "Right-sided resection"), num("seg", "Resected segments"), chk("open", "Thoracotomy (open)"), chk("mal", "Malignant diagnosis")],
+    compute: (v) => {
+      const age = v.n("age"), d = v.n("dlco"), b = v.n("bmi"), cr = v.n("cr"), seg = v.n("seg");
+      if (!v.allSelected() || !ok(age, d, b, cr) || !fin(seg)) return null;
+      const x = -6.036 + 0.041 * age + 0.493 * v.s("sex") + 0.183 * v.s("ecog") - 0.029 * d - 0.056 * b + 0.005 * cr + 0.242 * +v.c("an") + 0.608 * +v.c("arr") + 0.379 * +v.c("right") + 0.179 * seg + 0.634 * +v.c("open") + 0.769 * +v.c("mal");
+      const p = lg(x);
+      return res(`${pct(p)} 90-day mortality`, "Predicted 90-day mortality after lung resection; use for consent and MDT planning.", p < 2 ? "ok" : p < 5 ? "warn" : "danger");
+    },
+    reference: "Taylor M et al. Interact Cardiovasc Thorac Surg 2021;33:921-7"
+  },
+  {
+    id: "ipss-r", number: 177, name: "Revised International Prognostic Scoring System (IPSS-R) for Myelodysplastic Syndrome (MDS)", purpose: "Stages MDS", kind: "score",
+    keywords: ["ipss-r", "mds", "myelodysplastic syndrome", "cytogenetics", "blasts", "prognosis", "aml evolution"],
+    fields: [sel("cy", "Cytogenetics", [["Very good: −Y, del(11q)", 0], ["Good: normal, del(5q), del(12p), del(20q), double incl. del(5q)", 1], ["Intermediate: del(7q), +8, +19, i(17q), other", 2], ["Poor: −7, inv(3)/t(3q)/del(3q), double incl. −7/del(7q), complex 3", 3], ["Very poor: complex > 3", 4]]),
+      sel("bl", "Bone marrow blasts", [["≤ 2%", 0], ["> 2 to < 5%", 1], ["5–10%", 2], ["> 10%", 3]]),
+      sel("hb", "Haemoglobin", [["≥ 10 g/dL", 0], ["8 to < 10", 1], ["< 8", 1.5]]),
+      sel("plt", "Platelets", [["≥ 100 ×10⁹/L", 0], ["50 to < 100", 0.5], ["< 50", 1]]),
+      sel("anc", "ANC", [["≥ 0.8 ×10⁹/L", 0], ["< 0.8", 0.5]])],
+    compute: points([[1.5, "Very low: median OS 8.8 years; 25% AML evolution not reached.", "ok"], [3, "Low: median OS 5.3 years; AML 10.8 years.", "ok"], [4.5, "Intermediate: median OS 3.0 years; AML 3.2 years.", "warn"], [6, "High: median OS 1.6 years; AML 1.4 years.", "danger"], [10, "Very high: median OS 0.8 years; AML 0.73 years.", "danger"]]),
+    reference: "Greenberg PL et al. Blood 2012;120:2454-65"
+  },
+  {
+    id: "r-iss", number: 178, name: "Revised Multiple Myeloma International Staging System (RISS)", purpose: "Myeloma stage incl. genetics", kind: "score",
+    keywords: ["r-iss", "riss", "multiple myeloma", "staging", "cytogenetics", "ldh", "del17p"],
+    fields: [num("b2m", "Serum β2-microglobulin", "mg/L"), num("alb", "Serum albumin", "g/dL"), chk("cg", "High-risk cytogenetics: del(17p), t(4;14) and/or t(14;16)"), chk("ldh", "LDH > upper limit of normal")],
+    compute: (v) => {
+      const b = v.n("b2m"), a = v.n("alb");
+      if (!ok(b, a)) return null;
+      const iss = ISS(b, a), bad = v.c("cg") || v.c("ldh"), s = iss === 1 && !bad ? 1 : iss === 3 && bad ? 3 : 2;
+      return res(`R-ISS stage ${ROMAN[s]}`, `ISS ${ROMAN[iss]}. ${["", "5-year OS ~82%; median PFS ~66 months.", "5-year OS ~62%; median PFS ~42 months.", "5-year OS ~40%; median PFS ~29 months."][s]}`, (["ok", "ok", "warn", "danger"] as Tone[])[s]);
+    },
+    reference: "Palumbo A et al. J Clin Oncol 2015;33:2863-9"
+  },
+  {
+    id: "tokuhashi-revised", number: 179, name: "Revised Tokuhashi Scoring System", purpose: "Survival with spinal tumors", kind: "score",
+    keywords: ["tokuhashi", "spinal metastasis", "spine tumor", "survival", "surgery", "metastatic spine"],
+    fields: [sel("kps", "General condition (KPS)", [["Good (80–100%)", 2], ["Moderate (50–70%)", 1], ["Poor (10–40%)", 0]]),
+      sel("bone", "Extraspinal bone metastasis foci", [["0", 2], ["1–2", 1], ["≥ 3", 0]]),
+      sel("vb", "Vertebral body metastases", [["1", 2], ["2", 1], ["≥ 3", 0]]),
+      sel("org", "Major internal organ metastases", [["None", 2], ["Removable", 1], ["Unremovable", 0]]),
+      sel("pri", "Primary site", [["Thyroid, prostate, breast, carcinoid", 5], ["Rectum", 4], ["Kidney, uterus", 3], ["Others", 2], ["Liver, gallbladder, unidentified", 1], ["Lung, osteosarcoma, stomach, bladder, oesophagus, pancreas", 0]]),
+      sel("palsy", "Spinal cord palsy (Frankel)", [["None (E)", 2], ["Incomplete (C–D)", 1], ["Complete (A–B)", 0]])],
+    compute: points([[8, "0–8: predicted survival < 6 months; conservative or palliative care.", "danger"], [11, "9–11: ≥ 6 months; palliative surgery (excision if single lesion without organ metastases).", "warn"], [15, "12–15: ≥ 12 months; excisional surgery.", "ok"]]),
+    reference: "Tokuhashi Y et al. Spine 2005;30:2186-91"
+  },
+  {
+    id: "sic-score", number: 187, name: "Sepsis-Induced Coagulopathy (SIC) Score", purpose: "Likelihood of sepsis coagulopathy", kind: "score",
+    keywords: ["sic", "sepsis-induced coagulopathy", "sepsis", "dic", "coagulopathy", "isth"],
+    fields: [sel("inr", "PT-INR", [["≤ 1.2", 0], ["> 1.2 to 1.4", 1], ["> 1.4", 2]]), sel("plt", "Platelets", [["≥ 150 ×10⁹/L", 0], ["100 to < 150", 1], ["< 100", 2]]), sel("sofa", "Total SOFA (respiratory, cardiovascular, hepatic, renal)", [["0", 0], ["1", 1], ["≥ 2", 2]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), coag = v.s("inr") + v.s("plt"), mort = ["~0%", "~0%", "~20%", "~19%", "~30%", "~32%", "~46%"][s];
+      return s >= 4 && coag >= 3
+        ? res(`${s} points`, `Sepsis-induced coagulopathy present. Approximate 28-day mortality ${mort}.`, "danger")
+        : res(`${s} points`, `SIC criteria not met (needs ≥ 4 with INR + platelet points ≥ 3). Approximate 28-day mortality ${mort}.`, s >= 2 ? "warn" : "ok");
+    },
+    reference: "Iba T et al. BMJ Open 2017;7:e017046; Iba T et al. J Thromb Haemost 2019;17:1989-94"
+  },
+  guide("mcrpc-systemic-asco", 194, "Systemic Therapy in Patients With Metastatic Castration-Resistant Prostate Cancer", "ASCO living guideline", ["mcrpc", "prostate cancer", "castration-resistant", "abiraterone", "enzalutamide", "docetaxel", "parp", "lutetium", "psma", "asco"], [
+    "Work up: castrate testosterone (< 50 ng/dL) with progression, prior ARPI/taxane, HRR/BRCA status, MSI-H/TMB, PSMA PET, metastatic sites and performance status.",
+    "Continue ADT in all patients.",
+    "First line: abiraterone + prednisone, enzalutamide or docetaxel; radium-223 for symptomatic bone-only disease; sipuleucel-T for asymptomatic/minimally symptomatic.",
+    "HRR/BRCA alteration: PARP inhibitor (olaparib; rucaparib for BRCA after ARPI and taxane); olaparib + abiraterone (BRCA) or talazoparib + enzalutamide (HRR).",
+    "After ARPI and docetaxel: cabazitaxel; ¹⁷⁷Lu-PSMA-617 for PSMA-positive disease.",
+    "MSI-H/dMMR or TMB-high: pembrolizumab.",
+    "Avoid switching to a second ARPI after progression on one.",
+    "Bone health: denosumab or zoledronic acid to prevent skeletal events.",
+    "Decision support only; check the current living update."], "Garje R et al. J Clin Oncol 2024 (ASCO living guideline)"),
+  guide("nsclc-stage4-driver-asco", 198, "Therapy for Stage IV Non-Small Cell Lung Cancer (NSCLC) With Driver Alterations", "ASCO living guideline", ["nsclc", "lung cancer", "stage iv", "egfr", "alk", "ros1", "braf", "met", "ret", "kras", "ntrk", "osimertinib", "asco"], [
+    "Work up: driver alteration (EGFR, ALK, ROS1, BRAF V600E, MET exon 14, RET, KRAS G12C, HER2, NTRK), line of therapy, prior TKI, performance status, brain metastases.",
+    "EGFR exon 19 del / L858R: osimertinib (alone, with platinum-pemetrexed, or amivantamab + lazertinib).",
+    "EGFR exon 20 insertion: amivantamab + carboplatin-pemetrexed.",
+    "ALK: alectinib, brigatinib or lorlatinib. ROS1: crizotinib, entrectinib or repotrectinib.",
+    "BRAF V600E: dabrafenib + trametinib (or encorafenib + binimetinib). MET exon 14: capmatinib or tepotinib.",
+    "RET: selpercatinib or pralsetinib. NTRK: larotrectinib or entrectinib.",
+    "KRAS G12C or HER2 mutation: first-line chemo-immunotherapy, then sotorasib/adagrasib (KRAS G12C) or trastuzumab deruxtecan (HER2).",
+    "EGFR after osimertinib: platinum chemotherapy (± amivantamab); avoid immunotherapy monotherapy.",
+    "ALK/ROS1 after first TKI: next-generation TKI (e.g. lorlatinib), then chemotherapy.",
+    "Decision support only; check the current living update."], "Owen DH et al. J Clin Oncol 2023-2025 (ASCO living guideline)"),
+  guide("nsclc-stage4-nodriver-asco", 199, "Therapy for Stage IV Non–Small Cell Lung Cancer (NSCLC) Without Driver Alterations", "ASCO living guideline", ["nsclc", "lung cancer", "stage iv", "pd-l1", "pembrolizumab", "immunotherapy", "chemotherapy", "asco"], [
+    "Work up: histology (non-squamous vs squamous), PD-L1 TPS, ECOG performance status, immunotherapy contraindications, prior therapy.",
+    "PS 0–1, TPS ≥ 50%: pembrolizumab, atezolizumab or cemiplimab monotherapy, or chemo-immunotherapy.",
+    "PS 0–1, TPS 1–49% or < 1%: platinum doublet + pembrolizumab (non-squamous: + pemetrexed; squamous: carboplatin + paclitaxel/nab-paclitaxel); alternatives nivolumab + ipilimumab ± chemo, durvalumab + tremelimumab + chemo, atezolizumab regimens.",
+    "Contraindication to immunotherapy: platinum doublet (± bevacizumab in non-squamous).",
+    "PS 2: single-agent chemotherapy, platinum doublet, or immunotherapy monotherapy (TPS ≥ 50%). PS 3–4: best supportive care.",
+    "Second line after chemo-immunotherapy: docetaxel ± ramucirumab, or pemetrexed (non-squamous) if not used.",
+    "Second line after chemotherapy alone: checkpoint inhibitor monotherapy.",
+    "Decision support only; check the current living update."], "Jaiyesimi IA et al. J Clin Oncol 2023-2025 (ASCO living guideline)"),
+  {
+    id: "wpss", number: 212, name: "WPSS (WHO classification-based Prognostic Scoring System) for Myelodysplastic Syndrome", purpose: "Prognosis in MDS", kind: "score",
+    keywords: ["wpss", "mds", "myelodysplastic syndrome", "who", "transfusion", "karyotype", "prognosis"],
+    fields: [sel("who", "WHO category", [["RA, RARS, or isolated del(5q)", 0], ["RCMD or RCMD-RS", 1], ["RAEB-1", 2], ["RAEB-2", 3]]), sel("k", "Karyotype", [["Good: normal, −Y, del(5q), del(20q)", 0], ["Intermediate: other", 1], ["Poor: complex (≥ 3) or chromosome 7", 2]]), sel("tx", "Transfusion requirement", [["None", 0], ["Regular", 1]])],
+    compute: points([[0, "Very low: median OS 141 months.", "ok"], [1, "Low: median OS 66 months.", "ok"], [2, "Intermediate: median OS 48 months.", "warn"], [4, "High: median OS 26 months.", "danger"], [6, "Very high: median OS 9 months.", "danger"]]),
+    reference: "Malcovati L et al. J Clin Oncol 2007;25:3503-10"
+  },
+  reuse(rehab, "cockcroft-gault", "heme-cockcroft-gault", 1),
+  reuse(tools, "bmi-bsa", "heme-bmi-bsa", 2),
+  reuse(tools, "calcium-correction", "heme-calcium-correction", 3),
+  reuse(pulmonology, "wells-pe", "heme-wells-pe", 4),
+  reuse(orthopedics, "wells-dvt", "heme-wells-dvt", 5),
+  reuse(pulmonology, "perc", "heme-perc", 6),
+  reuse(tools, "steroid-conversion", "heme-steroid-conversion", 7),
+  reuse(neurology, "has-bled", "heme-has-bled", 8),
+  reuse(palliative, "dasi", "heme-dasi", 9),
+  reuse(palliative, "charlson", "heme-charlson", 10),
+  reuse(gastroenterology, "glasgow-blatchford", "heme-glasgow-blatchford", 12),
+  reuse(pulmonology, "pesi", "heme-pesi", 13),
+  reuse(pulmonology, "lights-criteria", "heme-lights-criteria", 14),
+  reuse(palliative, "anc", "heme-anc", 15),
+  reuse(pulmonology, "pack-years", "heme-pack-years", 16),
+  reuse(cardiology, "rpi", "heme-rpi", 17),
+  reuse(allergy, "hscore", "heme-hscore", 18),
+  reuse(pedsCritical, "mentzer", "heme-mentzer", 19),
+  reuse(urology, "prostate-volume-psad", "heme-prostate-volume-psad", 21),
+  reuse(obgyn, "geneva-revised", "heme-geneva-revised", 22),
+  reuse(cardiothoracic, "isth-dic", "heme-isth-dic", 23),
+  reuse(pulmonology, "spesi", "heme-spesi", 24),
+  reuse(radiology, "mayo-spn", "heme-mayo-spn", 25),
+  reuse(urology, "prostate-cancer-roach", "heme-prostate-cancer-roach", 26),
+  reuse(urology, "leibovich-2018", "heme-leibovich-2018", 27),
+  reuse(generalSurgery, "abc-transfusion", "heme-abc-transfusion", 28),
+  reuse(palliative, "alc", "heme-alc", 29),
+  reuse(neurology, "arc-hbr", "heme-arc-hbr", 30),
+  reuse(obgyn, "asco-endocrine-hr", "heme-asco-endocrine-hr", 32),
+  reuse(radiationOncology, "nsclc-adjuvant", "heme-nsclc-adjuvant", 33),
+  reuse(gastroenterology, "albi", "heme-albi", 35),
+  reuse(urology, "ipss-aua-si", "heme-ipss-aua-si", 37),
+  reuse(generalSurgery, "bclc", "heme-bclc", 41),
+  reuse(tools, "basal-energy", "heme-basal-energy", 42),
+  reuse(transfusion, "blood-volume", "heme-blood-volume", 44),
+  reuse(radiology, "brain-met-velocity", "heme-brain-met-velocity", 45),
+  reuse(toxicology, "carg-tt", "heme-carg-tt", 46),
+  reuse(pathology, "cns-ipi", "heme-cns-ipi", 47),
+  reuse(palliative, "asco-her2-negative", "heme-asco-her2-negative", 48),
+  reuse(toxicology, "crash", "heme-crash", 49),
+  reuse(palliative, "c-diva", "heme-c-diva", 53),
+  reuse(transfusion, "cci-platelets", "heme-cci-platelets", 54),
+  reuse(cardiology, "crusade", "heme-crusade", 55),
+  reuse(transfusion, "cryo-fibrinogen", "heme-cryo-fibrinogen", 56),
+  reuse(radiationOncology, "crs-grading", "heme-crs-grading", 57),
+  reuse(urology, "damico-risk", "heme-damico-risk", 58),
+  reuse(pulmonology, "dash-vte", "heme-dash-vte", 59),
+  reuse(radiationOncology, "la-nsclc-rt", "heme-la-nsclc-rt", 60),
+  reuse(pathology, "dipss", "heme-dipss", 61),
+  reuse(transfusion, "dli-volume", "heme-dli-volume", 62),
+  reuse(radiationOncology, "colon-oxaliplatin-duration", "heme-colon-oxaliplatin-duration", 64),
+  reuse(neurology, "delta-p", "heme-delta-p", 65),
+  reuse(palliative, "ecog-ps", "heme-ecog-ps", 66),
+  reuse(palliative, "esas-r", "heme-esas-r", 67),
+  reuse(radiology, "figo-ovarian", "heme-figo-ovarian", 70),
+  reuse(pulmonology, "fleischner", "heme-fleischner", 71),
+  reuse(generalSurgery, "fong-crs", "heme-fong-crs", 74),
+  reuse(obgyn, "vaco", "heme-vaco-patients", 75),
+  reuse(urology, "fuhrman-grade", "heme-fuhrman-grade", 76),
+  reuse(radiationOncology, "g8-geriatric", "heme-g8-geriatric", 77),
+  reuse(neurology, "garfield-af", "heme-garfield-af", 80),
+  reuse(gastroenterology, "gastrointestinal-iron-deficiency-aga", "heme-gastrointestinal-iron-deficiency-aga", 81),
+  reuse(pathology, "gipss", "heme-gipss", 82),
+  reuse(radiationOncology, "gps", "heme-gps", 83),
+  reuse(urology, "gleason-isup", "heme-gleason-isup", 84),
+  reuse(neurology, "gi-gpa", "heme-gi-gpa", 85),
+  reuse(radiology, "hat-score", "heme-hat-score", 87),
+  reuse(cardiology, "hemorr2hages", "heme-hemorr2hages", 89),
+  reuse(obgyn, "esmo-hereditary-crc", "heme-esmo-hereditary-crc", 91),
+  reuse(cardiothoracic, "hestia", "heme-hestia", 92),
+  reuse(radiationOncology, "hfa-icos-anthracycline", "heme-hfa-icos-anthracycline", 93),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "heme-hfa-icos-raf-mek", 94),
+  reuse(radiationOncology, "hfa-icos-her2", "heme-hfa-icos-her2", 95),
+  reuse(radiationOncology, "hfa-icos-cml", "heme-hfa-icos-cml", 96),
+  reuse(radiationOncology, "hfa-icos-myeloma", "heme-hfa-icos-myeloma", 97),
+  reuse(radiationOncology, "hfa-icos-vegf", "heme-hfa-icos-vegf", 98),
+  reuse(urology, "imdc-heng", "heme-imdc-heng", 102),
+  reuse(allergy, "ice-score", "heme-ice-score", 103),
+  reuse(allergy, "icans", "heme-icans", 104),
+  reuse(generalSurgery, "irae-colitis", "heme-irae-colitis", 105),
+  reuse(pulmonology, "improve-bleeding", "heme-improve-bleeding", 108),
+  reuse(radiationOncology, "acute-leukemia-workup", "heme-acute-leukemia-workup", 109),
+  reuse(pathology, "icc-pmf", "heme-icc-pmf", 110),
+  reuse(obgyn, "iota-simple", "heme-iota-simple", 111),
+  reuse(palliative, "ipi-dlbcl", "heme-ipi-dlbcl", 113),
+  reuse(transfusion, "iut-volume", "heme-iut-volume", 116),
+  reuse(dermatology, "isth-bat", "heme-isth-bat", 117),
+  reuse(palliative, "karnofsky", "heme-karnofsky", 118),
+  reuse(radiationOncology, "khorana", "heme-khorana", 119),
+  reuse(gastroenterology, "laboratory-functional-diarrhea-aga", "heme-laboratory-functional-diarrhea-aga", 120),
+  reuse(tools, "lansky", "heme-lansky", 121),
+  reuse(radiology, "lent", "heme-lent", 122),
+  reuse(palliative, "malt-ipi", "heme-malt-ipi", 124),
+  reuse(gastroenterology, "diverticulitis-aga", "heme-diverticulitis-aga", 125),
+  reuse(urology, "small-renal-masses", "heme-small-renal-masses", 126),
+  reuse(palliative, "manchester-sclc", "heme-manchester-sclc", 127),
+  reuse(transfusion, "rhig-dose", "heme-rhig-dose", 130),
+  reuse(urology, "aua-renal-mass", "heme-aua-renal-mass", 131),
+  reuse(urology, "aua-localized-prostate", "heme-aua-localized-prostate", 132),
+  reuse(urology, "aua-mibc", "heme-aua-mibc", 133),
+  reuse(urology, "mekhail-motzer", "heme-mekhail-motzer", 136),
+  reuse(urology, "mskcc-motzer", "heme-mskcc-motzer", 137),
+  reuse(generalSurgery, "milan", "heme-milan", 140),
+  reuse(orthopedics, "mirels", "heme-mirels", 141),
+  reuse(radiationOncology, "mgps", "heme-mgps", 142),
+  reuse(generalSurgery, "mrecist", "heme-mrecist", 143),
+  reuse(radiationOncology, "mm-diagnostic", "heme-mm-diagnostic", 144),
+  reuse(radiationOncology, "mm-response", "heme-mm-response", 146),
+  reuse(urology, "eau-mibc-metastatic", "heme-eau-mibc-metastatic", 147),
+  reuse(allergy, "mars", "heme-mars", 148),
+  reuse(pathology, "mipss70", "heme-mipss70", 149),
+  reuse(pathology, "mysec-pm", "heme-mysec-pm", 150),
+  reuse(pathology, "nccn-ipi", "heme-nccn-ipi", 152),
+  reuse(obgyn, "sgo-neoadjuvant-ovarian", "heme-sgo-neoadjuvant-ovarian", 153),
+  reuse(transfusion, "neonatal-partial-exchange", "heme-neonatal-partial-exchange", 154),
+  reuse(generalSurgery, "fistula-risk", "heme-fistula-risk", 156),
+  reuse(tools, "peld", "heme-peld", 157),
+  reuse(transfusion, "pbsc-collection", "heme-pbsc-collection", 158),
+  reuse(gastroenterology, "ibs-c-pharmacologic-aga", "heme-ibs-c-pharmacologic-aga", 159),
+  reuse(gastroenterology, "ibs-d-pharmacologic-aga", "heme-ibs-d-pharmacologic-aga", 160),
+  reuse(transfusion, "plasma-dose", "heme-plasma-dose", 161),
+  reuse(obgyn, "astro-endometrial", "heme-astro-endometrial", 164),
+  reuse(radiationOncology, "pancreatic-curable", "heme-pancreatic-curable", 165),
+  reuse(radiationOncology, "prognostic-index-crp-wbc", "heme-prognostic-index-crp-wbc", 167),
+  reuse(urology, "psa-doubling-time", "heme-psa-doubling-time", 169),
+  reuse(transfusion, "rbc-units-screen", "heme-rbc-units-screen", 171),
+  reuse(tools, "rebound-bilirubin", "heme-rebound-bilirubin", 173),
+  reuse(urology, "renal-nephrometry", "heme-renal-nephrometry", 174),
+  reuse(pulmonology, "riete-bleeding", "heme-riete-bleeding", 180),
+  reuse(obgyn, "rmi-ovarian", "heme-rmi-ovarian", 181),
+  reuse(radiationOncology, "myeloma-bone-agents", "heme-myeloma-bone-agents", 182),
+  reuse(tools, "scorma", "heme-scorma", 184),
+  reuse(obgyn, "acp-breast-screening", "heme-acp-breast-screening", 185),
+  reuse(dermatology, "slnb-melanoma", "heme-slnb-melanoma", 186),
+  reuse(palliative, "scorten", "heme-scorten", 188),
+  reuse(transfusion, "sickle-rbc-exchange", "heme-sickle-rbc-exchange", 189),
+  reuse(palliative, "sokal", "heme-sokal", 190),
+  reuse(rehab, "sins", "heme-sins", 191),
+  reuse(urology, "ssign", "heme-ssign", 192),
+  reuse(radiationOncology, "sbrt-early-nsclc", "heme-sbrt-early-nsclc", 193),
+  reuse(generalSurgery, "tash", "heme-tash", 196),
+  reuse(transfusion, "plasmapheresis", "heme-plasmapheresis", 197),
+  reuse(gastroenterology, "tsat", "heme-tsat", 200),
+  reuse(gastroenterology, "hcc-treatment-aasld", "heme-hcc-treatment-aasld", 201),
+  reuse(pathology, "mesothelioma-treatment", "heme-mesothelioma-treatment", 202),
+  reuse(radiationOncology, "myeloma-treatment", "heme-myeloma-treatment", 203),
+  reuse(radiationOncology, "myeloma-treatment", "heme-myeloma-treatment-living", 204),
+  reuse(radiationOncology, "sclc-treatment", "heme-sclc-treatment", 205),
+  reuse(urology, "uiss", "heme-uiss", 206),
+  reuse(urology, "ucsf-capra", "heme-ucsf-capra", 207),
+  reuse(obgyn, "vaco", "heme-vaco", 208),
+  reuse(radiology, "villalta", "heme-villalta", 209),
+  reuse(pulmonology, "vte-bleed", "heme-vte-bleed", 210),
+  reuse(pathology, "who-pv", "heme-who-pv", 211)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Rheumatology tools; shared tools are reused under a rheum- prefix. */
+const AX_FEAT = ["ibp", "arth", "enth", "uv", "dact", "pso", "ibd", "nsaid", "fh", "crp"];
+
+const rheumatology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "asas-axial-spa", number: 24, name: "ASAS Criteria for Axial Spondyloarthritis (SpA)", purpose: "Classifies axial spondyloarthritis in chronic back pain", kind: "score",
+    keywords: ["asas", "axial spondyloarthritis", "axspa", "ankylosing spondylitis", "nr-axspa", "sacroiliitis", "hla-b27", "back pain"],
+    fields: [chk("entry", "Entry: back pain ≥ 3 months with onset before age 45"), chk("img", "Sacroiliitis on imaging (active MRI inflammation or definite radiographic, modified New York)"), chk("b27", "HLA-B27 positive"),
+      chk("ibp", "Inflammatory back pain"), chk("arth", "Arthritis (past or present, physician-diagnosed)"), chk("enth", "Heel enthesitis (Achilles or plantar fascia)"), chk("uv", "Anterior uveitis (ophthalmologist-confirmed)"), chk("dact", "Dactylitis"), chk("pso", "Psoriasis"), chk("ibd", "Crohn's disease or ulcerative colitis"), chk("nsaid", "Good response to NSAIDs (24–48 h)"), chk("fh", "Family history of SpA"), chk("crp", "Elevated CRP (other causes excluded)")],
+    compute: (v) => {
+      if (!v.c("entry")) return res("Not applicable", "Entry criterion not met: needs back pain ≥ 3 months with onset before age 45.", "warn");
+      const f = cnt(v, AX_FEAT), img = v.c("img") && f + +v.c("b27") >= 1, clin = v.c("b27") && f >= 2;
+      if (!img && !clin) return res("Criteria not met", `Does not fulfil ASAS axial SpA classification (${f} SpA features besides HLA-B27).`, "warn");
+      return res("Criteria met", `Classified as axial SpA (${img && clin ? "imaging and clinical arms" : img ? "imaging arm" : "clinical arm"}). Sensitivity 82.9%, specificity 84.4%. Classification criteria, not a diagnostic test.`, "ok");
+    },
+    reference: "Rudwaleit M et al. Ann Rheum Dis 2009;68:777-83"
+  },
+  {
+    id: "asas-peripheral-spa", number: 25, name: "ASAS Criteria for Peripheral SpondyloArthritis (SpA)", purpose: "Classifies peripheral spondyloarthritis", kind: "score",
+    keywords: ["asas", "peripheral spondyloarthritis", "spa", "reactive arthritis", "enthesitis", "dactylitis", "psoriatic arthritis"],
+    fields: [sel("entry", "Entry feature", [["None", 0], ["Peripheral arthritis (lower limb and/or asymmetric)", 1], ["Enthesitis", 2], ["Dactylitis", 3]]),
+      chk("uv", "Group A: uveitis"), chk("pso", "Group A: psoriasis"), chk("ibd", "Group A: Crohn's disease or ulcerative colitis"), chk("inf", "Group A: urethritis/cervicitis or diarrhoea within 1 month before"), chk("b27", "Group A: HLA-B27 positive"), chk("img", "Group A: sacroiliitis on imaging"),
+      chk("arth", "Group B: arthritis (in addition to the entry feature)"), chk("enth", "Group B: enthesitis (in addition)"), chk("dact", "Group B: dactylitis (in addition)"), chk("ibp", "Group B: inflammatory back pain ever"), chk("fh", "Group B: family history of SpA")],
+    compute: (v) => {
+      const e = v.s("entry");
+      if (!fin(e)) return null;
+      if (e === 0) return res("Not applicable", "Needs peripheral arthritis, enthesitis or dactylitis as the entry feature.", "warn");
+      const own = ["", "arth", "enth", "dact"][e];
+      const a = cnt(v, ["uv", "pso", "ibd", "inf", "b27", "img"]), b = cnt(v, ["arth", "enth", "dact", "ibp", "fh"].filter((k) => k !== own));
+      if (a < 1 && b < 2) return res("Criteria not met", `Group A ${a}, group B ${b}: does not fulfil ASAS peripheral SpA classification.`, "warn");
+      return res("Criteria met", `Classified as peripheral SpA (${a >= 1 && b >= 2 ? "group A and group B" : a >= 1 ? "group A" : "group B"}). Sensitivity 77.8%, specificity 82.2%.`, "ok");
+    },
+    reference: "Rudwaleit M et al. Ann Rheum Dis 2011;70:25-31"
+  },
+  reuse(tools, "steroid-conversion", "rheum-steroid-conversion", 1),
+  reuse(allergy, "hscore", "rheum-hscore", 2),
+  reuse(allergy, "sledai-2k", "rheum-sledai-2k", 3),
+  reuse(orthopedics, "das28-crp", "rheum-das28-crp", 4),
+  reuse(orthopedics, "das28-esr", "rheum-das28-esr", 5),
+  reuse(rehab, "berg-balance", "rheum-berg-balance", 6),
+  reuse(orthopedics, "acr-eular-ra", "rheum-acr-eular-ra", 7),
+  reuse(neurology, "six-mwd", "rheum-six-mwd", 8),
+  reuse(orthopedics, "cdai-ra", "rheum-cdai-ra", 9),
+  reuse(ophthalmology, "hydroxychloroquine-dose", "rheum-hydroxychloroquine-dose", 10),
+  reuse(orthopedics, "age-adjusted-esr-crp", "rheum-age-adjusted-esr-crp", 11),
+  reuse(orthopedics, "asdas-crp", "rheum-asdas-crp", 12),
+  reuse(allergy, "slicc-2012", "rheum-slicc-2012", 13),
+  reuse(orthopedics, "acr-eular-gout", "rheum-acr-eular-gout", 14),
+  reuse(gastroenterology, "simplified-aih", "rheum-simplified-aih", 15),
+  reuse(neurology, "jones-arf", "rheum-jones-arf", 16),
+  reuse(orthopedics, "acute-gout-rule", "rheum-acute-gout-rule", 17),
+  reuse(orthopedics, "sdai-ra", "rheum-sdai-ra", 18),
+  reuse(neurology, "cts-6", "rheum-cts-6", 19),
+  reuse(orthopedics, "caspar", "rheum-caspar", 20),
+  reuse(palliative, "pmr-acr-eular", "rheum-pmr-acr-eular", 21),
+  reuse(ophthalmology, "sjogren-acr-eular", "rheum-sjogren-acr-eular", 22),
+  reuse(orthopedics, "asdas-esr", "rheum-asdas-esr", 23),
+  reuse(orthopedics, "leiden-ua", "rheum-leiden-ua", 26),
+  reuse(orthopedics, "pas-ra", "rheum-pas-ra", 27),
+  reuse(orthopedics, "pas2-ra", "rheum-pas2-ra", 28),
+  reuse(orthopedics, "axspa-treatment", "rheum-axspa-treatment", 29),
+  reuse(orthopedics, "psa-treatment", "rheum-psa-treatment", 30),
+  reuse(orthopedics, "ra-treatment", "rheum-ra-treatment", 31)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Vascular Surgery tools; shared tools are reused under a vasc- prefix. */
+// WIfI grid: [ischemia][wound] = four cells (fI 0-3), each "amputation risk/revascularization benefit".
+const WIFI = [
+  ["VL/VL VL/VL L/VL M/VL", "VL/VL VL/VL L/VL M/VL", "L/VL L/VL M/VL H/VL", "M/VL M/VL H/VL H/VL"],
+  ["VL/VL L/L M/L H/M", "VL/L L/M M/M H/M", "M/M M/M H/H H/H", "H/M H/M H/M H/H"],
+  ["L/L L/L M/M H/M", "L/M M/H H/H H/H", "M/H H/H H/H H/H", "H/H H/H H/H H/H"],
+  ["L/M M/H M/H H/H", "M/H M/H H/H H/H", "H/H H/H H/H H/H", "H/H H/H H/H H/H"],
+].map((i) => i.map((w) => w.split(" ")));
+const WIFI_WORD: Record<string, string> = { VL: "very low", L: "low", M: "moderate", H: "high" };
+
+const vascularSurgery: Omit<Tool, "specialty">[] = ([
+  {
+    id: "wifi", number: 15, name: "Wound, Ischemia, foot Infection (WIfI) Classification", purpose: "Limb threat severity in lower extremity disease", kind: "score",
+    keywords: ["wifi", "svs", "limb threat", "clti", "critical limb ischemia", "diabetic foot", "amputation", "revascularization", "abi", "toe pressure"],
+    fields: [
+      sel("ul", "Ulcer", [["No ulcer", 0], ["Small, shallow ulcer; no exposed bone (unless distal phalanx)", 1], ["Deeper ulcer with exposed bone, joint or tendon; or shallow heel ulcer", 2], ["Extensive deep forefoot/midfoot ulcer, or deep full-thickness heel ulcer", 3]]),
+      sel("ga", "Gangrene", [["None", 0], ["None, or limited to distal phalanx", 1], ["Limited to digits", 2], ["Extensive forefoot/midfoot, or full-thickness heel necrosis", 3]]),
+      sel("im", "Ischemia measure", [["ABI", 0], ["Ankle systolic pressure (mmHg)", 1], ["Toe pressure or TcPO₂ (mmHg)", 2]]),
+      num("iv", "Ischemia value"),
+      sel("fi", "Foot infection (IDSA/PEDIS)", [["Uninfected", 0], ["Mild: skin/subcutaneous only, erythema ≤ 2 cm", 1], ["Moderate: erythema > 2 cm or deeper tissue, no SIRS", 2], ["Severe: local infection with ≥ 2 SIRS signs", 3]]),
+      chk("unsalv", "Unsalvageable foot (clinical stage 5)", 0)],
+    compute: (v) => {
+      const m = v.s("im"), x = v.n("iv");
+      if (!v.allSelected() || !fin(x) || x < 0) return null;
+      const w = Math.max(v.s("ul"), v.s("ga")), fi = v.s("fi");
+      const i = m === 0 ? (x >= 0.8 ? 0 : x >= 0.6 ? 1 : x >= 0.4 ? 2 : 3) : m === 1 ? (x > 100 ? 0 : x >= 70 ? 1 : x >= 50 ? 2 : 3) : x >= 60 ? 0 : x >= 40 ? 1 : x >= 30 ? 2 : 3;
+      const [amp, rev] = WIFI[i][w][fi].split("/"), code = `W${w} I${i} fI${fi}`;
+      if (v.c("unsalv")) return res(`${code} · Stage 5`, "Unsalvageable foot (clinical judgement).", "danger");
+      const stage = ["VL", "L", "M", "H"].indexOf(amp) + 1;
+      const note = stage === 1 ? "Rarely needs revascularization; risk-factor control, off-loading and wound care." : stage === 4 ? "High amputation risk: urgent evaluation for revascularization." : "Revascularization may be warranted with major tissue loss, failed healing or a significant perfusion deficit; obtain vascular imaging if a candidate.";
+      return res(`${code} · Stage ${stage}`, `1-year amputation risk ${WIFI_WORD[amp]}; revascularization benefit ${WIFI_WORD[rev]}. ${note}${m === 0 && x >= 1.3 ? " ABI ≥ 1.3 suggests non-compressible vessels: use toe pressure or TcPO₂." : ""}`, stage === 1 ? "ok" : stage === 4 ? "danger" : "warn");
+    },
+    reference: "Mills JL Sr et al. J Vasc Surg 2014;59:220-34; Conte MS et al. J Vasc Surg 2019;69(6S):3S-125S"
+  },
+  {
+    id: "michigan-picc", number: 25, name: "Michigan Risk Score for PICC-Related Thrombosis", purpose: "DVT risk with PICC line", kind: "score",
+    keywords: ["michigan", "picc", "peripherally inserted central catheter", "dvt", "upper extremity dvt", "catheter thrombosis", "vte"],
+    fields: [chk("cvc", "Another central venous catheter present"), chk("wbc", "WBC > 12.0 ×10⁹/L"), sel("lum", "PICC lumens", [["1", 0], ["2", 1], ["3–4", 2]]), sel("vte", "History of VTE", [["Never", 0], ["Yes, > 30 days prior", 2], ["Yes, within 30 days", 3]]), chk("ca", "Active cancer", 3)],
+    compute: points([[0, "Class I: PICC-related VTE 0.9% (not risk-free).", "ok"], [2, "Class II: 1.6% (~2× class I).", "ok"], [4, "Class III: 2.7% (~3× class I); weigh PICC benefit against risk.", "warn"], [10, "Class IV: 4.7% (~8× class I); consider alternatives (CVC, port, tunnelled catheter).", "danger"]]),
+    reference: "Chopra V et al. J Thromb Haemost 2017;15:1951-62"
+  },
+  reuse(cardiothoracic, "caprini", "vasc-caprini", 1),
+  reuse(anesthesiology, "ariscat", "vasc-ariscat", 2),
+  reuse(palliative, "dasi", "vasc-dasi", 3),
+  reuse(cardiothoracic, "gupta-mica", "vasc-gupta-mica", 4),
+  reuse(palliative, "charlson", "vasc-charlson", 5),
+  reuse(anesthesiology, "opiate-conversion", "vasc-opiate-conversion", 6),
+  reuse(pulmonology, "age-adjusted-d-dimer", "vasc-age-adjusted-d-dimer", 7),
+  reuse(anesthesiology, "asa-ps", "vasc-asa-ps", 8),
+  reuse(neurosurgery, "aub-has2", "vasc-aub-has2", 9),
+  reuse(cardiothoracic, "add-rs", "vasc-add-rs", 10),
+  reuse(anesthesiology, "possum", "vasc-possum", 11),
+  reuse(anesthesiology, "apfel", "vasc-apfel", 12),
+  reuse(cardiothoracic, "hestia", "vasc-hestia", 13),
+  reuse(pulmonology, "improve-vte", "vasc-improve-vte", 14),
+  reuse(radiology, "villalta", "vasc-villalta", 17),
+  reuse(generalSurgery, "geneva-vte-prophylaxis", "vasc-geneva-vte-prophylaxis", 18),
+  reuse(radiology, "denver-bcvi", "vasc-denver-bcvi", 19),
+  reuse(cardiology, "cpes", "vasc-cpes", 20),
+  reuse(pulmonology, "improvedd", "vasc-improvedd", 21),
+  reuse(tools, "flacc", "vasc-flacc", 22),
+  reuse(urology, "periop-anticoagulation", "vasc-periop-anticoagulation", 24),
+  reuse(neurosurgery, "pons", "vasc-pons", 26)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Pain Management tools; shared tools are reused under a pain- prefix. */
+const painManagement: Omit<Tool, "specialty">[] = ([
+  {
+    id: "peg-scale", number: 16, name: "Pain, Enjoyment of Life and General Activity (PEG) Scale", purpose: "Chronic pain in primary care", kind: "score",
+    keywords: ["peg", "chronic pain", "pain interference", "enjoyment of life", "general activity", "primary care", "bpi"],
+    fields: [num("p", "Average pain, past week (0–10)"), num("e", "Interference with enjoyment of life (0–10)"), num("a", "Interference with general activity (0–10)")],
+    compute: (v) => {
+      const p = v.n("p"), e = v.n("e"), a = v.n("a");
+      if (!fin(p, e, a) || [p, e, a].some((x) => x < 0 || x > 10)) return null;
+      const s = (p + e + a) / 3;
+      return res(`PEG ${r(s, 1).toFixed(1)}`, `Pain ${p}, enjoyment ${e}, activity ${a}. No fixed bands; higher means more pain and interference. Track over time: a 1–2 point fall from baseline is clinically meaningful.`, s < 4 ? "ok" : s < 7 ? "warn" : "danger");
+    },
+    reference: "Krebs EE et al. J Gen Intern Med 2009;24:733-8"
+  },
+  reuse(toxicology, "mme", "pain-mme", 1),
+  reuse(neurology, "barthel", "pain-barthel", 2),
+  reuse(anesthesiology, "opiate-conversion", "pain-opiate-conversion", 3),
+  reuse(palliative, "cows", "pain-cows", 4),
+  reuse(anesthesiology, "local-anesthetic-dose", "pain-local-anesthetic-dose", 5),
+  reuse(rehab, "sins", "pain-sins", 6),
+  reuse(sleep, "cage", "pain-cage", 7),
+  reuse(plasticSurgery, "braden", "pain-braden", 8),
+  reuse(toxicology, "ort", "pain-ort", 9),
+  reuse(palliative, "painad", "pain-painad", 10),
+  reuse(palliative, "rdos", "pain-rdos", 11),
+  reuse(neurology, "midas", "pain-midas", 12),
+  reuse(tools, "flacc", "pain-flacc", 13),
+  reuse(neurology, "bps", "pain-bps", 14),
+  reuse(palliative, "abbey-pain", "pain-abbey-pain", 15),
+  reuse(palliative, "nvps", "pain-nvps", 17),
+  reuse(neurology, "neuropathic-pain-scale", "pain-neuropathic-pain-scale", 18),
+  reuse(anesthesiology, "comm", "pain-comm", 19),
+  reuse(toxicology, "ort-oud", "pain-ort-oud", 20),
+  reuse(toxicology, "dire", "pain-dire", 21),
+  reuse(sports, "ndi", "pain-ndi", 22),
+  reuse(tools, "bops", "pain-bops", 24),
+  reuse(tools, "cheops", "pain-cheops", 25)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Clinical Nutrition tools; shared tools are reused under a nutr- prefix. */
+const clinicalNutrition: Omit<Tool, "specialty">[] = ([
+  {
+    id: "waist-hip-ratio", number: 5, name: "Waist-to-Hip Ratio", purpose: "Assesses abdominal adiposity", kind: "calculator",
+    keywords: ["waist-to-hip ratio", "whr", "waist", "hip", "abdominal obesity", "central adiposity", "who"],
+    fields: [sex, num("w", "Waist circumference", "cm"), num("h", "Hip circumference", "cm")],
+    compute: (v) => {
+      const w = v.n("w"), h = v.n("h"), m = v.s("sex") === 1;
+      if (!v.allSelected() || !ok(w, h)) return null;
+      const x = w / h, cut = m ? 0.9 : 0.85, wc = m ? 102 : 88;
+      const err = x < 0.5 || x > 1.5 ? " Ratio outside 0.5–1.5: check the measurements." : "";
+      const waist = w >= wc ? ` Waist ≥ ${wc} cm also indicates substantially increased risk.` : "";
+      return x >= cut
+        ? res(`WHR ${r(x, 2).toFixed(2)}`, `≥ ${cut}: abdominal obesity; substantially increased metabolic and cardiovascular risk.${waist}${err}`, "danger")
+        : res(`WHR ${r(x, 2).toFixed(2)}`, `< ${cut}: risk not increased by fat distribution.${waist}${err}`, waist ? "warn" : "ok");
+    },
+    reference: "WHO Expert Consultation on Waist Circumference and Waist-Hip Ratio, 2008 (published 2011)"
+  },
+  {
+    id: "idf-dar", number: 10, name: "IDF-DAR Fasting Risk Assessment", purpose: "Ramadan fasting risk in diabetes", kind: "score",
+    keywords: ["idf-dar", "ramadan", "fasting", "diabetes", "hypoglycemia", "dar", "religious fasting"],
+    fields: [
+      sel("type", "Diabetes type", [["Type 2", 0], ["Type 1", 1]]),
+      sel("dur", "Years since diagnosis", [["< 10 years", 0], ["≥ 10 years", 1]]),
+      sel("hypo", "Hypoglycaemia", [["None", 0], ["< 1 time/week", 1], ["Multiple times/week", 3.5], ["Recent severe hypoglycaemia", 5.5], ["Hypoglycaemia unawareness", 6.5]]),
+      sel("a1c", "HbA1c", [["< 7.5%", 0], ["7.5–9%", 1], ["> 9%", 2]]),
+      sel("tx", "Treatment", [["Other therapy without SU or insulin", 0], ["Gliclazide/MR, glimepiride or repaglinide", 0.5], ["Glibenclamide", 1], ["Basal insulin", 1.5], ["Once-daily mixed insulin", 2], ["Basal-bolus or insulin pump", 2.5], ["Multiple daily mixed insulin", 3]]),
+      sel("smbg", "Self-monitoring of glucose", [["Done as indicated", 0], ["Indicated but suboptimal", 1], ["Indicated but not done", 2]]),
+      sel("acute", "DKA / HHS", [["None", 0], ["In last 12 months", 1], ["In last 6 months", 2], ["In last 3 months", 3]]),
+      sel("mvd", "Macrovascular disease", [["None", 0], ["Stable", 2], ["Unstable", 6.5]]),
+      sel("egfr", "eGFR (mL/min)", [["> 60", 0], ["45–60", 2], ["30–45", 4], ["< 30", 6.5]]),
+      sel("preg", "Pregnancy", [["Not pregnant", 0], ["Pregnant, within targets", 3.5], ["Pregnant, not within targets", 6.5]]),
+      sel("frail", "Frailty and cognition", [["None", 0], ["> 70 years with no home support", 3.5], ["Impaired cognition or frail", 6.5]]),
+      sel("labor", "Physical labour", [["None", 0], ["Moderately intense", 2], ["Highly intense", 4]]),
+      sel("prev", "Previous Ramadan experience", [["Positive", 0], ["Negative (broke fast ≥ 2 days for diabetes)", 1]]),
+      sel("hours", "Fasting hours", [["< 16 h", 0], ["≥ 16 h", 1]])],
+    compute: points([[3, "Low risk: fasting is probably safe. Teach hypo/hyperglycaemia symptoms, check glucose while fasting, break the fast for any hypoglycaemia.", "ok"], [6, "Moderate risk: fasting safety is uncertain. Adjust treatment, monitor glucose during fasting hours, break the fast for hypoglycaemia.", "warn"], [51, "High risk: fasting is probably unsafe. Fasting remains the patient's choice; if they fast, adjust treatment and monitor closely.", "danger"]]),
+    reference: "Hassanein M et al. Diabetes Res Clin Pract 2022;185:109185; Ibrahim M et al. BMJ Open Diabetes Res Care 2020;8:e001248"
+  },
+  {
+    id: "body-roundness-index", number: 11, name: "Body Roundness Index (BRI)", purpose: "Estimates body fat and visceral fat", kind: "calculator",
+    keywords: ["bri", "body roundness index", "visceral fat", "body fat", "waist", "obesity", "mortality"],
+    fields: [num("w", "Waist circumference", "cm"), num("h", "Height", "cm")],
+    compute: (v) => {
+      const w = v.n("w") / 100, h = v.n("h") / 100;
+      if (!ok(w, h)) return null;
+      const e = 1 - Math.pow(w / (2 * Math.PI) / (0.5 * h), 2);
+      if (e <= 0) return res("Check inputs", "Waist ÷ π must be smaller than height.", "warn");
+      const x = 364.2 - 365.5 * Math.sqrt(e);
+      const [t, tone]: [string, Tone] = x < 3.41 ? ["< 3.41: 20-year mortality HR 0.57 vs reference; very low BRI is also linked with higher mortality over age 65.", "ok"] : x < 4.45 ? ["3.41–4.44: HR 0.81.", "ok"] : x < 5.46 ? ["4.45–5.45: HR 1.00 (reference).", "ok"] : x < 6.91 ? ["5.46–6.90: HR 1.48; more visceral fat, check lipids and glucose.", "warn"] : ["≥ 6.91: HR 1.62; high visceral fat, check lipids and glucose.", "danger"];
+      return res(`BRI ${r(x, 2).toFixed(2)}`, t, tone);
+    },
+    reference: "Thomas DM et al. Obesity 2013;21:2264-71; Zhang X et al. JAMA Netw Open 2024;7:e2415051"
+  },
+  {
+    id: "c-peptide-glucose-ratio", number: 12, name: "C-Peptide to Glucose Ratio", purpose: "Beta-cell secretory function", kind: "calculator",
+    keywords: ["c-peptide", "cgr", "beta cell", "insulin secretion", "type 1 diabetes", "insulin therapy"],
+    fields: [sel("st", "Measurement", [["Postprandial (~2 h after meal), C-peptide in ng/mL", 0], ["Fasting (8–12 h), C-peptide in pmol/L", 1]]), num("cp", "C-peptide"), num("glu", "Glucose", "mg/dL")],
+    compute: (v) => {
+      const cp = v.n("cp"), g = v.n("glu"), f = v.s("st") === 1;
+      if (!v.allSelected() || !ok(cp, g)) return null;
+      const x = f ? cp / g : (cp / g) * 100;
+      const warn = " Not reliable if eGFR < 60 (C-peptide falsely high in CKD).";
+      if (!f) return x < 2 ? res(`CGR ${r(x, 2).toFixed(2)}`, "< 2: loss of beta-cell function; insulin therapy needed." + warn, "danger") : res(`CGR ${r(x, 2).toFixed(2)}`, "≥ 2: preserved beta-cell function; insulin usually not needed." + warn, "ok");
+      return x < 2 ? res(`CGR ${r(x, 2).toFixed(2)}`, "< 2: insulin secretion deficit; insulin therapy needed." + warn, "danger")
+        : x <= 5 ? res(`CGR ${r(x, 2).toFixed(2)}`, "2–5: impaired insulin secretion; basal insulin plus other agents may suit." + warn, "warn")
+        : res(`CGR ${r(x, 2).toFixed(2)}`, "> 5: preserved insulin secretion; insulin usually not needed." + warn, "ok");
+    },
+    reference: "Saisho Y. Int J Mol Sci 2016;17:744; Fritsche A et al. Exp Clin Endocrinol Diabetes 2022;130:200-4"
+  },
+  {
+    id: "canrisk", number: 21, name: "CANRISK", purpose: "Screens for undiagnosed T2DM/prediabetes", kind: "score",
+    keywords: ["canrisk", "diabetes risk", "prediabetes", "type 2 diabetes", "screening", "canadian"],
+    fields: [
+      sel("age", "Age", [["18–44", 0], ["45–54", 7], ["55–64", 13], ["65–74", 15]]),
+      sel("sex", "Sex", [["Female", 0], ["Male", 6]]),
+      sel("bmi", "BMI", [["< 25", 0], ["25–29", 4], ["30–34", 9], ["≥ 35", 14]]),
+      sel("waist", "Waist at navel (men < 94 / 94–102 / > 102 cm; women < 80 / 80–88 / > 88 cm)", [["Low band", 0], ["Middle band", 4], ["High band", 6]]),
+      sel("act", "Active ≥ 30 min every day", [["Yes", 0], ["No", 1]]),
+      sel("veg", "Vegetables or fruit", [["Every day", 0], ["Not every day", 2]]),
+      sel("bp", "High blood pressure or on BP medicine", [["No / don't know", 0], ["Yes", 4]]),
+      sel("glu", "Ever had high blood sugar", [["No / don't know", 0], ["Yes", 14]]),
+      sel("baby", "Given birth to a baby ≥ 4.1 kg (9 lb)", [["No / not applicable", 0], ["Yes", 1]]),
+      sel("fh", "Family groups with diabetes (parents, siblings, children)", [["None", 0], ["One", 2], ["Two", 4], ["Three", 6], ["All four", 8]]),
+      sel("eth", "Ethnic group of parents (highest)", [["White", 0], ["Aboriginal", 3], ["Other non-white (Latin American, Arab, West Asian)", 3], ["Black (Afro-Caribbean)", 5], ["East Asian", 10], ["South Asian", 11]]),
+      sel("edu", "Highest education", [["University/college degree or some", 0], ["High school diploma", 1], ["Some high school or less", 5]])],
+    compute: points([[32, "Low to moderate (~1–17% 10-year risk): routine screening not recommended.", "ok"], [42, "High (~33%): HbA1c every 3–5 years.", "warn"], [87, "Very high (~50%): HbA1c every year.", "danger"]]),
+    reference: "Kaczorowski J et al. Can J Diabetes 2009;33:381-5; Robinson CA et al. Chronic Dis Inj Can 2011;32:19-31; Pottie K et al. CMAJ 2012;184:1687-96"
+  },
+  reuse(cardiology, "friedewald", "nutr-friedewald", 1),
+  reuse(pedsCritical, "mentzer", "nutr-mentzer", 2),
+  reuse(cardiology, "sampson-ldl", "nutr-sampson-ldl", 3),
+  reuse(pharmacy, "gir", "nutr-gir", 4),
+  reuse(gastroenterology, "nrs-2002", "nutr-nrs-2002", 6),
+  reuse(tools, "basal-energy", "nutr-basal-energy", 7),
+  reuse(gastroenterology, "nutric", "nutr-nutric", 9),
+  reuse(anesthesiology, "fat-free-mass", "nutr-fat-free-mass", 14),
+  reuse(rehab, "dast-10", "nutr-dast-10", 15),
+  reuse(obgyn, "reid-colposcopic", "nutr-reid-colposcopic", 16),
+  reuse(cardiology, "mets-ir", "nutr-mets-ir", 17),
+  reuse(psychiatry, "scoff", "nutr-scoff", 18),
+  reuse(rehab, "bam", "nutr-bam", 19),
+  reuse(generalSurgery, "nri", "nutr-nri", 20),
+  reuse(tools, "crafft", "nutr-crafft", 22),
+  reuse(obgyn, "swede", "nutr-swede", 23),
+  reuse(psychiatry, "dds-17", "nutr-dds-17", 24),
+  reuse(neurosurgery, "pons", "nutr-pons", 25)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Nephrology tools; shared tools are reused under a neph- prefix. */
+const HIV_TDF = [1.4, 2.2, 3.6, 5.3, 7.6, 8.6, 10.9, 13.1, 19.4, 21.4], HIV_NO = [0.5, 0.3, 1.5, 1.9, 2.7, 4.1, 5.1, 8.7, 11.0, 16.4];
+const AKI_STEPS = "Find the cause (prerenal, intrarenal, postrenal), correct volume and blood pressure, stop nephrotoxins.";
+
+const nephrology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "free-water-deficit", number: 6, name: "Free Water Deficit in Hypernatremia", purpose: "Free water deficit", kind: "calculator",
+    keywords: ["free water deficit", "hypernatremia", "sodium", "tbw", "total body water", "d5w", "dehydration"],
+    fields: [sex, sel("ag", "Age group", [["Child (< 18)", 0], ["Adult (18–64)", 1], ["Elderly (≥ 65)", 2]]), num("w", "Weight", "kg"), num("na", "Serum sodium", "mEq/L"), num("t", "Desired sodium (blank = 140)", "mEq/L")],
+    compute: (v) => {
+      const w = v.n("w"), na = v.n("na"), t = Number.isFinite(v.n("t")) ? v.n("t") : 140;
+      if (!v.allSelected() || !ok(w, na, t)) return null;
+      const m = v.s("sex") === 1, ag = v.s("ag"), f = ag === 0 ? 0.6 : ag === 1 ? (m ? 0.6 : 0.5) : m ? 0.5 : 0.45;
+      const d = Math.max(0, f * w * (na / t - 1));
+      return d === 0 ? res("No free water deficit", `Sodium is at or below the target of ${t} mEq/L.`, "ok")
+        : res(`${r(d, 1).toFixed(1)} L free water`, `TBW ${r(f * w, 1)} L (${f} × weight). Lower sodium by no more than 10 mEq/L in 24 h; correct volume depletion with isotonic fluid first.`, "warn");
+    },
+    reference: "Adrogué HJ, Madias NE. N Engl J Med 2000;342:1493-9"
+  },
+  {
+    id: "bun-creatinine-ratio", number: 13, name: "BUN Creatinine Ratio", purpose: "Renal function (prerenal vs other causes)", kind: "calculator",
+    keywords: ["bun creatinine ratio", "bun/cr", "urea", "prerenal", "azotemia", "aki"],
+    fields: [num("bun", "BUN", "mg/dL"), num("cr", "Creatinine", "mg/dL")],
+    compute: (v) => {
+      const b = v.n("bun"), c = v.n("cr");
+      if (!ok(b, c)) return null;
+      const x = b / c, val = `Ratio ${r(x, 1).toFixed(1)}`;
+      return x > 20 ? res(val, "> 20: suggests prerenal azotemia (also GI bleed, high protein intake, steroids, catabolism).", "warn")
+        : x < 10 ? res(val, "< 10: intrinsic renal disease, liver disease, low protein intake or rhabdomyolysis.", "warn")
+        : res(val, "10–20: normal. Do not judge kidney health on the ratio alone.", "ok");
+    },
+    reference: "MDCalc BUN Creatinine Ratio"
+  },
+  {
+    id: "feurea", number: 14, name: "Fractional Excretion of Urea (FEUrea)", purpose: "Prerenal vs ATN on diuretics", kind: "calculator",
+    keywords: ["feurea", "fractional excretion of urea", "prerenal", "atn", "diuretics", "aki"],
+    fields: [num("su", "Serum urea / BUN"), num("sc", "Serum creatinine"), num("uu", "Urine urea (same unit)"), num("uc", "Urine creatinine (same unit)")],
+    compute: (v) => {
+      const su = v.n("su"), sc = v.n("sc"), uu = v.n("uu"), uc = v.n("uc");
+      if (!ok(su, sc, uu, uc)) return null;
+      const x = (sc * uu) / (su * uc) * 100, val = `FEUrea ${r(x, 1).toFixed(1)}%`;
+      return x <= 35 ? res(val, "≤ 35%: prerenal azotemia more likely; restore effective circulating volume.", "warn")
+        : x <= 50 ? res(val, "35–50%: indeterminate.", "warn")
+        : res(val, "> 50%: intrinsic renal disease (e.g. ATN) more likely; treat the cause, stop nephrotoxins. Rule out obstruction.", "danger");
+    },
+    reference: "Carvounis CP et al. Kidney Int 2002;62:2223-9"
+  },
+  {
+    id: "akin", number: 25, name: "AKIN Classification for Acute Kidney Injury (AKI)", purpose: "AKI severity", kind: "score",
+    keywords: ["akin", "aki", "acute kidney injury", "creatinine", "urine output", "staging"],
+    fields: [chk("d1", "Definition: creatinine rise ≥ 0.3 mg/dL within 48 h"), chk("d2", "Definition: creatinine rise ≥ 1.5× baseline within 48 h"), chk("d3", "Definition: urine output < 0.5 mL/kg/h for > 6 h"),
+      sel("cr", "Creatinine", [["Normal or < 1.5×", 0], ["Rise ≥ 0.3 mg/dL or 1.5–2×", 1], ["> 2–3×", 2], ["> 3×, or ≥ 4.0 mg/dL with acute rise ≥ 0.5", 3]]),
+      sel("uo", "Urine output", [["≥ 0.5 mL/kg/h", 0], ["< 0.5 for > 6 h", 1], ["< 0.5 for > 12 h", 2], ["< 0.3 for ≥ 24 h or anuria 12 h", 3]]),
+      chk("rrt", "On renal replacement therapy", 0)],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      if (!cnt(v, ["d1", "d2", "d3"])) return res("Not AKI by AKIN", "No AKIN definition criterion met.", "ok");
+      const s = v.c("rrt") ? 3 : Math.max(v.s("cr"), v.s("uo"), 1);
+      return res(`AKIN stage ${s}`, AKI_STEPS, s === 1 ? "warn" : "danger");
+    },
+    reference: "Mehta RL et al. Crit Care 2007;11:R31"
+  },
+  {
+    id: "ain-risk", number: 27, name: "Acute Interstitial Nephritis (AIN) Risk Calculator", purpose: "Likelihood of AIN", kind: "calculator",
+    keywords: ["ain", "acute interstitial nephritis", "kidney biopsy", "aki", "drug-induced"],
+    fields: [num("cr", "Creatinine", "mg/dL"), num("bun", "BUN", "mg/dL"), num("sg", "Urine specific gravity (e.g. 1.010)"), sel("pr", "Urine dipstick protein", [["1+ or lower", 1], ["2+ or higher", 0]]), num("prev", "Local AIN prevalence among biopsies (blank = 0.23)")],
+    compute: (v) => {
+      const cr = v.n("cr"), bun = v.n("bun"), sg = v.n("sg"), p = Number.isFinite(v.n("prev")) ? v.n("prev") : 0.23;
+      if (!v.allSelected() || !ok(cr, bun, sg, p) || p >= 1 || sg < 1) return null;
+      const x = 0.8367518 * Math.log(cr) - 0.9181938 * Math.log(bun / cr) - 0.0501203 * 1000 * (sg - 1) + 0.9360127 * v.s("pr") + 0.770398 + Math.log(p / 0.23);
+      const pr = lg(x);
+      return res(`${pct(pr)} probability of AIN`, `${pr < 25 ? "Lower probability: look for other causes." : "AIN possible: consider kidney biopsy."} No fixed cut-offs; use only when a biopsy is being considered.`, pr < 25 ? "ok" : pr < 50 ? "warn" : "danger");
+    },
+    reference: "Moledina DG et al. Nephrol Dial Transplant 2022;37:2214-22"
+  },
+  {
+    id: "ckd-hiv", number: 31, name: "CKD Prediction in HIV+ Patients", purpose: "5-year CKD risk in HIV", kind: "score",
+    keywords: ["hiv", "ckd", "chronic kidney disease", "tenofovir", "tdf", "scherzer"],
+    fields: [sel("age", "Age", [["19–39", 0], ["40–49", 2], ["50–59", 4], ["60–90", 6]]), chk("glu", "Glucose > 140 mg/dL", 2), chk("sbp", "Systolic BP > 140 mmHg"), chk("htn", "Hypertension", 2), chk("tg", "Triglycerides > 200 mg/dL"), chk("prot", "Proteinuria", 2), chk("cd4", "CD4 < 200 cells/µL"), sel("tdf", "Tenofovir (TDF) use", [["No", 0], ["Yes", 0]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), tdf = v.raw("tdf") === "1";
+      const risk = (tdf ? HIV_TDF : HIV_NO)[Math.min(9, s)];
+      return res(`${s} points`, `5-year CKD risk ${risk}% ${tdf ? "on" : "without"} tenofovir.${s === 0 ? " Low risk: good tenofovir candidate." : s >= 9 ? " High risk: avoid tenofovir." : ""}`, s <= 2 ? "ok" : s <= 8 ? "warn" : "danger");
+    },
+    reference: "Scherzer R et al. AIDS 2012;26:867-75"
+  },
+  {
+    id: "imcd", number: 35, name: "iMCD Diagnostic Criteria", purpose: "Diagnoses iMCD and subtypes", kind: "score",
+    keywords: ["imcd", "castleman", "idiopathic multicentric castleman disease", "cdcn", "lymphadenopathy", "hhv-8"],
+    fields: [chk("m1", "Major: histopathology consistent with iMCD"), chk("m2", "Major: lymphadenopathy ≥ 1 cm in ≥ 2 stations"),
+      chk("l1", "Lab: CRP > 10 mg/L or ESR > 15 mm/h"), chk("l2", "Lab: anaemia (Hb < 12.5 male, < 11.5 female)"), chk("l3", "Lab: platelets < 150 or > 400 ×10⁹/L"), chk("l4", "Lab: albumin < 3.5 g/dL"), chk("l5", "Lab: eGFR < 60 or proteinuria"), chk("l6", "Lab: polyclonal hypergammaglobulinaemia (> 1,700 mg/dL)"),
+      chk("c1", "Clinical: constitutional symptoms"), chk("c2", "Clinical: hepatomegaly and/or splenomegaly"), chk("c3", "Clinical: fluid accumulation"), chk("c4", "Clinical: eruptive cherry haemangiomas or violaceous papules"), chk("c5", "Clinical: lymphocytic interstitial pneumonitis"),
+      chk("ex", "Exclusion present (HHV-8, EBV-LPD, HIV, other infection, autoimmune disease or malignancy)"),
+      chk("s1", "Severity: ECOG ≥ 2"), chk("s2", "Severity: eGFR < 30 or creatinine > 3.0"), chk("s3", "Severity: anasarca or effusions"), chk("s4", "Severity: Hb ≤ 8.0 g/dL"), chk("s5", "Severity: pulmonary involvement with dyspnoea")],
+    compute: (v) => {
+      if (v.c("ex")) return res("Not iMCD", "An exclusion criterion is present.", "warn");
+      const lab = cnt(v, ["l1", "l2", "l3", "l4", "l5", "l6"]), minor = lab + cnt(v, ["c1", "c2", "c3", "c4", "c5"]);
+      if (!(v.c("m1") && v.c("m2"))) return res("Criteria not met", "Both major criteria are required.", "warn");
+      if (minor < 2 || lab < 1) return res("Criteria not met", `Major criteria met, but needs ≥ 2 minor criteria with ≥ 1 laboratory (${minor} minor, ${lab} laboratory).`, "warn");
+      const sev = cnt(v, ["s1", "s2", "s3", "s4", "s5"]);
+      return res("Meets iMCD criteria", `${minor} minor criteria (${lab} laboratory). ${sev >= 2 ? "Severe iMCD (≥ 2 severity features)." : "Non-severe iMCD."}`, sev >= 2 ? "danger" : "ok");
+    },
+    reference: "Fajgenbaum DC et al. Blood 2017;129:1646-57; van Rhee F et al. Blood 2018;132:2115-24"
+  },
+  {
+    id: "kfre", number: 39, name: "Kidney Failure Risk Calculator", purpose: "Progression to kidney failure in CKD (KFRE, 8-variable)", kind: "calculator",
+    keywords: ["kfre", "kidney failure risk equation", "tangri", "ckd", "dialysis", "nephrology referral"],
+    fields: [num("age", "Age", "years"), sex, sel("reg", "Region", [["North America", 0.9096], ["Non-North America", 0.9245]]), num("egfr", "eGFR", "mL/min/1.73 m²"), num("acr", "Urine ACR", "mg/g"), num("alb", "Albumin", "g/dL"), num("phos", "Phosphorus", "mg/dL"), num("bic", "Bicarbonate", "mEq/L"), num("ca", "Calcium", "mg/dL")],
+    compute: (v) => {
+      const a = v.n("age"), e = v.n("egfr"), acr = v.n("acr"), al = v.n("alb"), ph = v.n("phos"), b = v.n("bic"), ca = v.n("ca");
+      if (!v.allSelected() || !ok(a, e, acr, al, ph, b, ca)) return null;
+      const lp = -0.1992 * (a / 10 - 7.036) + 0.1602 * (v.s("sex") - 0.5642) - 0.4919 * (e / 5 - 7.222) + 0.3364 * (Math.log(acr) - 5.137) - 0.3441 * (al - 3.997) + 0.2604 * (ph - 3.916) - 0.07354 * (b - 25.57) - 0.2228 * (ca - 9.355);
+      const p = 100 * (1 - Math.pow(v.s("reg"), Math.exp(lp)));
+      return res(`${pct(p)} 5-year kidney failure risk`, `${p > 5 ? "> 5%: nephrology referral; higher risk favours nephrologist-led care." : p > 3 ? "3–5%: consider nephrology referral." : "< 3%: lower risk; continue primary care management."}${e >= 60 ? " Validated for eGFR < 60." : ""}`, p > 5 ? "danger" : p > 3 ? "warn" : "ok");
+    },
+    reference: "Tangri N et al. JAMA 2011;305:1553-9; Tangri N et al. JAMA 2016;315:164-74"
+  },
+  {
+    id: "kegfr", number: 40, name: "Kinetic eGFR (keGFR)", purpose: "GFR with changing creatinine", kind: "calculator",
+    keywords: ["kegfr", "kinetic egfr", "aki", "changing creatinine", "non-steady state", "chen"],
+    fields: [sex, num("age", "Age", "years"), chk("blk", "Black race (MDRD term, optional)", 0), num("cb", "Baseline (steady-state) creatinine", "mg/dL"), num("c1", "First creatinine", "mg/dL"), num("c2", "Second creatinine", "mg/dL"), num("dt", "Hours between measurements", "h")],
+    compute: (v) => {
+      const age = v.n("age"), cb = v.n("cb"), c1 = v.n("c1"), c2 = v.n("c2"), dt = v.n("dt");
+      if (!v.allSelected() || !ok(age, cb, c1, c2, dt)) return null;
+      const base = 175 * Math.pow(cb, -1.154) * Math.pow(age, -0.203) * (v.s("sex") === 0 ? 0.742 : 1) * (v.c("blk") ? 1.212 : 1);
+      const mult = Math.min(1, Math.max(0, 1 - (24 * (c2 - c1)) / (dt * 1.5)));
+      const k = Math.round((cb * base / ((c1 + c2) / 2)) * mult);
+      return res(`keGFR ${k} mL/min`, `Baseline MDRD eGFR ${Math.round(base)}. ${k <= 30 ? "≤ 30: 90% specific for AKI in one study." : "Estimate while creatinine is not at steady state."}`, k <= 30 ? "danger" : k < 60 ? "warn" : "ok");
+    },
+    reference: "Chen S. J Am Soc Nephrol 2013;24:877-88; O'Sullivan ED, Doyle A. BMC Nephrol 2017;18:2"
+  },
+  {
+    id: "mcmahon", number: 44, name: "McMahon Score for Rhabdomyolysis", purpose: "Mortality/AKI needing RRT in rhabdomyolysis", kind: "score",
+    keywords: ["mcmahon", "rhabdomyolysis", "cpk", "ck", "rrt", "aki", "dialysis"],
+    fields: [sel("age", "Age", [["≤ 50", 0], ["51–70", 1.5], ["71–80", 2.5], ["> 80", 3]]), sel("sex", "Sex", [["Male", 0], ["Female", 1]]), sel("cr", "Initial creatinine", [["< 1.4 mg/dL", 0], ["1.4–2.2", 1.5], ["> 2.2", 3]]), chk("ca", "Initial calcium < 7.5 mg/dL", 2), chk("ck", "Initial CPK > 40,000 U/L", 2), sel("cause", "Cause: seizures, syncope, exercise, statins or myositis", [["Yes", 0], ["No (other cause)", 3]]), sel("ph", "Initial phosphate", [["< 4.0 mg/dL", 0], ["4.0–5.4", 1.5], ["> 5.4", 3]]), chk("bic", "Initial bicarbonate < 19 mEq/L", 2)],
+    compute: points([[5.5, "< 6 low risk: ~3% death or AKI needing RRT; usual care.", "ok"], [9.5, "≥ 6 not low risk: renal protective therapy, high-volume fluids to urine output 1–2 mL/kg/h.", "warn"], [21, "≥ 10: ~52% risk of death or RRT; renal protective therapy and close monitoring.", "danger"]]),
+    reference: "McMahon GM et al. JAMA Intern Med 2013;173:1821-8"
+  },
+  {
+    id: "rifle", number: 54, name: "RIFLE Criteria for AKI", purpose: "AKI severity", kind: "score",
+    keywords: ["rifle", "aki", "acute kidney injury", "risk injury failure", "creatinine", "urine output"],
+    fields: [sel("cr", "Creatinine", [["< 1.5× baseline", 0], ["1.5–2×", 1], ["> 2–3×", 2], ["> 3×, ≥ 4 mg/dL, or acute rise ≥ 0.5", 3]]), sel("gfr", "GFR fall from baseline", [["≤ 25%", 0], ["> 25%", 1], ["> 50%", 2], ["> 75%", 3]]), sel("uo", "Urine output", [["Normal", 0], ["< 0.5 mL/kg/h × 6 h", 1], ["< 0.5 mL/kg/h × 12 h", 2], ["< 0.3 mL/kg/h × 24 h or anuria × 12 h", 3]]), chk("loss", "Renal replacement therapy > 4 weeks", 0), chk("esrd", "Dialysis > 3 months", 0)],
+    compute: (v) => {
+      if (v.c("esrd")) return res("E: ESRD", "End-stage renal disease (dialysis > 3 months).", "danger");
+      if (v.c("loss")) return res("L: Loss", "Persistent AKI: renal replacement therapy > 4 weeks.", "danger");
+      if (!v.allSelected()) return null;
+      const cr = v.s("cr"), g = v.s("gfr"), uo = v.s("uo"), s = Math.max(cr, g, uo);
+      if (s === 0) return res("Does not meet RIFLE criteria", "No creatinine, GFR or urine output criterion met.", "ok");
+      const lab = s === 3 && uo === 3 && cr < 3 && g < 3 ? "F-O: Failure (oliguria)" : ["", "R: Risk", "I: Injury", "F: Failure"][s];
+      return res(lab, AKI_STEPS, s === 1 ? "warn" : "danger");
+    },
+    reference: "Bellomo R et al. Crit Care 2004;8:R204-12"
+  },
+  reuse(rehab, "cockcroft-gault", "neph-cockcroft-gault", 1),
+  reuse(pharmacy, "ckd-epi", "neph-ckd-epi", 2),
+  reuse(radiology, "mdrd-gfr", "neph-mdrd-gfr", 3),
+  reuse(generalSurgery, "child-pugh", "neph-child-pugh", 4),
+  reuse(tools, "maintenance-fluids", "neph-maintenance-fluids", 5),
+  reuse(generalSurgery, "meld-na-optn", "neph-meld-na-optn", 7),
+  reuse(generalSurgery, "fena", "neph-fena", 8),
+  reuse(toxicology, "anion-gap", "neph-anion-gap", 9),
+  reuse(toxicology, "serum-osmolality", "neph-serum-osmolality", 10),
+  reuse(tools, "sodium-correction-rate", "neph-sodium-correction-rate", 11),
+  reuse(toxicology, "abg-analyzer", "neph-abg-analyzer", 12),
+  reuse(generalSurgery, "meld", "neph-meld", 15),
+  reuse(neurology, "urine-protein-estimate", "neph-urine-protein-estimate", 16),
+  reuse(tools, "ckid-u25", "neph-ckid-u25", 17),
+  reuse(tools, "aap-hypertension", "neph-aap-hypertension", 18),
+  reuse(pedsCritical, "winters", "neph-winters", 19),
+  reuse(radiology, "mehran", "neph-mehran", 20),
+  reuse(gastroenterology, "tsat", "neph-tsat", 21),
+  reuse(gastroenterology, "bicarbonate-deficit", "neph-bicarbonate-deficit", 22),
+  reuse(tools, "bedside-schwartz", "neph-bedside-schwartz", 23),
+  reuse(pedsCritical, "sodium-deficit", "neph-sodium-deficit", 24),
+  reuse(urology, "leibovich-2018", "neph-leibovich-2018", 26),
+  reuse(urology, "body-fluid-balance", "neph-body-fluid-balance", 29),
+  reuse(urology, "fuhrman-grade", "neph-fuhrman-grade", 32),
+  reuse(radiationOncology, "hfa-icos-myeloma", "neph-hfa-icos-myeloma", 33),
+  reuse(radiationOncology, "hfa-icos-vegf", "neph-hfa-icos-vegf", 34),
+  reuse(urology, "imdc-heng", "neph-imdc-heng", 36),
+  reuse(allergy, "irae-nephritis", "neph-irae-nephritis", 37),
+  reuse(rehab, "katz-adl", "neph-katz-adl", 38),
+  reuse(urology, "licurse", "neph-licurse", 42),
+  reuse(urology, "small-renal-masses", "neph-small-renal-masses", 43),
+  reuse(urology, "aua-renal-mass", "neph-aua-renal-mass", 45),
+  reuse(urology, "mekhail-motzer", "neph-mekhail-motzer", 46),
+  reuse(urology, "mskcc-recurrence", "neph-mskcc-recurrence", 47),
+  reuse(urology, "mskcc-motzer", "neph-mskcc-motzer", 48),
+  reuse(cardiology, "nrpe", "neph-nrpe", 49),
+  reuse(generalSurgery, "nri", "neph-nri", 50),
+  reuse(tools, "ins-outs", "neph-ins-outs", 51),
+  reuse(toxicology, "phenytoin-correction", "neph-phenytoin-correction", 52),
+  reuse(urology, "renal-nephrometry", "neph-renal-nephrometry", 53),
+  reuse(urology, "ssign", "neph-ssign", 55),
+  reuse(urology, "stone-score-ureteral", "neph-stone-score-ureteral", 56),
+  reuse(pedsCritical, "ttkg", "neph-ttkg", 57),
+  reuse(urology, "uiss", "neph-uiss", 58),
+  reuse(tools, "urine-anion-gap", "neph-urine-anion-gap", 59),
+  reuse(anesthesiology, "vexus", "neph-vexus", 60),
+  reuse(tools, "vurx", "neph-vurx", 61)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Endocrinology tools; shared tools are reused under an endo- prefix. */
+const endocrinology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "bwps", number: 13, name: "Burch-Wartofsky Point Scale (BWPS) for Thyrotoxicosis", purpose: "Likelihood thyrotoxicosis is thyroid storm", kind: "score",
+    keywords: ["bwps", "burch-wartofsky", "thyroid storm", "thyrotoxicosis", "hyperthyroidism"],
+    fields: [sel("t", "Temperature", [["< 37.2 °C (< 99 °F)", 0], ["37.2–37.7 °C", 5], ["37.8–38.2 °C", 10], ["38.3–38.8 °C", 15], ["38.9–39.2 °C", 20], ["39.3–39.9 °C", 25], ["≥ 40.0 °C (≥ 104 °F)", 30]]),
+      sel("cns", "CNS effects", [["Absent", 0], ["Mild (agitation)", 10], ["Moderate (delirium, psychosis, extreme lethargy)", 20], ["Severe (seizures, coma)", 30]]),
+      sel("gi", "GI-hepatic dysfunction", [["Absent", 0], ["Moderate (diarrhoea, nausea/vomiting, abdominal pain)", 10], ["Severe (unexplained jaundice)", 20]]),
+      sel("hr", "Heart rate", [["< 90", 0], ["90–109", 5], ["110–119", 10], ["120–129", 15], ["130–139", 20], ["≥ 140", 25]]),
+      sel("chf", "Heart failure", [["Absent", 0], ["Mild (pedal oedema)", 5], ["Moderate (bibasilar rales)", 10], ["Severe (pulmonary oedema)", 15]]),
+      chk("af", "Atrial fibrillation", 10), chk("pe", "Precipitating event", 10)],
+    compute: points([[24, "< 25: thyroid storm unlikely.", "ok"], [44, "25–44: suggests impending thyroid storm; thionamides, symptom control, consider ICU.", "warn"], [140, "≥ 45: highly suggestive of thyroid storm; aggressive multimodal therapy in ICU.", "danger"]]),
+    reference: "Burch HB, Wartofsky L. Endocrinol Metab Clin North Am 1993;22:263-77"
+  },
+  {
+    id: "findrisc", number: 17, name: "FINDRISC (Finnish Diabetes Risk Score)", purpose: "Identifies high type 2 diabetes risk", kind: "score",
+    keywords: ["findrisc", "finnish diabetes risk score", "type 2 diabetes", "risk", "screening", "prediabetes"],
+    fields: [sex, sel("age", "Age", [["< 45", 0], ["45–54", 2], ["55–64", 3], ["> 64", 4]]), sel("bmi", "BMI", [["< 25", 0], ["25–29.9", 1], ["≥ 30", 3]]), num("w", "Waist circumference", "cm"),
+      chk("bp", "On blood pressure medication", 2), chk("glu", "History of high blood glucose", 5), chk("pa", "Physical activity < 4 h/week", 2), chk("veg", "No daily vegetables, fruit or berries"), sel("fh", "Family history of diabetes", [["None", 0], ["2nd-degree relative", 3], ["1st-degree relative", 5]])],
+    compute: (v) => {
+      const w = v.n("w");
+      if (!v.allSelected() || !ok(w)) return null;
+      const m = v.s("sex") === 1, wp = m ? (w < 94 ? 0 : w < 102 ? 3 : 4) : w < 80 ? 0 : w < 88 ? 3 : 4;
+      const s = v.total() - v.s("sex") + wp;
+      return band(s, [[3, `Very low: 10-year risk ${m ? "0.3" : "0.1"}%.`, "ok"], [8, `Low: ${m ? "0.8" : "0.4"}%.`, "ok"], [12, `Moderate: ${m ? "2.6" : "2.2"}%.`, "warn"], [20, `High: ${m ? "23.1" : "14.1"}%; test glucose/HbA1c and start lifestyle intervention.`, "danger"], [26, "Very high: ~50%; test glucose/HbA1c.", "danger"]]);
+    },
+    reference: "Lindström J, Tuomilehto J. Diabetes Care 2003;26:725-31"
+  },
+  {
+    id: "ap-prediction", number: 26, name: "Acute Pancreatitis Prediction Model", purpose: "Likelihood of pancreatitis with raised lipase", kind: "score",
+    keywords: ["acute pancreatitis", "lipase", "prediction model", "abdominal pain", "epigastric"],
+    fields: [sel("prior", "Prior acute pancreatitis episodes", [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["≥ 4", 4]]), chk("chole", "History of cholelithiasis", 2), chk("surg", "Abdominal surgery in prior 2 months", -2), chk("epi", "Epigastric pain", 2), chk("worse", "Worsening severity"), chk("dur", "Pain duration ≥ 5 days", -1),
+      sel("sev", "Pain severity (0–10)", [["Mild (0–3)", 0], ["Moderate (4–6)", 2], ["Severe (7–10)", 3]]), sel("lip", "Lipase (× upper limit of normal)", [["≥ 3 to < 10", 0], ["≥ 10 to < 20", 1], ["≥ 20", 2]])],
+    compute: points([[2, "≤ 2: low risk of acute pancreatitis; consider other causes of raised lipase and imaging if unclear.", "ok"], [5, "3–5: medium risk.", "warn"], [7, "6–7: high risk.", "danger"], [14, "≥ 8: very high risk.", "danger"]]),
+    reference: "MDCalc Acute Pancreatitis Prediction Model (derivation and 2024 prospective validation)"
+  },
+  {
+    id: "ada-risk", number: 27, name: "American Diabetes Association (ADA) Risk Calculator", purpose: "Risk of undiagnosed diabetes for screening", kind: "score",
+    keywords: ["ada risk", "american diabetes association", "diabetes screening", "undiagnosed diabetes", "bang"],
+    fields: [sel("age", "Age", [["< 40", 0], ["40–49", 1], ["50–59", 2], ["≥ 60", 3]]), sel("sex", "Sex", [["Female", 0], ["Male", 1]]), chk("gdm", "Previous gestational diabetes (women)"), chk("fh", "First-degree relative with diabetes"), chk("htn", "Hypertension"), chk("inact", "Not physically active"), sel("bmi", "BMI", [["< 25", 0], ["25 to < 30", 1], ["30 to < 40", 2], ["≥ 40", 3]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total() - (v.s("sex") === 1 && v.c("gdm") ? 1 : 0);
+      return band(s, [[4, "< 5: lower risk; screen on the usual age-based schedule.", "ok"], [10, "≥ 5: high risk; screen for diabetes (HbA1c, fasting glucose or OGTT).", "danger"]]);
+    },
+    reference: "Bang H et al. Ann Intern Med 2009;151:775-83"
+  },
+  {
+    id: "ausdrisk", number: 28, name: "Australian Type 2 Diabetes Risk (AUSDRISK) Assessment Tool", purpose: "Risk of developing type 2 diabetes", kind: "score",
+    keywords: ["ausdrisk", "australian diabetes risk", "type 2 diabetes", "screening", "aboriginal"],
+    fields: [sel("age", "Age", [["25–34", 0], ["35–44", 2], ["45–54", 4], ["55–64", 6], ["≥ 65", 8]]), sex,
+      sel("eth", "Background", [["Asian", 2], ["Aboriginal or Torres Strait Islander", 2], ["Southern European", 2], ["Pacific Islander or Maori", 2], ["Other", 0]]),
+      chk("par", "Parent with diabetes", 3), chk("glu", "History of high blood glucose (incl. pregnancy)", 6), chk("bp", "On antihypertensive medication", 2), chk("smk", "Current smoker", 2), chk("inact", "Physically inactive (< 150 min/week)", 2),
+      num("w", "Waist circumference (blank = use BMI)", "cm"), sel("bmi", "BMI (if no waist)", [["Not used", 0], ["< 25", 0], ["25–29.9", 3], ["30–34.9", 6], ["≥ 35", 8]])],
+    compute: (v) => {
+      if (!fin(v.s("age"), v.s("sex"), v.s("eth"))) return null;
+      const w = v.n("w"), m = v.s("sex") === 1, asian = ["0", "1"].includes(v.raw("eth"));
+      let ob = 0;
+      if (Number.isFinite(w)) { const [a, b] = m ? (asian ? [90, 100] : [102, 110]) : asian ? [80, 90] : [88, 100]; ob = w < a ? 0 : w < b ? 4 : 7; }
+      else if (Number.isFinite(v.s("bmi"))) ob = v.s("bmi");
+      const s = v.total() - v.s("sex") - (Number.isFinite(v.s("bmi")) ? v.s("bmi") : 0) + (m ? 3 : 0) + ob;
+      return band(s, [[5, "≤ 5: about 1 in 100 over 5 years.", "ok"], [8, "6–8: about 1 in 50.", "ok"], [11, "9–11: about 1 in 30.", "warn"], [15, "12–15: about 1 in 14; test fasting glucose or HbA1c.", "danger"], [19, "16–19: about 1 in 7; test fasting glucose or HbA1c.", "danger"], [60, "≥ 20: about 1 in 3; test fasting glucose or HbA1c.", "danger"]]);
+    },
+    reference: "Chen L et al. Med J Aust 2010;192:197-202"
+  },
+  {
+    id: "beam-value", number: 30, name: "BeAM Value", purpose: "Bedtime minus morning fasting glucose", kind: "calculator",
+    keywords: ["beam", "bedtime", "morning glucose", "basal insulin", "prandial insulin", "type 2 diabetes"],
+    fields: [num("bt", "Bedtime glucose", "mg/dL"), num("am", "Morning fasting glucose", "mg/dL")],
+    compute: (v) => {
+      const b = v.n("bt"), a = v.n("am");
+      if (!ok(b, a)) return null;
+      const x = b - a, val = `BeAM ${r(x, 0)} mg/dL`;
+      return x > 50 ? res(val, "> 50: high. Basal insulin is likely optimised; post-meal glucose drives hyperglycaemia. Consider prandial insulin or a GLP-1 RA rather than more basal insulin.", "warn")
+        : x >= 0 ? res(val, "0–50: medium.", "ok") : res(val, "< 0: low.", "ok");
+    },
+    reference: "Zisman A et al. Endocr Pract 2018;24:474-83"
+  },
+  {
+    id: "cambridge-diabetes", number: 33, name: "Cambridge Diabetes Risk Score", purpose: "Risk of undiagnosed type 2 diabetes", kind: "calculator",
+    keywords: ["cambridge", "diabetes risk", "undiagnosed diabetes", "type 2 diabetes", "screening"],
+    fields: [sex, chk("bp", "On antihypertensive medication", 0), chk("ster", "On steroid medication", 0), num("age", "Age", "years"), sel("bmi", "BMI", [["< 25", 0], ["25 to < 27.5", 0.699], ["27.5 to < 30", 1.97], ["≥ 30", 2.518]]), sel("fh", "Family history", [["None", 0], ["Parent or sibling", 0.728], ["Parent and sibling", 0.753]]), sel("smk", "Smoking", [["Never", 0], ["Ex-smoker", -0.218], ["Current", 0.855]])],
+    compute: (v) => {
+      const age = v.n("age");
+      if (!v.allSelected() || !ok(age)) return null;
+      const x = -6.322 - (v.s("sex") === 0 ? 0.879 : 0) + (v.c("bp") ? 1.222 : 0) + (v.c("ster") ? 2.191 : 0) + 0.063 * age + v.s("bmi") + v.s("fh") + v.s("smk");
+      const p = 1 / (1 + Math.exp(-x));
+      return res(`Probability ${r(p, 2).toFixed(2)}`, `Chance of currently having undiagnosed type 2 diabetes. Common cut-offs: 0.11 (sens 85%, spec 51%), 0.17 (70%/64%), 0.29 (51%/78%). Above the chosen cut-off, offer HbA1c or glucose testing.`, p < 0.11 ? "ok" : p < 0.29 ? "warn" : "danger");
+    },
+    reference: "Griffin SJ et al. Diabetes Metab Res Rev 2000;16:164-71"
+  },
+  guide("diabetes-hospital-ada", 37, "Diabetes Care in the Hospital", "ADA inpatient diabetes guideline", ["inpatient diabetes", "hospital hyperglycemia", "insulin", "basal bolus", "sliding scale", "ada"], [
+    "Check HbA1c on admission if diabetes or glucose > 140 mg/dL and none in the prior 3 months.",
+    "Start insulin for persistent glucose ≥ 180 mg/dL (10.0 mmol/L).",
+    "Target 140–180 mg/dL (7.8–10.0 mmol/L) for most critically and non-critically ill patients; 110–140 mg/dL may suit selected patients without hypoglycaemia.",
+    "Non-critically ill, poor intake or NPO: basal insulin, or basal plus correction insulin.",
+    "Non-critically ill, good intake: basal plus prandial plus correction insulin.",
+    "Sliding-scale insulin alone is strongly discouraged.",
+    "Use validated written or computerised insulin protocols; consider a glucose management team.",
+    "Glucose < 70 mg/dL: treat per hypoglycaemia protocol, document and change the regimen.",
+    "Give a structured, individualised discharge plan."], "American Diabetes Association. Diabetes Care 2019;42(Suppl 1):S173-81"),
+  {
+    id: "dka-mpm", number: 39, name: "Diabetic Ketoacidosis Mortality Prediction Model (DKA MPM) Score", purpose: "In-hospital mortality in DKA", kind: "score",
+    keywords: ["dka", "diabetic ketoacidosis", "mortality", "dka mpm", "prognosis"],
+    fields: [chk("co", "Severe comorbidities (immunosuppression, prior MI, COPD, cirrhosis, CHF, prior stroke)", 6), chk("ph", "pH < 7.0 at presentation", 4), chk("ins", "> 50 units regular insulin in 12 h", 4), chk("glu", "Glucose > 300 mg/dL after 12 h", 4), chk("ms", "Depressed mental state at 24 h", 4), chk("fev", "Fever ≥ 38.0 °C at 24 h", 3)],
+    compute: tally([[14, "0–14 low risk: in-hospital mortality 0.86%.", "ok"], [18, "15–18 high risk: 20.8%.", "danger"], [25, "19–25 very high risk: 93.3%.", "danger"]]),
+    reference: "Efstathiou SP et al. Clin Endocrinol (Oxf) 2002;57:595-601"
+  },
+  {
+    id: "eoss", number: 40, name: "Edmonton Obesity Staging System (EOSS)", purpose: "Severity of obesity-related health impairment", kind: "score",
+    keywords: ["eoss", "edmonton obesity staging", "obesity", "bariatric", "comorbidity"],
+    fields: [sel("met", "Obesity-related risk factors", [["None", 0], ["Subclinical (borderline BP, IFG, raised liver enzymes)", 1], ["Established disease (T2DM, HTN, OSA, NAFLD etc.)", 2], ["End-organ damage (MI, HF, stroke, complications)", 3], ["Severe, potentially end-stage", 4]]),
+      sel("phy", "Physical symptoms and limitations", [["None", 0], ["Mild", 1], ["Moderate limits in daily activities", 2], ["Significant limits", 3], ["Severe disability", 4]]),
+      sel("psy", "Psychological symptoms", [["None", 0], ["Mild", 1], ["Moderate (depression, anxiety, eating disorder)", 2], ["Significant", 3], ["Severe", 4]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = Math.max(v.s("met"), v.s("phy"), v.s("psy"));
+      const t = ["Find contributors to weight gain; counsel on healthy eating and activity.", "Look for non-weight causes; intensify diet and exercise; monitor risk factors.", "Start obesity treatment (behavioural, drug and surgical options); manage comorbidities closely.", "More intensive obesity treatment; manage comorbidities aggressively.", "Aggressive obesity management where feasible; pain management, occupational therapy, psychosocial support."][s];
+      return res(`EOSS stage ${s}`, `${t}${s >= 2 ? " Stages 2–4 predict higher mortality than BMI alone." : ""}`, s <= 1 ? "ok" : s === 2 ? "warn" : "danger");
+    },
+    reference: "Sharma AM, Kushner RF. Int J Obes 2009;33:289-95; Padwal RS et al. CMAJ 2011;183:E1059-66"
+  },
+  {
+    id: "hypoglycemia-risk", number: 43, name: "Hypoglycemia Risk Score", purpose: "12-month hypoglycemia risk in T2DM", kind: "score",
+    keywords: ["hypoglycemia risk", "karter", "type 2 diabetes", "insulin", "sulfonylurea", "ed visit"],
+    fields: [sel("prior", "Prior hypoglycaemia ED visits or admissions", [["0", 0], ["1–2", 1], ["≥ 3", 2]]), sel("ed", "ED visits in last 12 months (any cause)", [["< 2", 0], ["≥ 2", 1]]), chk("ins", "Insulin use", 0), chk("su", "Sulfonylurea use", 0), chk("ckd", "Severe or end-stage CKD (eGFR ≤ 29)", 0), sel("age", "Age", [["< 77", 0], ["≥ 77", 1]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const p = v.s("prior"), ins = v.c("ins"), su = v.c("su"), old = v.s("age") === 1;
+      const high = p === 2 || (p === 1 && ins);
+      const low = p === 0 && ((!ins && !su) || (!ins && su && !old && !v.c("ckd")) || (ins && !old && v.s("ed") === 0));
+      return high ? res("High risk", "> 5% 12-month risk of hypoglycaemia-related ED visit or admission. Simplify the regimen, consider CGM, address psychosocial factors.", "danger")
+        : low ? res("Low risk", "< 1% 12-month risk.", "ok") : res("Intermediate risk", "1–5% 12-month risk.", "warn");
+    },
+    reference: "Karter AJ et al. JAMA Intern Med 2017;177:1461-70"
+  },
+  {
+    id: "nafcs", number: 56, name: "North American Familial Chylomicronemia Score (NAFCS)", purpose: "Aids familial chylomicronemia diagnosis", kind: "score",
+    keywords: ["nafcs", "familial chylomicronemia", "fcs", "hypertriglyceridemia", "triglycerides", "pancreatitis"],
+    fields: [sel("age", "Current age", [["1–9 years", 1], ["≥ 10 years", 0]]), sel("on", "Hypertriglyceridaemia onset (if ≥ 10 years old)", [["< 10 years", 1], ["≥ 10 years", 0]]), chk("bmi", "BMI < 25 (or < 85th centile)", 0), sel("pan", "Pancreatitis history", [["Neither pain nor pancreatitis", 0], ["Abdominal pain without pancreatitis", 9], ["Pancreatitis", 16]]), chk("sec", "No secondary factors for hypertriglyceridaemia", 0), chk("tg", "All TG > 880 mg/dL (10 mmol/L)", 0), chk("ratio", "TG/TC ratio > 8 (mg/dL)", 0), chk("apob", "ApoB < 1.0 g/L", 0)],
+    compute: (v) => {
+      const a = v.s("age"), pan = v.s("pan");
+      if (!fin(a, pan) || (a === 0 && !fin(v.s("on")))) return null;
+      const young = a === 1, sec = v.c("sec"), ratio = v.c("ratio"), apob = v.c("apob");
+      const s = (young || v.s("on") === 1 ? 12 : 0) + (v.c("bmi") ? 9 : 0) + pan + (sec ? 11 : 0) + (v.c("tg") ? 13 : 0) + (ratio ? 8 : 0) + (apob ? 12 : 0) + (young && sec ? 7 : 0) + (ratio && apob ? 7 : 0) + (ratio && sec ? 5 : 0);
+      return band(s, [[29, "< 30: FCS unlikely.", "ok"], [44, "30–44: FCS possible; consider genetic testing.", "warn"], [59, "45–59: FCS likely.", "danger"], [200, "≥ 60: FCS definite; may start FCS-specific therapy while awaiting genetics.", "danger"]]);
+    },
+    reference: "Hegele RA et al. J Clin Lipidol 2025;19:83-94"
+  },
+  {
+    id: "rfm", number: 61, name: "Relative Fat Mass (RFM)", purpose: "Whole-body fat percentage", kind: "calculator",
+    keywords: ["rfm", "relative fat mass", "body fat", "obesity", "waist", "height"],
+    fields: [sex, num("h", "Height", "cm"), num("w", "Waist at umbilicus", "cm")],
+    compute: (v) => {
+      const h = v.n("h"), w = v.n("w");
+      if (!v.allSelected() || !ok(h, w)) return null;
+      const f = v.s("sex") === 0, x = 64 - (20 * h) / w + (f ? 12 : 0), cut = f ? 33.9 : 22.8;
+      return res(`RFM ${r(x, 1).toFixed(1)}%`, x >= cut ? `≥ ${cut}%: obesity by RFM.` : `< ${cut}%: below the obesity cut-off.`, x >= cut ? "danger" : "ok");
+    },
+    reference: "Woolcott OO, Bergman RN. Sci Rep 2018;8:10980"
+  },
+  {
+    id: "simon-broome", number: 62, name: "Simon Broome Diagnostic Criteria for Familial Hypercholesterolemia (FH)", purpose: "Diagnoses familial hypercholesterolemia", kind: "score",
+    keywords: ["simon broome", "familial hypercholesterolemia", "fh", "ldl", "cholesterol", "xanthoma"],
+    fields: [sel("age", "Age", [["≥ 16", 0], ["< 16", 1]]), num("tc", "Total cholesterol", "mg/dL"), num("ldl", "LDL cholesterol", "mg/dL"), chk("x", "Tendon xanthomas (patient or 1st/2nd-degree relative)"), chk("dna", "DNA evidence of LDLR, APOB or PCSK9 mutation"), chk("mi", "Family history of premature MI"), chk("chol", "Family history of raised total cholesterol")],
+    compute: (v) => {
+      const tc = v.n("tc"), ldl = v.n("ldl"), child = v.s("age") === 1;
+      if (!fin(v.s("age")) || (!ok(tc) && !ok(ldl))) return null;
+      const lip = child ? tc > 260 || ldl > 155 : tc > 290 || ldl > 190;
+      const next = " Repeat fasting lipids, exclude secondary causes (TSH, urine protein, LFTs), consider genetic testing and cascade screening.";
+      if (lip && (v.c("x") || v.c("dna"))) return res("Definite FH", "Lipid criterion plus tendon xanthomas or DNA mutation." + next, "danger");
+      if (lip && (v.c("mi") || v.c("chol"))) return res("Possible FH", "Lipid criterion plus family history." + next, "warn");
+      return res("Criteria not met", lip ? "Lipid criterion met without supporting features." : "Lipid criterion not met.", "ok");
+    },
+    reference: "Simon Broome Register Group. BMJ 1991;303:893-6"
+  },
+  reuse(tools, "bmi-bsa", "endo-bmi-bsa", 1),
+  reuse(radiology, "mdrd-gfr", "endo-mdrd-gfr", 2),
+  reuse(tools, "calcium-correction", "endo-calcium-correction", 3),
+  reuse(tools, "ideal-body-weight", "endo-ideal-body-weight", 4),
+  reuse(cardiology, "friedewald", "endo-friedewald", 5),
+  reuse(tools, "maintenance-fluids", "endo-maintenance-fluids", 6),
+  reuse(tools, "sodium-hyperglycemia", "endo-sodium-hyperglycemia", 7),
+  reuse(tools, "steroid-conversion", "endo-steroid-conversion", 8),
+  reuse(cardiology, "framingham-hard-chd", "endo-framingham-hard-chd", 9),
+  reuse(nephrology, "free-water-deficit", "endo-free-water-deficit", 10),
+  reuse(toxicology, "anion-gap", "endo-anion-gap", 11),
+  reuse(toxicology, "serum-osmolality", "endo-serum-osmolality", 12),
+  reuse(toxicology, "abg-analyzer", "endo-abg-analyzer", 14),
+  reuse(pharmacy, "levothyroxine-dose", "endo-levothyroxine-dose", 15),
+  reuse(tools, "eag", "endo-eag", 16),
+  reuse(gastroenterology, "nafld-fibrosis", "endo-nafld-fibrosis", 18),
+  reuse(cardiology, "sampson-ldl", "endo-sampson-ldl", 19),
+  reuse(obgyn, "aa-gradient", "endo-aa-gradient", 20),
+  reuse(pedsCritical, "winters", "endo-winters", 21),
+  reuse(tools, "dutch-fh", "endo-dutch-fh", 22),
+  reuse(orthopedics, "fracture-index", "endo-fracture-index", 23),
+  reuse(gastroenterology, "bicarbonate-deficit", "endo-bicarbonate-deficit", 24),
+  reuse(pharmacy, "gir", "endo-gir", 25),
+  reuse(tools, "basal-energy", "endo-basal-energy", 29),
+  reuse(clinicalNutrition, "body-roundness-index", "endo-body-roundness-index", 31),
+  reuse(clinicalNutrition, "c-peptide-glucose-ratio", "endo-c-peptide-glucose-ratio", 32),
+  reuse(orthopedics, "caroc", "endo-caroc", 34),
+  reuse(clinicalNutrition, "canrisk", "endo-canrisk", 35),
+  reuse(gastroenterology, "cdai", "endo-cdai", 36),
+  reuse(psychiatry, "dds-17", "endo-dds-17", 38),
+  reuse(radiationOncology, "gps", "endo-gps", 41),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "endo-hfa-icos-raf-mek", 42),
+  reuse(allergy, "irae-diabetes", "endo-irae-diabetes", 45),
+  reuse(allergy, "irae-hypothyroidism", "endo-irae-hypothyroidism", 46),
+  reuse(tools, "insulin-sensitivity", "endo-insulin-sensitivity", 47),
+  reuse(clinicalNutrition, "idf-dar", "endo-idf-dar", 48),
+  reuse(tools, "kawasaki", "endo-kawasaki", 49),
+  reuse(gastroenterology, "gastroparesis-acg", "endo-gastroparesis-acg", 50),
+  reuse(cardiology, "mets-ir", "endo-mets-ir", 52),
+  reuse(gastroenterology, "myxedema-coma", "endo-myxedema-coma", 53),
+  reuse(neurology, "neuropathic-pain-scale", "endo-neuropathic-pain-scale", 54),
+  reuse(cardiology, "nyha", "endo-nyha", 55),
+  reuse(orthopedics, "osiris", "endo-osiris", 57),
+  reuse(orthopedics, "orai", "endo-orai", 58),
+  reuse(orthopedics, "ost", "endo-ost", 59),
+  reuse(podiatry, "pedis", "endo-pedis", 60),
+  reuse(pedsCritical, "sodium-deficit", "endo-sodium-deficit", 63),
+  reuse(tools, "urine-anion-gap", "endo-urine-anion-gap", 64),
+  reuse(tools, "medped-fh", "endo-medped-fh", 65),
+  reuse(clinicalNutrition, "waist-hip-ratio", "endo-waist-hip-ratio", 66)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Hepatology tools; shared tools are reused under a hep- prefix. */
+const hepatology: Omit<Tool, "specialty">[] = ([
+  {
+    id: "clif-c-aclf", number: 19, name: "CLIF-C ACLF", purpose: "ACLF mortality", kind: "score",
+    keywords: ["clif-c aclf", "acute-on-chronic liver failure", "aclf", "cirrhosis", "organ failure", "mortality"],
+    fields: [num("age", "Age", "years"), num("wbc", "WBC", "×10⁹/L"),
+      sel("liv", "Bilirubin", [["< 6 mg/dL", 1], ["6–11.9 mg/dL", 2], ["≥ 12 mg/dL", 3]]),
+      sel("kid", "Creatinine", [["< 2 mg/dL", 1], ["2–3.4 mg/dL", 2], ["≥ 3.5 mg/dL or RRT", 3]]),
+      sel("brain", "Hepatic encephalopathy (West Haven)", [["Grade 0", 1], ["Grade 1–2", 2], ["Grade 3–4", 3]]),
+      sel("coag", "INR", [["< 2.0", 1], ["2.0–2.4", 2], ["≥ 2.5", 3]]),
+      sel("circ", "Circulation", [["MAP ≥ 70 mm Hg", 1], ["MAP < 70 mm Hg", 2], ["Vasopressors", 3]]),
+      sel("resp", "Respiration", [["PaO₂/FiO₂ > 300 or SpO₂/FiO₂ > 357", 1], ["PaO₂/FiO₂ 201–300 or SpO₂/FiO₂ 215–357", 2], ["PaO₂/FiO₂ ≤ 200, SpO₂/FiO₂ ≤ 214 or ventilated (not for HE)", 3]])],
+    compute: (v) => {
+      const age = v.n("age"), wbc = v.n("wbc");
+      if (!v.allSelected() || !ok(age, wbc)) return null;
+      const of = v.total(), s = Math.round(10 * (0.33 * of + 0.04 * age + 0.63 * Math.log(wbc) - 2));
+      return res(`CLIF-C ACLF ${s}`, `CLIF-OF ${of}. Higher score means higher 28- to 365-day mortality in ACLF.${s >= 70 ? " ≥ 70 after 3–7 days of full support: very high mortality; consider transplant evaluation or futility discussion." : ""}`, s >= 70 ? "danger" : s >= 50 ? "warn" : "ok");
+    },
+    reference: "Jalan R et al. J Hepatol 2014;61:1038-47"
+  },
+  {
+    id: "bard", number: 30, name: "BARD Score for NAFLD Fibrosis", purpose: "Advanced fibrosis risk in NAFLD", kind: "score",
+    keywords: ["bard", "nafld", "masld", "fibrosis", "fatty liver", "ast alt ratio"],
+    fields: [num("bmi", "BMI", "kg/m²"), chk("dm", "Diabetes"), num("ast", "AST", "U/L"), num("alt", "ALT", "U/L")],
+    compute: (v) => {
+      const b = v.n("bmi"), a = v.n("ast"), l = v.n("alt");
+      if (!ok(b, a, l)) return null;
+      const s = (b >= 28 ? 1 : 0) + (a / l >= 0.8 ? 2 : 0) + (v.c("dm") ? 1 : 0);
+      return band(s, [[1, "0–1: low risk of advanced fibrosis (NPV ~96%).", "ok"], [4, "2–4: higher risk of advanced fibrosis (F3–F4); second-line test (elastography) or hepatology referral. Low PPV.", "warn"]]);
+    },
+    reference: "Harrison SA et al. Gut 2008;57:1441-7"
+  },
+  {
+    id: "reach-b", number: 60, name: "REACH-B Score for HCC", purpose: "HCC risk in chronic hepatitis B", kind: "score",
+    keywords: ["reach-b", "hcc", "hepatocellular carcinoma", "hepatitis b", "hbv", "risk"],
+    fields: [sel("sex", "Sex", [["Female", 0], ["Male", 2]]), sel("age", "Age", [["30–34", 0], ["35–39", 1], ["40–44", 2], ["45–49", 3], ["50–54", 4], ["55–59", 5], ["60–65", 6]]), sel("alt", "ALT", [["< 15 U/L", 0], ["15–44 U/L", 1], ["≥ 45 U/L", 2]]), sel("e", "HBeAg", [["Negative", 0], ["Positive", 2]]), sel("dna", "HBV DNA (copies/mL)", [["< 300", 0], ["300–9,999", 0], ["10,000–99,999", 3], ["100,000–999,999", 5], ["≥ 1,000,000", 4]])],
+    compute: points([[5, "Lower score: lower 3-, 5- and 10-year HCC risk.", "ok"], [11, "Intermediate score: rising HCC risk; follow AASLD guidance on antiviral therapy and surveillance.", "warn"], [17, "High score: high HCC risk (10-year risk > 20% at ≥ 15); consider antiviral therapy and HCC surveillance.", "danger"]]),
+    reference: "Yang HI et al. Lancet Oncol 2011;12:568-74"
+  },
+  {
+    id: "psc-mayo-revised", number: 62, name: "Revised Natural History Model for PSC", purpose: "PSC survival", kind: "calculator",
+    keywords: ["psc", "primary sclerosing cholangitis", "mayo risk score", "revised natural history", "survival"],
+    fields: [num("age", "Age", "years"), num("bili", "Total bilirubin", "mg/dL"), num("ast", "AST", "U/L"), num("alb", "Albumin", "g/dL"), chk("vb", "History of variceal bleeding", 0)],
+    compute: (v) => {
+      const a = v.n("age"), b = v.n("bili"), s = v.n("ast"), al = v.n("alb");
+      if (!ok(a, b, s, al)) return null;
+      const x = 0.03 * a + 0.54 * Math.log(b) + 0.54 * Math.log(s) + (v.c("vb") ? 1.24 : 0) - 0.84 * al;
+      return res(`R = ${r(x, 2).toFixed(2)}`, x <= 0 ? "R ≤ 0: low risk." : x <= 2 ? "0 < R ≤ 2: intermediate risk." : "R > 2: high risk.", x <= 0 ? "ok" : x <= 2 ? "warn" : "danger");
+    },
+    reference: "Kim WR et al. Mayo Clin Proc 2000;75:688-94"
+  },
+  reuse(gastroenterology, "fib-4", "hep-fib-4", 1),
+  reuse(tools, "calcium-correction", "hep-calcium-correction", 2),
+  reuse(generalSurgery, "child-pugh", "hep-child-pugh", 3),
+  reuse(gastroenterology, "homa-ir", "hep-homa-ir", 4),
+  reuse(gastroenterology, "meld-combined", "hep-meld-combined", 5),
+  reuse(generalSurgery, "meld-na-optn", "hep-meld-na-optn", 6),
+  reuse(gastroenterology, "r-factor", "hep-r-factor", 7),
+  reuse(gastroenterology, "glasgow-blatchford", "hep-glasgow-blatchford", 8),
+  reuse(generalSurgery, "meld-na", "hep-meld-na", 9),
+  reuse(toxicology, "maddrey", "hep-maddrey", 10),
+  reuse(gastroenterology, "apri", "hep-apri", 11),
+  reuse(generalSurgery, "meld", "hep-meld", 12),
+  reuse(gastroenterology, "saag", "hep-saag", 13),
+  reuse(gastroenterology, "nafld-fibrosis", "hep-nafld-fibrosis", 14),
+  reuse(gastroenterology, "tsat", "hep-tsat", 15),
+  reuse(generalSurgery, "tg18-cholangitis", "hep-tg18-cholangitis", 16),
+  reuse(gastroenterology, "ranson", "hep-ranson", 17),
+  reuse(toxicology, "lille", "hep-lille", 18),
+  reuse(generalSurgery, "glasgow-imrie", "hep-glasgow-imrie", 20),
+  reuse(gastroenterology, "albi", "hep-albi", 21),
+  reuse(generalSurgery, "bclc", "hep-bclc", 22),
+  reuse(palliative, "west-haven", "hep-west-haven", 23),
+  reuse(tools, "acetaminophen-nac", "hep-acetaminophen-nac", 24),
+  reuse(gastroenterology, "fatty-liver-index", "hep-fatty-liver-index", 25),
+  reuse(toxicology, "abic", "hep-abic", 26),
+  reuse(gastroenterology, "aclf-acg", "hep-aclf-acg", 27),
+  reuse(gastroenterology, "alcoholic-liver-disease-acg", "hep-alcoholic-liver-disease-acg", 29),
+  reuse(anesthesiology, "baws", "hep-baws", 31),
+  reuse(gastroenterology, "dili-acg", "hep-dili-acg", 33),
+  reuse(gastroenterology, "disorders-hepatic-mesenteric-acg", "hep-disorders-hepatic-mesenteric-acg", 34),
+  reuse(gastroenterology, "abnormal-liver-chemistries-acg", "hep-abnormal-liver-chemistries-acg", 35),
+  reuse(generalSurgery, "evendo", "hep-evendo", 36),
+  reuse(gastroenterology, "fni", "hep-fni", 37),
+  reuse(generalSurgery, "fong-crs", "hep-fong-crs", 38),
+  reuse(hematologyOncology, "galad", "hep-galad", 39),
+  reuse(toxicology, "gahs", "hep-gahs", 40),
+  reuse(radiationOncology, "gps", "hep-gps", 41),
+  reuse(generalSurgery, "haps", "hep-haps", 42),
+  reuse(allergy, "irae-hepatitis", "hep-irae-hepatitis", 44),
+  reuse(toxicology, "kings-college", "hep-kings-college", 45),
+  reuse(obgyn, "acg-liver-pregnancy", "hep-acg-liver-pregnancy", 47),
+  reuse(generalSurgery, "milan", "hep-milan", 50),
+  reuse(radiationOncology, "mgps", "hep-mgps", 51),
+  reuse(generalSurgery, "mrecist", "hep-mrecist", 52),
+  reuse(pathology, "nafld-activity", "hep-nafld-activity", 54),
+  reuse(tools, "peld", "hep-peld", 57),
+  reuse(radiationOncology, "pancreatic-curable", "hep-pancreatic-curable", 58),
+  reuse(gastroenterology, "primary-sclerosing-cholangitis-acg", "hep-primary-sclerosing-cholangitis-acg", 59),
+  reuse(tools, "rebound-bilirubin", "hep-rebound-bilirubin", 61),
+  reuse(allergy, "aih-score", "hep-aih-score", 63),
+  reuse(psychiatry, "smast-g", "hep-smast-g", 64),
+  reuse(gastroenterology, "simplified-aih", "hep-simplified-aih", 65),
+  reuse(gastroenterology, "safe-score", "hep-safe-score", 66),
+  reuse(gastroenterology, "hcc-treatment-aasld", "hep-hcc-treatment-aasld", 67),
+  reuse(generalSurgery, "ukeld", "hep-ukeld", 68)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Trauma Surgery tools; shared tools are reused under a trauma- prefix. */
+const rr = (k = "rr") => sel(k, "Respiratory rate", [["≤ 8", 3], ["9–11", 1], ["12–20", 0], ["21–24", 2], ["≥ 25", 3]]);
+const tmp = sel("t", "Temperature", [["≤ 35.0 °C", 3], ["35.1–36.0 °C", 1], ["36.1–38.0 °C", 0], ["38.1–39.0 °C", 1], ["≥ 39.1 °C", 2]]);
+const sbpN = sel("sbp", "Systolic BP", [["≤ 90", 3], ["91–100", 2], ["101–110", 1], ["111–219", 0], ["≥ 220", 3]]);
+const hrN = sel("hr", "Pulse", [["≤ 40", 3], ["41–50", 1], ["51–90", 0], ["91–110", 1], ["111–130", 2], ["≥ 131", 3]]);
+const newsBands = (s: number, red: boolean) => s >= 7 ? res(`${s} points`, "≥ 7 high: continuous monitoring; emergency assessment by critical care team, usually transfer to higher care.", "danger")
+  : s >= 5 ? res(`${s} points`, "5–6 medium: at least hourly observations; urgent review by a clinician skilled in acute illness, consider critical care outreach.", "warn")
+  : red ? res(`${s} points`, "Red flag (3 in one parameter): low-medium risk; at least hourly observations; urgent ward-based doctor review.", "warn")
+  : res(`${s} points`, s === 0 ? "0 low: observations at least every 12 h." : "1–4 low: observations at least every 4–6 h; registered nurse assessment.", "ok");
+const trauma: Omit<Tool, "specialty">[] = ([
+  {
+    id: "news2", number: 6, name: "National Early Warning Score (NEWS) 2", purpose: "Identifies patients at risk of deterioration", kind: "score",
+    keywords: ["news2", "news 2", "early warning score", "deterioration", "track and trigger", "rcp"],
+    fields: [rr(), chk("hcf", "Hypercapnic respiratory failure (target SpO₂ 88–92%, Scale 2)", 0), sel("o2", "Oxygen", [["Room air", 0], ["Supplemental O₂", 2]]), num("spo2", "SpO₂", "%"), tmp, sbpN, hrN, sel("c", "Consciousness (ACVPU)", [["Alert", 0], ["New confusion, Voice, Pain or Unresponsive", 3]])],
+    compute: (v) => {
+      const sp = v.n("spo2");
+      if (!v.allSelected() || !ok(sp)) return null;
+      const onO2 = v.s("o2") === 2;
+      const spPts = !v.c("hcf") ? (sp <= 91 ? 3 : sp <= 93 ? 2 : sp <= 95 ? 1 : 0)
+        : sp <= 83 ? 3 : sp <= 85 ? 2 : sp <= 87 ? 1 : sp <= 92 || !onO2 ? 0 : sp <= 94 ? 1 : sp <= 96 ? 2 : 3;
+      const parts = [v.s("rr"), spPts, v.s("o2"), v.s("t"), v.s("sbp"), v.s("hr"), v.s("c")];
+      return newsBands(parts.reduce((a, b) => a + b, 0), parts.includes(3));
+    },
+    reference: "Royal College of Physicians. NEWS2. London: RCP, 2017"
+  },
+  {
+    id: "news", number: 8, name: "National Early Warning Score (NEWS)", purpose: "Identifies patients at risk of deterioration (2012)", kind: "score",
+    keywords: ["news", "early warning score", "deterioration", "track and trigger", "rcp 2012"],
+    fields: [rr(), sel("sp", "SpO₂", [["≤ 91%", 3], ["92–93%", 2], ["94–95%", 1], ["≥ 96%", 0]]), sel("o2", "Any supplemental oxygen", [["No", 0], ["Yes", 2]]), tmp, sbpN, hrN, sel("c", "AVPU", [["Alert", 0], ["Voice, Pain or Unresponsive", 3]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const parts = ["rr", "sp", "o2", "t", "sbp", "hr", "c"].map((k) => v.s(k));
+      return newsBands(parts.reduce((a, b) => a + b, 0), parts.includes(3));
+    },
+    reference: "Royal College of Physicians. NEWS. London: RCP, 2012"
+  },
+  {
+    id: "ett-depth-tv", number: 17, name: "Endotracheal Tube (ETT) Depth and Tidal Volume Calculator", purpose: "ETT depth and tidal volume from height", kind: "calculator",
+    keywords: ["ett depth", "endotracheal tube", "tidal volume", "ideal body weight", "ventilator", "intubation"],
+    fields: [sex, num("h", "Height", "cm")],
+    compute: (v) => {
+      const h = v.n("h");
+      if (!v.allSelected() || !ok(h)) return null;
+      const depth = Math.round((0.1 * h + 4) * 2) / 2, ibw = (v.s("sex") === 1 ? 50 : 45.5) + 2.3 * (h / 2.54 - 60);
+      return res(`ETT ${depth.toFixed(1)} cm · VT ${Math.round(6 * ibw)}–${Math.round(8 * ibw)} mL`, `Depth at the lip/upper incisors (Chula formula). IBW ${r(ibw, 1).toFixed(1)} kg; 6 mL/kg IBW for lung-protective ventilation. Confirm with capnography and chest x-ray.${h < 152 ? " Devine IBW is not valid below 152 cm." : ""}`, h < 152 ? "warn" : "ok");
+    },
+    reference: "Techanivate A et al. J Med Assoc Thai 2005;88:1838-46; Devine BJ. Drug Intell Clin Pharm 1974;8:650-5"
+  },
+  {
+    id: "bastion", number: 28, name: "Bastion Classification of Lower Limb Blast Injuries", purpose: "Classifies lower limb blast injury", kind: "score",
+    keywords: ["bastion", "blast injury", "lower limb", "tourniquet", "military", "amputation"],
+    fields: [sel("cl", "Most proximal level of injury", [["1: confined to the foot", 1], ["2: lower leg, below-knee tourniquet effective", 2], ["3: proximal lower leg or thigh, above-knee tourniquet effective", 3], ["4: proximal thigh, tourniquet not effective", 4], ["5: any injury with buttock involvement", 5]]),
+      chk("S", "S: segmental injury (viable tissue distal to the most proximal injury)", 0), chk("A", "A: intraperitoneal abdominal injury", 0), chk("B", "B: genitalia and perineal injury", 0), chk("C", "C: pelvic ring injury", 0), chk("D", "D: upper limb injury", 0)],
+    compute: (v) => {
+      const c = v.s("cl");
+      if (!fin(c)) return null;
+      const label = `Class ${c}${["S", "A", "B", "C", "D"].filter((k) => v.c(k)).join("")}`;
+      return res(label, c <= 3 ? "Haemorrhage controllable with a limb tourniquet." : "Tourniquet not effective: needs proximal vascular control (junctional tourniquet, direct pressure, surgical control).", c <= 3 ? "warn" : "danger");
+    },
+    reference: "Jacobs N et al. J R Army Med Corps 2014;160:40-5"
+  },
+  {
+    id: "blast-lung", number: 29, name: "Blast Lung Injury Severity Score", purpose: "Grades primary blast lung injury", kind: "score",
+    keywords: ["blast lung", "blast injury", "ards", "ventilation", "peep", "pizov"],
+    fields: [sel("pf", "PaO₂/FiO₂", [["> 200", 0], ["60–200", 1], ["< 60", 2]]), sel("cxr", "Chest x-ray", [["Localised infiltrates", 0], ["Bilateral or unilateral infiltrates", 1], ["Massive bilateral infiltrates", 2]]), chk("bpf", "Bronchopleural fistula")],
+    compute: points([[0, "Mild: ARDS risk ~0%, mortality ~0%; PEEP ≤ 5 cmH₂O.", "ok"], [4, "Moderate: ARDS risk ~33%, mortality ~0%; PEEP 5–10 cmH₂O.", "warn"], [5, "Severe: ARDS risk ~100%, mortality ~75%; PEEP > 10 cmH₂O, consider nitric oxide, HFJV, independent lung ventilation or ECMO.", "danger"]]),
+    reference: "Pizov R et al. Chest 1999;115:165-72"
+  },
+  {
+    id: "fast-exam", number: 34, name: "Focused Assessment with Sonography for Trauma (FAST)", purpose: "Ultrasound for haemopericardium or haemoperitoneum", kind: "score",
+    keywords: ["fast", "efast", "ultrasound", "trauma", "hemoperitoneum", "pericardial effusion", "morison"],
+    fields: [sel("st", "Haemodynamics", [["Stable", 0], ["Unstable", 1]]), ...(["peri:Pericardial (subxiphoid)", "ruq:RUQ (Morison's pouch)", "luq:LUQ (splenorenal)", "sp:Suprapubic (pelvis)"].map((x) => { const [k, l] = x.split(":"); return sel(k, l, [["Absent", 0], ["Equivocal", 1], ["Present", 2]]); }))],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const un = v.s("st") === 1, p = v.s("peri"), ab = Math.max(v.s("ruq"), v.s("luq"), v.s("sp"));
+      const pt = p === 2 ? `Pericardial positive: emergent surgery (${un ? "left anterolateral thoracotomy" : "sternotomy"}).` : p === 1 ? "Pericardial equivocal: pericardial window or formal echo." : `Pericardial negative${un ? ": get chest x-ray (cardiac injury can decompress into the left chest)." : "."}`;
+      const at = ab === 2 ? (un ? "Abdominal positive: emergent laparotomy." : "Abdominal positive: CT.") : ab === 1 ? (un ? "Abdominal equivocal: diagnostic peritoneal aspiration." : "Abdominal equivocal: CT.") : un ? "Abdominal negative: DPA if suspicion remains." : "Abdominal negative: CT, observation or discharge per suspicion.";
+      return res(p === 2 || ab === 2 ? "FAST positive" : p === 1 || ab === 1 ? "FAST equivocal" : "FAST negative", `${pt} ${at} A negative FAST does not exclude injury.`, p === 2 || ab === 2 ? "danger" : p === 1 || ab === 1 ? "warn" : "ok");
+    },
+    reference: "Rozycki GS et al. Ann Surg 1998;228:557-67"
+  },
+  {
+    id: "nexus-chest-ct", number: 43, name: "NEXUS Chest CT Decision Instrument for CT Imaging", purpose: "Blunt trauma patients who do not need chest CT", kind: "score",
+    keywords: ["nexus chest ct", "chest ct", "blunt trauma", "thoracic injury", "rule out"],
+    fields: [chk("cxr", "Abnormal chest x-ray"), chk("dis", "Distracting injury"), chk("ten", "Chest wall, sternum, thoracic spine or scapula tenderness"), chk("dec", "Rapid deceleration (fall > 20 ft or MVC > 40 mph)")],
+    compute: (v) => {
+      const major = v.c("cxr") || v.c("dis") || v.c("ten");
+      if (major) return res("CT not ruled out", "Chest CT-Major criterion present: major thoracic injury cannot be excluded; consider CT chest.", "warn");
+      if (v.c("dec")) return res("Major injury unlikely", "Chest CT-Major negative (sensitivity 99.2%, NPV 99.9%), but rapid deceleration present: minor injury not excluded.", "ok");
+      return res("CT not needed", "All 4 criteria absent: major or minor thoracic injury unlikely (Chest CT-All NPV 91.8%; CT-Major NPV 99.9%).", "ok");
+    },
+    reference: "Rodriguez RM et al. PLoS Med 2015;12:e1001883"
+  },
+  {
+    id: "nexus-chest", number: 44, name: "NEXUS Chest Decision Instrument for Blunt Chest Trauma", purpose: "Blunt trauma patients who do not need chest imaging", kind: "score",
+    keywords: ["nexus chest", "chest x-ray", "blunt chest trauma", "imaging", "rule out"],
+    fields: [chk("age", "Age > 60"), chk("dec", "Rapid deceleration (fall > 20 ft or MVC > 40 mph)"), chk("cp", "Chest pain"), chk("int", "Intoxication"), chk("ams", "Altered mental status"), chk("dis", "Distracting painful injury"), chk("ten", "Chest wall tenderness (not clavicle)")],
+    compute: ruleOut("All 7 criteria absent: very low risk; chest imaging not needed (sensitivity 99.7% for major injury).", "One or more criteria: imaging may be needed; chest x-ray first if stable, NEXUS Chest CT for the CT decision."),
+    reference: "Rodriguez RM et al. Acad Emerg Med 2013;20:584-92"
+  },
+  {
+    id: "big-score", number: 51, name: "Pediatric Trauma BIG Score", purpose: "Mortality in children after trauma", kind: "calculator",
+    keywords: ["big score", "pediatric trauma", "base deficit", "inr", "gcs", "mortality"],
+    fields: [num("bd", "Base deficit (positive number)", "mEq/L"), num("inr", "INR"), num("gcs", "GCS (3–15)")],
+    compute: (v) => {
+      const bd = v.n("bd"), inr = v.n("inr"), g = v.n("gcs");
+      if (!fin(bd) || !ok(inr) || !(g >= 3 && g <= 15)) return null;
+      const s = bd + 2.5 * inr + (15 - g);
+      return res(`BIG ${r(s, 1).toFixed(1)}`, s >= 16 ? "≥ 16: high predicted mortality; triage to the highest level of paediatric trauma care." : "< 16: lower predicted mortality, but still needs ICU / level 1 paediatric trauma care.", s >= 16 ? "danger" : "warn");
+    },
+    reference: "Borgman MA et al. Pediatrics 2011;127:e892-7"
+  },
+  {
+    id: "ribs", number: 56, name: "Revised Intensity Battle Score (RIBS)", purpose: "Poor outcome with rib fractures", kind: "calculator",
+    keywords: ["ribs", "rib fractures", "battle score", "icu triage", "chest trauma"],
+    fields: [num("n", "Rib levels fractured"), chk("pc", "Pulmonary contusion", 0), chk("copd", "COPD", 0), chk("ct", "Chest tube (present or anticipated)", 0), chk("gcs", "GCS < 15", 0)],
+    compute: (v) => {
+      const n = v.n("n");
+      if (!fin(n) || n < 0) return null;
+      const s = Math.round(2.275 * n + (v.c("pc") ? 1.525 : 0) + (v.c("copd") ? 2.83 : 0) + (v.c("ct") ? 4.08 : 0) + (v.c("gcs") ? 8.137 : 0));
+      const p = (a: number, b: number) => pct(100 / (1 + Math.exp(-(a * s + b))));
+      return res(`RIBS ${s}`, `${s >= 12 ? "≥ 12: ICU triage recommended. " : ""}Any complication ${p(0.1879, -2.8823)}; ICU upgrade or intubation ${p(0.0717, -3.1618)}; > 7 days ventilated or tracheostomy ${p(0.2056, -4.3737)}; pneumonia ${p(0.1549, -3.7889)}; mortality ${p(0.1745, -3.9039)}.`, s >= 12 ? "danger" : "ok");
+    },
+    reference: "Buchholz CJ et al. Am Surg 2023;89:4668-74"
+  },
+  reuse(rehab, "cockcroft-gault", "trauma-cockcroft-gault", 1),
+  reuse(pedsCritical, "map", "trauma-map", 2),
+  reuse(cardiothoracic, "caprini", "trauma-caprini", 3),
+  reuse(toxicology, "gcs", "trauma-gcs", 4),
+  reuse(tools, "pecarn-head", "trauma-pecarn-head", 5),
+  reuse(neurology, "canadian-ct-head", "trauma-canadian-ct-head", 7),
+  reuse(anesthesiology, "opiate-conversion", "trauma-opiate-conversion", 9),
+  reuse(toxicology, "abg-analyzer", "trauma-abg-analyzer", 10),
+  reuse(anesthesiology, "gupta-resp-failure", "trauma-gupta-resp-failure", 11),
+  reuse(radiology, "ich-score", "trauma-ich-score", 12),
+  reuse(anesthesiology, "asa-ps", "trauma-asa-ps", 13),
+  reuse(neurosurgery, "aub-has2", "trauma-aub-has2", 14),
+  reuse(neurology, "canadian-cspine", "trauma-canadian-cspine", 15),
+  reuse(anesthesiology, "gupta-pneumonia", "trauma-gupta-pneumonia", 16),
+  reuse(gastroenterology, "bicarbonate-deficit", "trauma-bicarbonate-deficit", 18),
+  reuse(radiology, "nexus-head-ct", "trauma-nexus-head-ct", 19),
+  reuse(cardiology, "mews", "trauma-mews", 20),
+  reuse(neurology, "nexus-cspine", "trauma-nexus-cspine", 21),
+  reuse(generalSurgery, "shock-index", "trauma-shock-index", 22),
+  reuse(cardiothoracic, "stumbl", "trauma-stumbl", 23),
+  reuse(pedsCritical, "parkland", "trauma-parkland", 24),
+  reuse(neurology, "gcs-pupils", "trauma-gcs-pupils", 25),
+  reuse(pulmonology, "ais-inhalation", "trauma-ais-inhalation", 26),
+  reuse(generalSurgery, "abc-transfusion", "trauma-abc-transfusion", 27),
+  reuse(transfusion, "blood-volume", "trauma-blood-volume", 30),
+  reuse(transfusion, "cci-platelets", "trauma-cci-platelets", 32),
+  reuse(anesthesiology, "egri", "trauma-egri", 33),
+  reuse(neurology, "impact-tbi", "trauma-impact-tbi", 35),
+  reuse(tools, "infant-scalp-score", "trauma-infant-scalp-score", 36),
+  reuse(generalSurgery, "iss", "trauma-iss", 37),
+  reuse(rehab, "katz-adl", "trauma-katz-adl", 38),
+  reuse(orthopedics, "mess", "trauma-mess", 39),
+  reuse(radiology, "denver-bcvi", "trauma-denver-bcvi", 40),
+  reuse(anesthesiology, "mallampati", "trauma-mallampati", 41),
+  reuse(neurology, "new-orleans-head", "trauma-new-orleans-head", 42),
+  reuse(anesthesiology, "nhfs", "trauma-nhfs", 45),
+  reuse(orthopedics, "ottawa-knee", "trauma-ottawa-knee", 46),
+  reuse(tools, "pecarn-iai", "trauma-pecarn-iai", 47),
+  reuse(tools, "pgcs", "trauma-pgcs", 48),
+  reuse(tools, "nexus-ii-peds", "trauma-nexus-ii-peds", 49),
+  reuse(tools, "pedsrc", "trauma-pedsrc", 50),
+  reuse(tools, "pts", "trauma-pts", 52),
+  reuse(neurosurgery, "nsurg-periop-anticoagulation", "trauma-nsurg-periop-anticoagulation", 53),
+  reuse(neurosurgery, "pons", "trauma-pons", 54),
+  reuse(orthopedics, "pittsburgh-knee", "trauma-pittsburgh-knee", 55),
+  reuse(generalSurgery, "rts", "trauma-rts", 57),
+  reuse(cardiothoracic, "ribscore", "trauma-ribscore", 58),
+  reuse(cardiothoracic, "scarf", "trauma-scarf", 59),
+  reuse(generalSurgery, "sipa", "trauma-sipa", 60),
+  reuse(transfusion, "sickle-rbc-exchange", "trauma-sickle-rbc-exchange", 61),
+  reuse(neurology, "sms-motor", "trauma-sms-motor", 62),
+  reuse(rehab, "sins", "trauma-sins", 63),
+  reuse(neurology, "slics", "trauma-slics", 64),
+  reuse(generalSurgery, "tash", "trauma-tash", 65),
+  reuse(tools, "flacc", "trauma-flacc", 66),
+  reuse(neurology, "tlics", "trauma-tlics", 67),
+  reuse(neurology, "triss", "trauma-triss", 68),
+  reuse(anesthesiology, "vexus", "trauma-vexus", 69),
+  reuse(pedsCritical, "wound-closure", "trauma-wound-closure", 71)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Neurologic Critical Care tools; shared tools are reused under an ncc- prefix. */
+const mrcCounts: [string, string, number][] = [["amg", "Aminoglycosides (amikacin, gentamicin, tobramycin)", 3], ["aa", "Antiarrhythmics (amiodarone, dofetilide, sotalol)", 1], ["ac", "Anticoagulants (DOACs, fondaparinux)", 1], ["acv", "Anticonvulsants (carbamazepine, phenobarbital, phenytoin, valproic acid)", 3], ["az", "Azole antifungals (posaconazole, voriconazole)", 2], ["bp", "Blood products (factor products, antithrombin III)", 2], ["chemo", "Chemotherapy (active inpatient)", 3], ["gan", "Ganciclovir/valganciclovir", 1], ["hyp", "Hyperosmolar fluids (hypertonic saline, mannitol)", 1], ["imm", "Immunosuppressants (cyclosporine, sirolimus, tacrolimus)", 3], ["pros", "Prostacyclins (epoprostenol, iloprost, treprostinil)", 2], ["hep", "Therapeutic heparins (enoxaparin, heparin infusion)", 2], ["ci", "Continuous infusions (not listed elsewhere)", 1], ["os", "Opioids and sedatives (scheduled and PRN)", 1], ["cios", "Continuous infusion opioids and sedatives", 2], ["abx", "Antimicrobials (incl. HIV medications; not listed elsewhere)", 1], ["rabx", "Restricted antimicrobials", 2]];
+const neuroCriticalCare: Omit<Tool, "specialty">[] = ([
+  {
+    id: "cpot", number: 24, name: "Critical Care Pain Observation Tool (CPOT)", purpose: "Observed pain in ICU patients", kind: "score",
+    keywords: ["cpot", "critical care pain observation tool", "pain", "icu", "intubated", "nonverbal", "sedation"],
+    fields: [sel("int", "Intubated", [["Yes", 1], ["No", 0]]),
+      sel("face", "Facial expression", [["Relaxed, neutral", 0], ["Tense (frowning, brow lowering, orbit tightening)", 1], ["Grimacing (plus eyelids tightly closed)", 2]]),
+      sel("body", "Body movements", [["Absence of movements", 0], ["Protection (slow, cautious, touching pain site)", 1], ["Restlessness (pulling tube, thrashing, not following commands)", 2]]),
+      sel("mt", "Muscle tension (passive flexion/extension of upper limbs)", [["Relaxed, no resistance", 0], ["Tense, rigid", 1], ["Very tense or rigid, cannot complete", 2]]),
+      sel("vent", "If intubated: compliance with ventilator", [["Tolerating ventilator or movement", 0], ["Coughing but tolerating", 1], ["Fighting ventilator", 2]]),
+      sel("voc", "If not intubated: vocalisation", [["Normal tone or no sound", 0], ["Sighing, moaning", 1], ["Crying out, sobbing", 2]])],
+    compute: (v) => {
+      const intub = v.s("int") === 1, last = intub ? v.s("vent") : v.s("voc");
+      if (!fin(v.s("int"), v.s("face"), v.s("body"), v.s("mt"), last)) return null;
+      const s = v.s("face") + v.s("body") + v.s("mt") + last;
+      return band(s, [[2, "≤ 2: minimal or no pain likely; re-evaluate regularly.", "ok"], [8, "> 2: unacceptable pain; consider further or alternative analgesia and sedation.", "danger"]]);
+    },
+    reference: "Gélinas C et al. Am J Crit Care 2006;15:420-7"
+  },
+  {
+    id: "mrc-icu", number: 47, name: "Medication Regimen Complexity-Intensive Care Unit (MRC-ICU) Score", purpose: "Medication complexity and ICU outcomes", kind: "score",
+    keywords: ["mrc-icu", "medication regimen complexity", "icu", "pharmacist", "pharmacy", "workload"],
+    fields: [...mrcCounts.map(([k, l, w]) => num(k, `${l} — number of agents (×${w})`)),
+      chk("ampho", "Amphotericin B or liposomal amphotericin B", 1), chk("arga", "Argatroban", 2), chk("cloz", "Clozapine", 3), chk("dig", "Digoxin", 3), chk("lido", "Lidocaine continuous infusion", 2), chk("li", "Lithium", 3), chk("theo", "Theophylline", 3), chk("vanc", "Vancomycin IV", 3), chk("warf", "Warfarin", 3), chk("nmb", "Neuromuscular blockade", 2),
+      sel("pn", "Parenteral nutrition", [["None", 0], ["Managed by non-pharmacist service", 1], ["Managed by clinical specialist pharmacist", 3]]),
+      chk("vte", "Thromboembolic prophylaxis"), chk("sup", "Stress ulcer prophylaxis (not pantoprazole infusion)"), chk("gly", "Glycaemic control (SC insulin)"), chk("bowel", "Bowel regimen"), chk("chx", "Chlorhexidine"),
+      chk("crrt", "CRRT", 2), chk("ecmo", "ECMO", 2), chk("iabp", "IABP or LVAD", 1), chk("mv", "Mechanical ventilation", 2)],
+    compute: (v) => {
+      let s = 0;
+      for (const [k, , w] of mrcCounts) { const n = v.n(k); if (Number.isFinite(n)) { if (n < 0 || !Number.isInteger(n)) return null; s += n * w; } }
+      s += v.total();
+      return band(s, [[9, "< 10: low medication regimen complexity.", "ok"], [500, "≥ 10: high complexity; closer monitoring and prioritise clinical pharmacist review.", "warn"]]);
+    },
+    reference: "Gwynn ME et al. Hosp Pharm 2019;54:370-5"
+  },
+  reuse(pedsCritical, "map", "ncc-map", 1),
+  reuse(neurology, "nihss", "ncc-nihss", 2),
+  reuse(neurology, "barthel", "ncc-barthel", 3),
+  reuse(tools, "sodium-correction-rate", "ncc-sodium-correction-rate", 4),
+  reuse(anesthesiology, "sofa-2", "ncc-sofa-2", 5),
+  reuse(radiology, "ich-score", "ncc-ich-score", 6),
+  reuse(trauma, "ett-depth-tv", "ncc-ett-depth-tv", 7),
+  reuse(rehab, "mrs", "ncc-mrs", 8),
+  reuse(radiology, "nexus-head-ct", "ncc-nexus-head-ct", 9),
+  reuse(neurology, "four-score", "ncc-four-score", 10),
+  reuse(neurology, "ivt-contraindications", "ncc-ivt-contraindications", 11),
+  reuse(neurology, "rass", "ncc-rass", 12),
+  reuse(neurology, "phases", "ncc-phases", 13),
+  reuse(rehab, "sins", "ncc-sins", 14),
+  reuse(radiology, "abc-2", "ncc-abc-2", 15),
+  reuse(tools, "oxygenation-index", "ncc-oxygenation-index", 16),
+  reuse(radiology, "aspects", "ncc-aspects", 17),
+  reuse(neurology, "ottawa-sah", "ncc-ottawa-sah", 18),
+  reuse(neurology, "mbig", "ncc-mbig", 19),
+  reuse(plasticSurgery, "braden", "ncc-braden", 20),
+  reuse(allergy, "ice-score", "ncc-ice-score", 21),
+  reuse(neurology, "hunt-hess", "ncc-hunt-hess", 22),
+  reuse(rehab, "go-far", "ncc-go-far", 23),
+  reuse(toxicology, "phenytoin-correction", "ncc-phenytoin-correction", 25),
+  reuse(neurology, "ischemic-stroke-collection", "ncc-ischemic-stroke-collection", 26),
+  reuse(neurology, "2helps2b", "ncc-2helps2b", 27),
+  reuse(neurology, "arc-hbr", "ncc-arc-hbr", 28),
+  reuse(radiology, "ascod", "ncc-ascod", 29),
+  reuse(neurology, "astral", "ncc-astral", 30),
+  reuse(neurology, "bps", "ncc-bps", 31),
+  reuse(tools, "catch", "ncc-catch", 32),
+  reuse(neurology, "cpp", "ncc-cpp", 33),
+  reuse(radiology, "chalice", "ncc-chalice", 34),
+  reuse(radiology, "chip-rule", "ncc-chip-rule", 35),
+  reuse(neurology, "esus", "ncc-esus", 36),
+  reuse(radiology, "fast-ed", "ncc-fast-ed", 37),
+  reuse(neurology, "fisher-sah", "ncc-fisher-sah", 38),
+  reuse(radiology, "func-score", "ncc-func-score", 39),
+  reuse(neurology, "garfield-af", "ncc-garfield-af", 40),
+  reuse(neurology, "gi-gpa", "ncc-gi-gpa", 41),
+  reuse(radiology, "hat-score", "ncc-hat-score", 42),
+  reuse(neurology, "hints", "ncc-hints", 43),
+  reuse(allergy, "icans", "ncc-icans", 44),
+  reuse(neurology, "impact-tbi", "ncc-impact-tbi", 45),
+  reuse(tools, "infant-scalp-score", "ncc-infant-scalp-score", 46),
+  reuse(neurology, "mtoq-4", "ncc-mtoq-4", 48),
+  reuse(neurology, "modified-fisher", "ncc-modified-fisher", 49),
+  reuse(neurology, "mnihss", "ncc-mnihss", 50),
+  reuse(neurology, "mrs-9q", "ncc-mrs-9q", 51),
+  reuse(trauma, "nexus-chest-ct", "ncc-nexus-chest-ct", 52),
+  reuse(neurosurgery, "breast-ca-brain-mets", "ncc-breast-ca-brain-mets", 53),
+  reuse(palliative, "nvps", "ncc-nvps", 54),
+  reuse(radiology, "palchak", "ncc-palchak", 55),
+  reuse(tools, "nexus-ii-peds", "ncc-nexus-ii-peds", 56),
+  reuse(neurology, "pre-score", "ncc-pre-score", 57),
+  reuse(neurology, "rcvs2", "ncc-rcvs2", 58),
+  reuse(palliative, "rdos", "ncc-rdos", 59),
+  reuse(neurology, "sich-score", "ncc-sich-score", 60),
+  reuse(neurology, "sedan", "ncc-sedan", 61),
+  reuse(neurology, "setscore", "ncc-setscore", 62),
+  reuse(neurology, "slics", "ncc-slics", 63),
+  reuse(neurology, "tnk-dosing", "ncc-tnk-dosing", 64),
+  reuse(neurology, "tdn-grade", "ncc-tdn-grade", 65),
+  reuse(neurology, "tlics", "ncc-tlics", 66),
+  reuse(neurology, "thrive", "ncc-thrive", 67),
+  reuse(neurology, "tpa-dosing", "ncc-tpa-dosing", 68),
+  reuse(neurology, "triss", "ncc-triss", 69)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Geriatrics tools; shared tools are reused under a geri- prefix. */
+const cirsSystems = ["Heart", "Vascular", "Haematopoietic", "Respiratory", "Eyes, ears, nose, throat and larynx", "Upper GI", "Lower GI", "Liver, pancreas and biliary", "Renal", "Genitourinary", "Musculoskeletal and skin", "Neurologic", "Endocrine, metabolic and breast", "Psychiatric illness"];
+const cirsLevels: [string, number][] = [["0 – No problem", 0], ["1 – Mild, or past significant problem", 1], ["2 – Moderate disability / first-line therapy", 2], ["3 – Severe, constant disability / uncontrolled chronic problem", 3], ["4 – Extremely severe / end-organ failure", 4]];
+const geriatrics: Omit<Tool, "specialty">[] = ([
+  {
+    id: "4at", number: 21, name: "4 A's Test for Delirium Screening", purpose: "Delirium in older patients", kind: "score",
+    keywords: ["4at", "4 a's test", "delirium", "cognitive impairment", "elderly", "confusion"],
+    fields: [sel("al", "Alertness", [["Normal (or mild sleepiness < 10 s after waking)", 0], ["Clearly abnormal", 4]]),
+      sel("amt", "AMT4 (age, date of birth, place, current year)", [["No mistakes", 0], ["1 mistake", 1], ["≥ 2 mistakes or untestable", 2]]),
+      sel("att", "Attention (months of the year backwards)", [["≥ 7 months correct", 0], ["Starts but < 7 months, or refuses", 1], ["Untestable (unwell, drowsy, inattentive)", 2]]),
+      sel("ac", "Acute change or fluctuating course (past 2 weeks, still present in last 24 h)", [["No", 0], ["Yes", 4]])],
+    compute: points([[0, "0: delirium or severe cognitive impairment unlikely (still possible if item 4 information is incomplete).", "ok"], [3, "1–3: possible cognitive impairment; delirium less likely.", "warn"], [12, "≥ 4: possible delirium ± cognitive impairment; full clinical assessment.", "danger"]]),
+    reference: "Bellelli G et al. Age Ageing 2014;43:496-502"
+  },
+  {
+    id: "qsofa", number: 24, name: "qSOFA (Quick SOFA) Score for Sepsis", purpose: "High-risk infection outside ICU", kind: "score",
+    keywords: ["qsofa", "quick sofa", "sepsis", "sepsis-3", "infection", "mortality"],
+    fields: [chk("ams", "Altered mental status (GCS < 15)"), chk("rr", "Respiratory rate ≥ 22/min"), chk("sbp", "Systolic BP ≤ 100 mmHg")],
+    compute: tally([[1, "0–1: not high risk for in-hospital mortality (does not rule out sepsis).", "ok"], [3, "2–3: high risk for in-hospital mortality; assess organ dysfunction (full SOFA) and escalate care. Not for use alone as a sepsis screen.", "danger"]]),
+    reference: "Seymour CW et al. JAMA 2016;315:762-74"
+  },
+  {
+    id: "cirs-g", number: 46, name: "Cumulative Illness Rating Scale-Geriatric (CIRS-G)", purpose: "Comorbidity burden in elderly", kind: "score",
+    keywords: ["cirs-g", "cumulative illness rating scale", "comorbidity", "geriatric", "multimorbidity"],
+    fields: cirsSystems.map((s, i) => sel(`s${i}`, s, cirsLevels)),
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const vals = cirsSystems.map((_, i) => v.s(`s${i}`)), tot = vals.reduce((a, b) => a + b, 0), n = vals.filter((x) => x >= 1).length;
+      const n3 = vals.filter((x) => x === 3).length, n4 = vals.filter((x) => x === 4).length;
+      return res(`CIRS-G ${tot}`, `${n} categories endorsed; severity index ${n ? (tot / n).toFixed(2) : "0.00"}; ${n3} system(s) at level 3, ${n4} at level 4. Higher = greater chronic illness burden (no fixed cut-offs).`, n4 > 0 ? "danger" : n3 > 0 ? "warn" : "ok");
+    },
+    reference: "Miller MD et al. Psychiatry Res 1992;41:237-48"
+  },
+  {
+    id: "hospital-score", number: 58, name: "HOSPITAL Score for Readmissions", purpose: "30-day avoidable readmission", kind: "score",
+    keywords: ["hospital score", "readmission", "30-day readmission", "discharge", "donze"],
+    fields: [sel("h", "Haemoglobin at discharge", [["≥ 12 g/dL", 0], ["< 12 g/dL", 1]]), sel("o", "Discharged from oncology service", [["No", 0], ["Yes", 2]]), sel("s", "Sodium at discharge", [["≥ 135 mEq/L", 0], ["< 135 mEq/L", 1]]), sel("p", "Any ICD-coded procedure during stay", [["No", 0], ["Yes", 1]]), sel("it", "Index admission type", [["Elective", 0], ["Urgent or emergent", 1]]), sel("a", "Admissions in previous 12 months", [["0–1", 0], ["2–5", 2], ["> 5", 5]]), sel("l", "Length of stay", [["< 5 days", 0], ["≥ 5 days", 2]])],
+    compute: points([[4, "0–4: low risk of potentially avoidable 30-day readmission (~5.8%).", "ok"], [6, "5–6: intermediate risk (~12.0%).", "warn"], [13, "≥ 7: high risk (~22.8%).", "danger"]]),
+    reference: "Donzé J et al. JAMA Intern Med 2013;173:632-8"
+  },
+  reuse(rehab, "cockcroft-gault", "geri-cockcroft-gault", 1),
+  reuse(tools, "bmi-bsa", "geri-bmi-bsa", 2),
+  reuse(neurology, "cha2ds2-vasc", "geri-cha2ds2-vasc", 3),
+  reuse(radiology, "mdrd-gfr", "geri-mdrd-gfr", 4),
+  reuse(tools, "calcium-correction", "geri-calcium-correction", 5),
+  reuse(tools, "ideal-body-weight", "geri-ideal-body-weight", 6),
+  reuse(orthopedics, "wells-dvt", "geri-wells-dvt", 7),
+  reuse(neurology, "has-bled", "geri-has-bled", 8),
+  reuse(palliative, "dasi", "geri-dasi", 9),
+  reuse(toxicology, "gcs", "geri-gcs", 10),
+  reuse(cardiology, "framingham-hard-chd", "geri-framingham-hard-chd", 11),
+  reuse(nephrology, "free-water-deficit", "geri-free-water-deficit", 12),
+  reuse(rehab, "curb-65", "geri-curb-65", 13),
+  reuse(palliative, "charlson", "geri-charlson", 14),
+  reuse(generalSurgery, "fena", "geri-fena", 15),
+  reuse(neurology, "canadian-ct-head", "geri-canadian-ct-head", 16),
+  reuse(neurology, "barthel", "geri-barthel", 17),
+  reuse(pulmonology, "age-adjusted-d-dimer", "geri-age-adjusted-d-dimer", 18),
+  reuse(nephrology, "feurea", "geri-feurea", 19),
+  reuse(palliative, "cows", "geri-cows", 20),
+  reuse(pulmonology, "copd-cat", "geri-copd-cat", 22),
+  reuse(tools, "eag", "geri-eag", 23),
+  reuse(neurology, "chads2", "geri-chads2", 25),
+  reuse(neurology, "six-mwd", "geri-six-mwd", 26),
+  reuse(palliative, "abbey-pain", "geri-abbey-pain", 27),
+  reuse(psychiatry, "amt-10", "geri-amt-10", 28),
+  reuse(psychiatry, "amt-4", "geri-amt-4", 29),
+  reuse(pulmonology, "adhere", "geri-adhere", 30),
+  reuse(neurology, "atria-stroke", "geri-atria-stroke", 31),
+  reuse(psychiatry, "audit-c", "geri-audit-c", 32),
+  reuse(rehab, "berg-balance", "geri-berg-balance", 33),
+  reuse(gastroenterology, "bicarbonate-deficit", "geri-bicarbonate-deficit", 34),
+  reuse(pulmonology, "bode", "geri-bode", 35),
+  reuse(plasticSurgery, "braden", "geri-braden", 36),
+  reuse(sleep, "cage", "geri-cage", 37),
+  reuse(orthopedics, "caroc", "geri-caroc", 38),
+  reuse(toxicology, "carg-tt", "geri-carg-tt", 39),
+  reuse(cardiology, "cart", "geri-cart", 40),
+  reuse(toxicology, "crash", "geri-crash", 41),
+  reuse(neurology, "cam-icu", "geri-cam-icu", 43),
+  reuse(cardiology, "crusade", "geri-crusade", 44),
+  reuse(palliative, "clinical-frailty", "geri-clinical-frailty", 45),
+  reuse(tools, "idsa-influenza", "geri-idsa-influenza", 47),
+  reuse(anesthesiology, "drip", "geri-drip", 48),
+  reuse(orthopedics, "fracture-index", "geri-fracture-index", 49),
+  reuse(radiationOncology, "g8-geriatric", "geri-g8-geriatric", 50),
+  reuse(psychiatry, "gds-15", "geri-gds-15", 51),
+  reuse(pulmonology, "gold-copd", "geri-gold-copd", 52),
+  reuse(rehab, "go-far", "geri-go-far", 53),
+  reuse(pulmonology, "gwtg-hf", "geri-gwtg-hf", 54),
+  reuse(psychiatry, "ham-a", "geri-ham-a", 55),
+  reuse(neurology, "ham-d", "geri-ham-d", 56),
+  reuse(cardiology, "hemorr2hages", "geri-hemorr2hages", 57),
+  reuse(tools, "immunization-schedule", "geri-immunization-schedule", 59),
+  reuse(palliative, "iwg2-alzheimer", "geri-iwg2-alzheimer", 60),
+  reuse(generalSurgery, "must", "geri-must", 61),
+  reuse(urology, "asymptomatic-bacteriuria", "geri-asymptomatic-bacteriuria", 62),
+  reuse(neurology, "mfis", "geri-mfis", 63),
+  reuse(neurology, "moca", "geri-moca", 64),
+  reuse(sports, "ndi", "geri-ndi", 65),
+  reuse(neurology, "neuropathic-pain-scale", "geri-neuropathic-pain-scale", 66),
+  reuse(palliative, "nincds-adrda", "geri-nincds-adrda", 67),
+  reuse(anesthesiology, "nhfs", "geri-nhfs", 68),
+  reuse(orthopedics, "osiris", "geri-osiris", 69),
+  reuse(orthopedics, "orai", "geri-orai", 70),
+  reuse(orthopedics, "ost", "geri-ost", 71),
+  reuse(palliative, "painad", "geri-painad", 72),
+  reuse(orthopedics, "rhmp-30", "geri-rhmp-30", 73),
+  reuse(psychiatry, "smast-g", "geri-smast-g", 76),
+  reuse(neurology, "mfis-5", "geri-mfis-5", 77),
+  reuse(pulmonology, "smart-cop", "geri-smart-cop", 78),
+  reuse(palliative, "west-haven", "geri-west-haven", 79)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Infectious Disease tools; shared tools are reused under an id- prefix. */
+const infectiousDisease: Omit<Tool, "specialty">[] = ([
+  {
+    id: "sirs-criteria", number: 5, name: "SIRS, Sepsis, and Septic Shock Criteria", purpose: "Defines sepsis severity", kind: "score",
+    keywords: ["sirs", "sepsis", "septic shock", "severe sepsis", "mods", "sepsis-2"],
+    fields: [chk("t", "Temperature > 38 °C or < 36 °C"), chk("hr", "Heart rate > 90/min"), chk("rr", "RR > 20/min or PaCO₂ < 32 mmHg"), chk("wbc", "WBC > 12,000, < 4,000 or > 10% bands"),
+      chk("inf", "Suspected or present source of infection", 0), chk("hypo", "Lactic acidosis, SBP < 90 or SBP drop ≥ 40 mmHg", 0), chk("refr", "Hypotension despite adequate fluid resuscitation", 0), chk("mods", "≥ 2 organs failing", 0)],
+    compute: (v) => {
+      const n = cnt(v, ["t", "hr", "rr", "wbc"]), sirs = n >= 2, inf = v.c("inf");
+      const lvl = sirs && inf && v.c("mods") ? ["Multiple Organ Dysfunction Syndrome", "danger"] : sirs && inf && v.c("refr") ? ["Septic shock", "danger"] : sirs && inf && v.c("hypo") ? ["Severe sepsis", "danger"] : sirs && inf ? ["Sepsis", "warn"] : sirs ? ["SIRS", "warn"] : ["Does not meet SIRS criteria", "ok"];
+      return res(lvl[0], `${n} of 4 SIRS criteria. Sepsis-1/2 definitions; Sepsis-3 uses SOFA/qSOFA.`, lvl[1] as Tone);
+    },
+    reference: "Bone RC et al. Chest 1992;101:1644-55; Levy MM et al. Crit Care Med 2003;31:1250-6"
+  },
+  {
+    id: "crb-65", number: 14, name: "CRB-65 Score for Pneumonia Severity", purpose: "CAP severity without labs", kind: "score",
+    keywords: ["crb-65", "crb65", "pneumonia", "cap", "severity", "primary care"],
+    fields: [chk("c", "New confusion"), chk("rr", "Respiratory rate ≥ 30/min"), chk("bp", "SBP < 90 or DBP ≤ 60 mmHg"), chk("age", "Age ≥ 65")],
+    compute: tally([[0, "0: low mortality risk (~1.2%); likely suitable for home treatment.", "ok"], [2, "1–2: intermediate risk (~8%); consider hospital assessment.", "warn"], [4, "3–4: high risk (~31%); urgent hospital admission.", "danger"]]),
+    reference: "Lim WS et al. Thorax 2003;58:377-82; Bauer TT et al. J Intern Med 2006;260:93-101"
+  },
+  {
+    id: "nlr", number: 24, name: "Neutrophil-Lymphocyte Ratio (NLR)", purpose: "Neutrophil-lymphocyte ratio", kind: "calculator",
+    keywords: ["nlr", "neutrophil lymphocyte ratio", "inflammation", "stress", "sepsis"],
+    fields: [num("n", "Neutrophils (absolute or %)"), num("l", "Lymphocytes (same form as neutrophils)")],
+    compute: (v) => {
+      const n = v.n("n"), l = v.n("l");
+      if (!ok(n, l)) return null;
+      const x = n / l, t: [number, string, Tone][] = [[3.99, "1–3: normal.", "ok"], [5.99, "4–5: grey zone.", "ok"], [8.99, "6–8: mild physiologic stress.", "warn"], [18, "9–18: moderate stress.", "warn"], [Infinity, "> 18: severe stress (critically ill).", "danger"]];
+      const [, d, tone] = t.find(([m]) => x <= m)!;
+      return res(`NLR ${r(x, 1).toFixed(1)}`, `${d} Non-specific; affected by steroids, haematologic disease and HIV. Most useful trended over time.`, tone);
+    },
+    reference: "Zahorec R. Bratisl Lek Listy 2001;102:5-14"
+  },
+  {
+    id: "covid-gram", number: 38, name: "COVID-GRAM Critical Illness Risk Score", purpose: "Critical illness in COVID", kind: "calculator",
+    keywords: ["covid-gram", "covid-19", "critical illness", "icu", "mortality", "coronavirus"],
+    fields: [chk("x", "Chest x-ray abnormality", 0), num("age", "Age", "years"), chk("hem", "Haemoptysis", 0), chk("dys", "Dyspnoea", 0), chk("unc", "Unconsciousness", 0), num("nc", "Number of comorbidities (0–5)"), chk("ca", "Cancer history", 0), num("nlr", "Neutrophil-to-lymphocyte ratio"), num("ldh", "LDH", "U/L"), num("db", "Direct bilirubin", "µmol/L")],
+    compute: (v) => {
+      const age = v.n("age"), nc = v.n("nc"), nlr = v.n("nlr"), ldh = v.n("ldh"), db = v.n("db");
+      if (!ok(age, nlr, ldh) || !fin(nc, db) || nc < 0 || db < 0) return null;
+      const b = (k: string) => (v.c(k) ? 1 : 0);
+      const x = 1.2205 * b("x") + 0.0276 * age + 1.5116 * b("hem") + 0.632 * b("dys") + 1.5494 * b("unc") + 0.4668 * Math.min(nc, 5) + 1.4037 * b("ca") + 0.0562 * nlr + 0.0024 * ldh + 0.1376 * db - 6.6127;
+      const p = 100 / (1 + Math.exp(-x));
+      return res(pct(p), p < 1.7 ? "Low risk of critical illness (ICU, invasive ventilation or death)." : p < 40.4 ? "Medium risk of critical illness." : "High risk of critical illness.", p < 1.7 ? "ok" : p < 40.4 ? "warn" : "danger");
+    },
+    reference: "Liang W et al. JAMA Intern Med 2020;180:1081-9"
+  },
+  {
+    id: "denver-hiv", number: 39, name: "Denver HIV Risk Score", purpose: "Undiagnosed HIV probability", kind: "score",
+    keywords: ["denver hiv", "hiv", "hiv screening", "hiv testing", "undiagnosed hiv"],
+    fields: [sel("age", "Age", [["< 22", 0], ["22–25", 4], ["26–32", 10], ["33–46", 12], ["47–54", 10], ["55–60", 4], ["> 60", 0]]), sel("sex", "Sex", [["Female", 0], ["Male", 21]]),
+      sel("sp", "Sexual practice (highest that applies)", [["Sex with a male", 22], ["Receptive anal intercourse", 8], ["Vaginal intercourse", -10], ["None of the above", 0]]),
+      sel("or", "Other risk", [["Injection drug use", 9], ["Past HIV testing", -4], ["Neither", 0]]), sel("race", "Race/ethnicity (optional)", [["Not entered", 0], ["Black", 9], ["Hispanic", 3], ["White / other", 0]])],
+    compute: (v) => {
+      if (!fin(v.s("age"), v.s("sex"), v.s("sp"), v.s("or"))) return null;
+      return band(v.total(), [[19, "< 20: very low risk; HIV prevalence 0.31%.", "ok"], [29, "20–29: low risk; 0.41%.", "ok"], [39, "30–39: moderate risk; 0.99%. Offer HIV testing.", "warn"], [49, "40–49: high risk; 1.59%. Offer HIV testing.", "danger"], [100, "≥ 50: very high risk; 3.59%. Offer HIV testing.", "danger"]]);
+    },
+    reference: "Haukoos JS et al. Am J Epidemiol 2012;175:838-46"
+  },
+  {
+    id: "hiri-msm", number: 44, name: "HIV Incidence Risk Index for MSM (HIRI-MSM)", purpose: "HIV risk in MSM", kind: "score",
+    keywords: ["hiri-msm", "hiv", "msm", "prep", "hiv risk"],
+    fields: [sel("age", "Age", [["< 18", 0], ["18–28", 8], ["29–40", 5], ["41–48", 2], ["≥ 49", 0]]), sel("p", "Male partners in last 6 months", [["0–5", 0], ["6–10", 4], ["> 10", 7]]), sel("cra", "Condomless receptive anal sex with a man", [["0 times", 0], ["≥ 1 time", 10]]), sel("hp", "HIV-positive male partners", [["0", 0], ["1", 4], ["> 1", 8]]), sel("cia", "Condomless insertive anal sex with an HIV-positive man", [["0–4 times", 0], ["≥ 5 times", 6]]), chk("meth", "Methamphetamine use", 5), chk("pop", "Poppers (amyl nitrite) use", 3)],
+    compute: points([[9, "< 10: low risk of HIV acquisition (does not exclude PrEP eligibility).", "ok"], [47, "≥ 10: high risk; counsel and offer PrEP.", "danger"]]),
+    reference: "Smith DK et al. J Acquir Immune Defic Syndr 2012;60:421-7"
+  },
+  {
+    id: "rasp", number: 45, name: "HIV Needle Stick Risk Assessment (RASP)", purpose: "Exposure risk and PEP need", kind: "calculator",
+    keywords: ["rasp", "needle stick", "hiv exposure", "pep", "occupational exposure"],
+    fields: [sel("src", "Source population", [["Known HIV+, acute AIDS illness", 1], ["Known HIV+, asymptomatic", 10], ["Unknown status, high-risk situation", 100], ["Unknown status, low-risk situation", 1000]]),
+      sel("inoc", "Inoculum type", [["Fresh blood", 1], ["Other high-risk fluids (e.g. semen)", 10], ["Dried old blood", 100], ["Low-risk secretions (tears, urine, saliva)", 1000]]),
+      sel("tr", "Transmission method", [["Intravenous", 1], ["Deep intramuscular", 10], ["Deep transcutaneous with visible bleeding", 100], ["Superficial transcutaneous without bleeding", 200], ["Mucosal contact only", 500], ["Intact skin", 1000]]),
+      sel("vol", "Inoculum volume", [["Massive (e.g. transfusion)", 100], ["Measurable (> 1 mL)", 10], ["Moderate (hollow needle > 22 g)", 5], ["Small (hollow needle < 22 g)", 3], ["Trace (e.g. suture needle)", 1]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const risk = v.s("vol") / (v.s("src") * v.s("inoc") * v.s("tr")), n = Math.round(1 / risk);
+      const t: [string, Tone] = risk >= 1e-3 ? ["PEP definitely indicated.", "danger"] : risk >= 1e-4 ? ["PEP recommended but optional.", "warn"] : risk > 1e-5 ? ["PEP optional but not recommended.", "ok"] : ["PEP not indicated.", "ok"];
+      return res(`1 in ${n.toLocaleString("en-US")}`, `${t[0]} Test the source for HIV, HBV and HCV; start PEP with ID consultation.`, t[1]);
+    },
+    reference: "Wiebe ER et al. CMAJ 1997 (RASP)"
+  },
+  {
+    id: "menza", number: 51, name: "Menza Score", purpose: "4-year HIV risk in MSM", kind: "score",
+    keywords: ["menza", "hiv", "msm", "prep", "hiv risk"],
+    fields: [chk("sti", "History of gonorrhoea, chlamydia or syphilis", 4), chk("meth", "Methamphetamine or inhaled nitrites in prior 6 months", 11), chk("uai", "Unprotected anal intercourse with positive/unknown-status partner in prior year", 1), chk("p10", "≥ 10 male partners in prior year", 3)],
+    compute: tally([[0, "0: 4-year HIV risk < 5%.", "ok"], [3, "1–3: 5–9%; high-risk by validation cut-off, consider PrEP.", "warn"], [11, "4–11: 10–14%; consider PrEP.", "danger"], [19, "≥ 12: > 14%; consider PrEP.", "danger"]]),
+    reference: "Menza TW et al. Sex Transm Dis 2009;36:547-55"
+  },
+  {
+    id: "msofa", number: 52, name: "Modified SOFA (mSOFA) Score", purpose: "ICU mortality with fewer labs", kind: "score",
+    keywords: ["msofa", "modified sofa", "icu mortality", "sepsis", "organ failure"],
+    fields: [num("spo2", "SpO₂", "%"), num("fio2", "FiO₂ (fraction 0.21–1.0)"), chk("j", "Scleral icterus or jaundice", 3),
+      sel("cv", "Cardiovascular", [["No hypotension", 0], ["MAP < 70 mmHg", 1], ["Dopamine ≤ 5 or dobutamine any dose", 2], ["Dopamine > 5, epi ≤ 0.1 or norepi ≤ 0.1", 3], ["Dopamine > 15, epi > 0.1 or norepi > 0.1", 4]]),
+      num("gcs", "GCS (3–15)"), num("cr", "Creatinine", "mg/dL")],
+    compute: (v) => {
+      const sp = v.n("spo2"), f = v.n("fio2"), g = v.n("gcs"), cr = v.n("cr");
+      if (!ok(sp, f, cr) || !fin(v.s("cv")) || !(g >= 3 && g <= 15) || f > 1) return null;
+      const sf = sp / f, resp = sf > 400 ? 0 : sf > 315 ? 1 : sf > 235 ? 2 : sf > 150 ? 3 : 4;
+      const cns = g === 15 ? 0 : g >= 13 ? 1 : g >= 10 ? 2 : g >= 6 ? 3 : 4, ren = cr < 1.2 ? 0 : cr < 2 ? 1 : cr < 3.5 ? 2 : cr < 5 ? 3 : 4;
+      return band(resp + (v.c("j") ? 3 : 0) + v.s("cv") + cns + ren, [[7, "0–7: 30-day mortality ~4%.", "ok"], [11, "8–11: ~31%.", "warn"], [19, "> 11: ~58%.", "danger"]]);
+    },
+    reference: "Grissom CK et al. Crit Care Med 2010;38:2139-44"
+  },
+  {
+    id: "roth-score", number: 61, name: "Roth Score for Hypoxia Screening", purpose: "Hypoxia in dyspnoea", kind: "score",
+    keywords: ["roth score", "hypoxia", "telemedicine", "counting", "dyspnea", "covid"],
+    fields: [num("mc", "Highest number reached counting 1–30 in one breath"), num("sec", "Seconds counted before next breath", "s")],
+    compute: (v) => {
+      const mc = v.n("mc"), s = v.n("sec");
+      if (!fin(mc, s) || mc < 0 || s < 0) return null;
+      const hits = [mc < 7 && "count < 7 (87% sensitive for SpO₂ < 90%)", mc < 10 && "count < 10 (91% sensitive for SpO₂ < 95%)", s < 5 && "time < 5 s (82% sensitive for SpO₂ < 90%)", s < 7 && "time < 7 s (83% sensitive for SpO₂ < 95%)"].filter(Boolean);
+      return hits.length ? res("Suggestive of hypoxia", `Met: ${hits.join("; ")}. Check pulse oximetry or assess in person.`, "warn") : res("Less suggestive of hypoxia", "Count ≥ 10 and time ≥ 7 s; does not rule hypoxia out.", "ok");
+    },
+    reference: "Chorin E et al. Isr Med Assoc J 2016;18:318-22"
+  },
+  {
+    id: "shapiro-rule", number: 65, name: "Shapiro Rule for Bacteremia", purpose: "Need for blood culture", kind: "score",
+    keywords: ["shapiro rule", "blood culture", "bacteremia", "fever", "emergency"],
+    fields: [chk("endo", "Suspected endocarditis", 3), sel("t", "Temperature", [["< 38.3 °C", 0], ["38.3–39.3 °C (minor)", 1], ["≥ 39.4 °C (major)", 3]]), chk("cath", "Indwelling vascular catheter", 2),
+      chk("age", "Age > 65"), chk("chills", "Chills"), chk("vom", "Vomiting"), chk("hyp", "Hypotension (SBP < 90)"), chk("wbc", "WBC > 18,000/mm³"), chk("bands", "Bands > 5%"), chk("plt", "Platelets < 150,000/mm³"), chk("cr", "Creatinine > 2.0 mg/dL")],
+    compute: (v) => {
+      if (!fin(v.s("t"))) return null;
+      const major = (v.c("endo") ? 1 : 0) + (v.s("t") === 3 ? 1 : 0) + (v.c("cath") ? 1 : 0);
+      const minor = cnt(v, ["age", "chills", "vom", "hyp", "wbc", "bands", "plt", "cr"]) + (v.s("t") === 1 ? 1 : 0), s = v.total();
+      const ind = major >= 1 || minor >= 2;
+      return res(ind ? "Blood cultures indicated" : "Blood cultures not indicated", `${s} points (${major} major, ${minor} minor). Bacteraemia risk: ${s <= 1 ? "low (< 1%)" : s <= 5 ? "moderate (~7–9%)" : "high (~26–27%)"}.`, ind ? (s >= 6 ? "danger" : "warn") : "ok");
+    },
+    reference: "Shapiro NI et al. J Emerg Med 2008;35:255-64"
+  },
+  {
+    id: "shorr", number: 66, name: "Shorr Score for MRSA Pneumonia", purpose: "Low MRSA risk in pneumonia", kind: "score",
+    keywords: ["shorr", "mrsa", "pneumonia", "anti-mrsa", "vancomycin", "antibiotic coverage"],
+    fields: [chk("age", "Age 19–29 or > 79"), chk("ltc", "Nursing home, SNF or LTAC exposure within 90 days"), chk("iv", "IV antibiotics within 30 days"), chk("hosp", "Hospitalised ≥ 2 days within 90 days", 2), chk("icu", "ICU admission on or before index culture", 2), chk("cvd", "Cerebrovascular disease"), chk("dem", "Dementia"), chk("fdm", "Female with diabetes")],
+    compute: tally([[1, "0–1: low MRSA risk; routine (non-MRSA) coverage.", "ok"], [5, "2–5: intermediate risk; clinical judgement.", "warn"], [10, "6–10: high MRSA risk; consider anti-MRSA coverage.", "danger"]]),
+    reference: "Shorr AF et al. BMC Infect Dis 2013;13:268"
+  },
+  reuse(gastroenterology, "fib-4", "id-fib-4", 1),
+  reuse(tools, "centor-mcisaac", "id-centor-mcisaac", 2),
+  reuse(rehab, "curb-65", "id-curb-65", 3),
+  reuse(pulmonology, "psi-port", "id-psi-port", 4),
+  reuse(pulmonology, "lights-criteria", "id-lights-criteria", 6),
+  reuse(palliative, "anc", "id-anc", 7),
+  reuse(orthopedics, "lrinec", "id-lrinec", 8),
+  reuse(pulmonology, "rox-index", "id-rox-index", 9),
+  reuse(geriatrics, "qsofa", "id-qsofa", 10),
+  reuse(cardiology, "duke-ie", "id-duke-ie", 12),
+  reuse(anesthesiology, "sf-ratio", "id-sf-ratio", 13),
+  reuse(tools, "westley-croup", "id-westley-croup", 15),
+  reuse(hematologyOncology, "mascc", "id-mascc", 16),
+  reuse(cardiothoracic, "duke-iscvid", "id-duke-iscvid", 17),
+  reuse(pedsCritical, "phoenix-sepsis", "id-phoenix-sepsis", 18),
+  reuse(pulmonology, "smart-cop", "id-smart-cop", 19),
+  reuse(pulmonology, "fleischner", "id-fleischner", 20),
+  reuse(tools, "kocher", "id-kocher", 21),
+  reuse(pulmonology, "berlin-ards", "id-berlin-ards", 22),
+  reuse(palliative, "alc", "id-alc", 23),
+  reuse(cardiology, "virsta", "id-virsta", 25),
+  reuse(pulmonology, "4c-mortality", "id-4c-mortality", 26),
+  reuse(tools, "bacterial-meningitis-score", "id-bacterial-meningitis-score", 28),
+  reuse(nephrology, "ckd-hiv", "id-ckd-hiv", 30),
+  reuse(hematologyOncology, "cisne", "id-cisne", 31),
+  reuse(tools, "acep-fever-under-2", "id-acep-fever-under-2", 32),
+  reuse(pulmonology, "cpis", "id-cpis", 33),
+  reuse(pulmonology, "chosen", "id-chosen", 35),
+  reuse(pulmonology, "corc", "id-corc", 37),
+  reuse(gastroenterology, "acute-diarrhea-acg", "id-acute-diarrhea-acg", 40),
+  reuse(anesthesiology, "drip", "id-drip", 42),
+  reuse(neurology, "face-drops", "id-face-drops", 43),
+  reuse(tools, "paxlovid", "id-paxlovid", 46),
+  reuse(neurology, "jones-arf", "id-jones-arf", 48),
+  reuse(tools, "kawasaki", "id-kawasaki", 49),
+  reuse(pulmonology, "lips", "id-lips", 50),
+  reuse(pulmonology, "mulbsta", "id-mulbsta", 53),
+  reuse(podiatry, "pedis", "id-pedis", 55),
+  reuse(pulmonology, "piro-cap", "id-piro-cap", 56),
+  reuse(pulmonology, "priest", "id-priest", 57),
+  reuse(pulmonology, "qcsi", "id-qcsi", 58),
+  reuse(obgyn, "reid-colposcopic", "id-reid-colposcopic", 59),
+  reuse(tools, "rule-of-7s-lyme", "id-rule-of-7s-lyme", 62),
+  reuse(hematologyOncology, "sic-score", "id-sic-score", 63),
+  reuse(pulmonology, "scap", "id-scap", 64),
+  reuse(pulmonology, "static-compliance", "id-static-compliance", 67),
+  reuse(gastroenterology, "stool-osmotic-gap", "id-stool-osmotic-gap", 68),
+  reuse(obgyn, "swede", "id-swede", 69),
+  reuse(tools, "tonsillectomy-guideline", "id-tonsillectomy-guideline", 70),
+  reuse(gastroenterology, "helicobacter-pylori-infection-acg", "id-helicobacter-pylori-infection-acg", 71),
+  reuse(allergy, "sulf-fast", "id-sulf-fast", 72),
+  reuse(pulmonology, "utah-covid", "id-utah-covid", 73)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Pediatric subspecialty tools not already in Pediatrics; shared tools are reused under a ped- prefix. */
+const pedsSubspecialty: Omit<Tool, "specialty">[] = [
+  reuse(dermatology, "isth-bat", "ped-isth-bat", 113),
+  reuse(radiationOncology, "acute-leukemia-workup", "ped-acute-leukemia-workup", 114),
+];
+
+/** Primary Care tools; shared tools are reused under a prim- prefix. */
+const BENZOS = ["Alprazolam", "Chlordiazepoxide", "Diazepam", "Clonazepam", "Lorazepam", "Oxazepam", "Temazepam", "Triazolam"];
+/** BENZO_TABLE[to][from] = [operation, factor, range low, range high] (MDCalc calc/10091). */
+const BENZO_TABLE: Record<string, Record<string, [string, number, number, number]>> = {
+  Alprazolam: { Chlordiazepoxide: ["/", 25, 15, 50], Diazepam: ["/", 10, 5, 20], Clonazepam: ["/", 2, 0.5, 4], Lorazepam: ["/", 2, 1, 4], Oxazepam: ["/", 20, 5, 40], Temazepam: ["/", 20, 5, 40], Triazolam: ["x", 2, 1, 4] },
+  Chlordiazepoxide: { Alprazolam: ["x", 25, 15, 50], Diazepam: ["x", 3, 1.25, 5], Clonazepam: ["x", 20, 6.25, 50], Lorazepam: ["x", 10, 6.25, 25], Oxazepam: ["/", 0.5, 0.2, 1.6], Temazepam: ["/", 0.5, 0.2, 1.6], Triazolam: ["x", 75, 25, 100] },
+  Diazepam: { Alprazolam: ["x", 10, 5, 20], Chlordiazepoxide: ["/", 3, 1.25, 5], Clonazepam: ["x", 10, 2.5, 20], Lorazepam: ["x", 6, 2.5, 10], Oxazepam: ["/", 2, 0.5, 4], Temazepam: ["/", 2, 0.5, 4], Triazolam: ["x", 20, 10, 40] },
+  Clonazepam: { Alprazolam: ["x", 2, 0.5, 4], Chlordiazepoxide: ["/", 20, 6.25, 50], Diazepam: ["/", 10, 2.5, 20], Lorazepam: ["/", 2, 0.5, 4], Oxazepam: ["/", 20, 2.5, 40], Temazepam: ["/", 20, 2.5, 40], Triazolam: ["x", 4, 1, 8] },
+  Lorazepam: { Alprazolam: ["x", 2, 1, 4], Chlordiazepoxide: ["/", 10, 6.25, 25], Diazepam: ["/", 6, 2.5, 10], Clonazepam: ["x", 2, 0.5, 4], Oxazepam: ["/", 10, 2.5, 20], Temazepam: ["/", 10, 2.5, 20], Triazolam: ["x", 4, 2, 8] },
+  Oxazepam: { Alprazolam: ["x", 20, 5, 40], Chlordiazepoxide: ["x", 0.5, 0.2, 1.6], Diazepam: ["x", 2, 0.5, 4], Clonazepam: ["x", 20, 2.5, 40], Lorazepam: ["x", 10, 2.5, 20], Temazepam: ["x", 1, 0.25, 4], Triazolam: ["x", 40, 10, 80] },
+  Temazepam: { Alprazolam: ["x", 20, 5, 40], Chlordiazepoxide: ["x", 0.5, 0.2, 1.6], Diazepam: ["x", 2, 0.5, 4], Clonazepam: ["x", 20, 2.5, 40], Lorazepam: ["x", 10, 2.5, 20], Oxazepam: ["x", 1, 0.25, 4], Triazolam: ["x", 40, 10, 80] },
+  Triazolam: { Alprazolam: ["/", 2, 1, 4], Chlordiazepoxide: ["/", 75, 25, 100], Diazepam: ["/", 20, 10, 40], Clonazepam: ["/", 4, 1, 8], Lorazepam: ["/", 4, 2, 8], Oxazepam: ["/", 40, 10, 80], Temazepam: ["/", 40, 10, 80] },
+};
+/** Martin/Hopkins factor table: [upper TG bound of the row, factors for non-HDL <100,100-129,130-159,160-189,190-219,≥220]. */
+const MARTIN: [number, number[]][] = [
+  [49, [3.5, 3.4, 3.3, 3.3, 3.2, 3.1]], [56, [4.0, 3.9, 3.7, 3.6, 3.6, 3.4]], [61, [4.3, 4.1, 4.0, 3.9, 3.8, 3.6]], [66, [4.5, 4.3, 4.1, 4.0, 3.9, 3.9]],
+  [71, [4.7, 4.4, 4.3, 4.2, 4.1, 3.9]], [75, [4.8, 4.6, 4.4, 4.2, 4.2, 4.1]], [79, [4.9, 4.6, 4.5, 4.3, 4.3, 4.2]], [83, [5.0, 4.8, 4.6, 4.4, 4.3, 4.2]],
+  [87, [5.1, 4.8, 4.6, 4.5, 4.4, 4.3]], [92, [5.2, 4.9, 4.7, 4.6, 4.4, 4.3]], [96, [5.3, 5.0, 4.8, 4.7, 4.5, 4.4]], [100, [5.4, 5.1, 4.8, 4.7, 4.5, 4.3]],
+  [105, [5.5, 5.2, 5.0, 4.7, 4.6, 4.5]], [110, [5.6, 5.3, 5.0, 4.8, 4.6, 4.5]], [115, [5.7, 5.4, 5.1, 4.9, 4.7, 4.5]], [120, [5.8, 5.5, 5.2, 5.0, 4.8, 4.6]],
+  [126, [6.0, 5.5, 5.3, 5.0, 4.8, 4.6]], [132, [6.1, 5.7, 5.3, 5.1, 4.9, 4.7]], [138, [6.2, 5.8, 5.4, 5.2, 5.0, 4.7]], [146, [6.3, 5.9, 5.6, 5.3, 5.0, 4.8]],
+  [154, [6.5, 6.0, 5.7, 5.4, 5.1, 4.8]], [163, [6.7, 6.2, 5.8, 5.4, 5.2, 4.9]], [173, [6.8, 6.3, 5.9, 5.5, 5.3, 5.0]], [185, [7.0, 6.5, 6.0, 5.7, 5.4, 5.1]],
+  [201, [7.3, 6.7, 6.2, 5.8, 5.5, 5.2]], [220, [7.6, 6.9, 6.4, 6.0, 5.6, 5.3]], [247, [8.0, 7.2, 6.6, 6.2, 5.9, 5.4]], [292, [8.5, 7.6, 7.0, 6.5, 6.1, 5.6]],
+  [399, [9.5, 8.3, 7.5, 7.0, 6.5, 5.9]], [Infinity, [11.9, 10.0, 8.8, 8.1, 7.5, 6.7]],
+];
+/** PREVENT base-model terms, then [CVD-F, CVD-M, ASCVD-F, ASCVD-M, HF-F, HF-M] coefficients (Khan 2024, Table S12). */
+const PREVENT_TERMS = ["cage", "cnhdl", "chdl", "csbp", "csbp2", "dm", "smk", "cbmi", "cbmi2", "cegfr", "cegfr2", "htn", "statin", "csbp2*htn", "cnhdl*statin", "cage*cnhdl", "cage*chdl", "cage*csbp2", "cage*dm", "cage*smk", "cage*cbmi2", "cage*cegfr", "const"];
+const PREVENT10: number[][] = [
+  [0.793933, 0.768853, 0.719883, 0.709985, 0.899823, 0.897264], [0.030524, 0.073617, 0.117697, 0.165866, 0, 0], [-0.160686, -0.095443, -0.151185, -0.114429, 0, 0],
+  [-0.2394, -0.434735, -0.083536, -0.283721, -0.455977, -0.681147], [0.360078, 0.336266, 0.359285, 0.323998, 0.35765, 0.363446], [0.86676, 0.769286, 0.834858, 0.71896, 1.038346, 0.923776],
+  [0.536074, 0.438687, 0.483108, 0.395697, 0.583916, 0.502374], [0, 0, 0, 0, -0.007229, -0.048584], [0, 0, 0, 0, 0.299771, 0.372693],
+  [0.604592, 0.537898, 0.486462, 0.369007, 0.745164, 0.692692], [0.043377, 0.016483, 0.039778, 0.020362, 0.055709, 0.025183], [0.315167, 0.288879, 0.226531, 0.203652, 0.353444, 0.298092],
+  [-0.147765, -0.133735, -0.059237, -0.086558, 0, 0], [-0.066361, -0.047592, -0.039576, -0.032292, -0.098151, -0.049773], [0.119788, 0.150273, 0.084442, 0.114563, 0, 0],
+  [-0.081972, -0.051787, -0.056784, -0.03, 0, 0], [0.030677, 0.019117, 0.032569, 0.023275, 0, 0], [-0.094635, -0.104948, -0.103598, -0.092702, -0.094666, -0.12892],
+  [-0.27057, -0.225195, -0.241754, -0.201852, -0.358104, -0.304092], [-0.078715, -0.089507, -0.079114, -0.097053, -0.115945, -0.140169], [0, 0, 0, 0, -0.003878, 0.006813],
+  [-0.163781, -0.15437, -0.167149, -0.121708, -0.188429, -0.179778], [-3.307728, -3.031168, -3.819975, -3.500655, -4.310409, -3.946391],
+];
+const PREVENT30: number[][] = [
+  [0.550308, 0.462731, 0.46692, 0.39941, 0.625437, 0.568154], [0.040979, 0.083609, 0.12569, 0.174464, 0, 0], [-0.166331, -0.102982, -0.154225, -0.120203, 0, 0],
+  [-0.162865, -0.214035, -0.001809, -0.066512, -0.391924, -0.476156], [0.32995, 0.290432, 0.322949, 0.275304, 0.314229, 0.30324], [0.679389, 0.533128, 0.629671, 0.479026, 0.833079, 0.684034],
+  [0.319611, 0.214191, 0.268292, 0.178263, 0.343865, 0.265627], [0, 0, 0, 0, 0.059487, 0.083311], [0, 0, 0, 0, 0.252554, 0.26999],
+  [0.18571, 0.115556, 0.100106, -0.021879, 0.298164, 0.25418], [0.055353, 0.060378, 0.049966, 0.060255, 0.066716, 0.063892], [0.2894, 0.232714, 0.187529, 0.142118, 0.333921, 0.258363],
+  [-0.075688, -0.027211, 0.015248, 0.0136, 0, 0], [-0.056367, -0.038449, -0.027612, -0.021826, -0.089318, -0.039194], [0.107102, 0.134192, 0.073615, 0.101315, 0, 0],
+  [-0.075144, -0.051176, -0.052196, -0.031262, 0, 0], [0.030179, 0.016587, 0.031692, 0.020673, 0, 0], [-0.099878, -0.110144, -0.10461, -0.092093, -0.09743, -0.126912],
+  [-0.320617, -0.258594, -0.272779, -0.215995, -0.404855, -0.327357], [-0.160786, -0.156641, -0.153091, -0.154881, -0.198299, -0.204302], [0, 0, 0, 0, -0.003562, -0.018283],
+  [-0.145079, -0.116678, -0.129915, -0.071255, -0.156421, -0.134262], [-1.318827, -1.148204, -1.974074, -1.736444, -2.205379, -1.95751],
+];
+const PREVENT30_AGE2 = [-0.092837, -0.098428, -0.089312, -0.093748, -0.098304, -0.104839];
+/** PREVENT base model: risks (%) for [CVD, ASCVD, HF] at 10 or 30 years. */
+const preventRisk = (p: { male: boolean; age: number; tc: number; hdl: number; sbp: number; dm: number; smk: number; bmi: number; egfr: number; htn: number; statin: number }, years: 10 | 30) => {
+  const cage = (p.age - 55) / 10, cnhdl = p.tc - p.hdl - 3.5, chdl = (p.hdl - 1.3) / 0.3;
+  const csbp = (Math.min(p.sbp, 110) - 110) / 20, csbp2 = (Math.max(p.sbp, 110) - 130) / 20;
+  const cbmi = (Math.min(p.bmi, 30) - 25) / 5, cbmi2 = (Math.max(p.bmi, 30) - 30) / 5;
+  const cegfr = (Math.min(p.egfr, 60) - 60) / -15, cegfr2 = (Math.max(p.egfr, 60) - 90) / -15;
+  const t: Record<string, number> = { cage, cnhdl, chdl, csbp, csbp2, dm: p.dm, smk: p.smk, cbmi, cbmi2, cegfr, cegfr2, htn: p.htn, statin: p.statin,
+    "csbp2*htn": csbp2 * p.htn, "cnhdl*statin": cnhdl * p.statin, "cage*cnhdl": cage * cnhdl, "cage*chdl": cage * chdl, "cage*csbp2": cage * csbp2,
+    "cage*dm": cage * p.dm, "cage*smk": cage * p.smk, "cage*cbmi2": cage * cbmi2, "cage*cegfr": cage * cegfr, const: 1 };
+  const tab = years === 10 ? PREVENT10 : PREVENT30;
+  return [0, 1, 2].map((o) => {
+    const col = o * 2 + (p.male ? 1 : 0);
+    let x = PREVENT_TERMS.reduce((s, k, i) => s + tab[i][col] * t[k], 0);
+    if (years === 30) x += PREVENT30_AGE2[col] * cage * cage;
+    return 100 / (1 + Math.exp(-x));
+  });
+};
+/** International IgAN Prediction Tool coefficients: [with race, without race] (Barbour 2019; MDCalc calc/10533). */
+const IGAN = {
+  egfr: [-0.351, -0.32], map: [-0.0002, 0.002], prot: [-0.093, -0.035], m: [0.155, 0.201], e: [-0.131, -0.035], s: [0.097, 0.084], t1: [0.607, 0.7], t2: [1.189, 1.237],
+  age: [-0.016, -0.017], rasb: [0.246, 0.118], imm: [-0.225, -0.266], mapProt: [0.006, 0.004], t1Prot: [0.109, 0.101], t2Prot: [-0.339, -0.321], rasbProt: [0, 0.166],
+};
+/** SEX-SHOCK coefficients: [full F, full M, light F, light M]. */
+const SEXSHOCK: Record<string, number[]> = {
+  int: [-7.08042535, -7.966659951, -7.10191049, -8.000854527], crp: [0.091519247, 0.069589203, 0.094658425, 0.077418932], cr: [0.609175556, 0.604010175, 0.623783594, 0.622161976],
+  ste: [0.032769134, 0.767955919, 0.071325651, 0.744654373], ef1: [-1.095259107, -1.272230998, -1.166326971, -1.299423615], ef2: [-1.947426861, -2.015325176, -2.00779825, -2.067699816],
+  age: [0.182533294, 0.263511391, 0.225822406, 0.283914474], arrest: [1.256698585, 1.14593438, 1.231881859, 1.139468733], killip: [1.050255447, 0.684880861, 1.127706685, 0.718468447],
+  hr: [0.240740964, 0.538557699, 0.263606915, 0.534582773], bp: [0.819218972, 0.706186026, 0.842855227, 0.720645408], glu: [0.401892719, 0.837549978, 0.422291381, 0.857565834],
+  lm: [0.639735341, 0.903552475, 0, 0], timi: [0.719770781, 0.496589182, 0, 0],
+};
+/** Hankinson 1999 predicted PEF: [b0, b1, b2, b3] by group/sex/age band. */
+const HANKINSON: Record<string, [number, number, number, number]> = {
+  "0-1-y": [-0.5962, -0.12357, 0.013135, 0.00024962], "0-1-a": [1.0523, 0.08272, -0.001301, 0.00024962],
+  "1-1-y": [-0.2684, -0.28016, 0.018202, 0.00027333], "1-1-a": [2.2257, -0.04082, 0, 0.00027333],
+  "2-1-y": [-0.9537, -0.19602, 0.014497, 0.00030243], "2-1-a": [0.087, 0.0658, -0.001195, 0.00030243],
+  "0-0-y": [-3.6181, 0.60644, -0.016846, 0.00018623], "0-0-a": [0.9267, 0.06929, -0.001031, 0.00018623],
+  "1-0-y": [-1.2398, 0.16375, 0, 0.00019746], "1-0-a": [1.3597, 0.03458, -0.000847, 0.00019746],
+  "2-0-y": [-3.2549, 0.47495, -0.013193, 0.00022203], "2-0-a": [0.2401, 0.06174, -0.001023, 0.00022203],
+};
+const ATLAS_CURE = ["95.7%", "93.3%", "92.7%", "89.5%", "81.1%", "76.1%", "85.7%", "50.0%", "55.6%", "33.0%", "< 33.0%"];
+const ATLAS_DEATH = ["0.0%", "0.0%", "0.0%", "3.6%", "4.2%", "8.7%", "10.9%", "14.3%", "56.0%", "> 56.0%", "> 56.0%"];
+const USPSTF_GRADES = "Grades: A/B = offer the service; C = offer selectively; D = do not offer; I = evidence insufficient.";
+const usp = (id: string, number: number, name: string, purpose: string, keywords: string[], lines: string[], reference: string) =>
+  guide(id, number, name, purpose, ["uspstf", "screening", "prevention", "primary care", ...keywords], [...lines, USPSTF_GRADES], reference);
+const primaryCare: Omit<Tool, "specialty">[] = ([
+  {
+    id: "acef-ii", number: 12, name: "ACEF II Risk Score for Cardiac Surgery", purpose: "30-day mortality after cardiac surgery", kind: "calculator",
+    keywords: ["acef ii", "acef", "cardiac surgery", "operative mortality", "age creatinine ejection fraction"],
+    fields: [num("age", "Age", "years"), num("ef", "LVEF", "%"), chk("cr", "Creatinine > 2.0 mg/dL (177 µmol/L)", 2), chk("em", "Emergency surgery (before the next working day)", 3), num("hct", "Haematocrit", "%")],
+    compute: (v) => {
+      const age = v.n("age"), ef = v.n("ef"), hct = v.n("hct");
+      if (!ok(age, ef, hct)) return null;
+      const s = age / ef + (v.c("cr") ? 2 : 0) + (v.c("em") ? 3 : 0) + 0.2 * Math.max(0, 36 - hct), x = -4.86 + 0.75 * s, p = 100 / (1 + Math.exp(-x));
+      return res(pct(p), `ACEF II ${r(s, 2).toFixed(2)}: predicted 30-day operative mortality. Does not include frailty, lung disease or procedure detail.`, p < 2 ? "ok" : p < 10 ? "warn" : "danger");
+    },
+    reference: "Ranucci M et al. Eur Heart J 2018;39:2183-9"
+  },
+  guide("asco-biliary-adjuvant", 18, "Adjuvant Therapy for Resected Biliary Tract Cancer", "ASCO guideline summary", ["biliary tract cancer", "cholangiocarcinoma", "gallbladder cancer", "capecitabine", "adjuvant", "asco", "bilcap"], [
+    "All resected biliary tract cancers (intrahepatic or extrahepatic cholangiocarcinoma, gallbladder cancer): offer adjuvant capecitabine for 6 months [moderate recommendation; intermediate-quality evidence].",
+    "BILCAP dose: 1,250 mg/m² twice daily on days 1–14 of a 3-week cycle, 8 cycles; dose may follow institutional or regional practice.",
+    "Extrahepatic cholangiocarcinoma or gallbladder cancer with R1 (microscopically positive) margin: chemoradiotherapy may be offered with shared decision-making [moderate recommendation; low-quality evidence].",
+  ], "Shroff RT et al. J Clin Oncol 2019;37:1015-27"),
+  {
+    id: "altitude-perc", number: 23, name: "Altitude-Adjusted PERC Rule", purpose: "PERC with altitude-adjusted SpO₂", kind: "score",
+    keywords: ["altitude perc", "perc", "pulmonary embolism", "altitude", "rule out", "d-dimer"],
+    fields: [chk("alt", "Lives above 4,000 ft (1,219 m)", 0), chk("spo2", "SpO₂ on room air < 90% (above 4,000 ft) or < 95% (otherwise)"), chk("age", "Age ≥ 50"), chk("hr", "Heart rate ≥ 100"), chk("leg", "Unilateral leg swelling"), chk("hem", "Haemoptysis"), chk("surg", "Surgery or trauma ≤ 4 weeks needing general anaesthesia"), chk("vte", "Prior PE or DVT"), chk("horm", "Hormone use (OCP, HRT or other oestrogens)")],
+    compute: ruleOut("No criteria positive: PE ruled out without further testing (only when pretest probability is low, < 15%).", "PE not ruled out: obtain D-dimer or CTPA."),
+    reference: "Wolf SJ et al. Am J Emerg Med 2008;26:181-5; Madsen 2019 (altitude validation)"
+  },
+  {
+    id: "atlas-cdi", number: 29, name: "ATLAS Score for Clostridium Difficile Infection", purpose: "Treatment response in C. difficile", kind: "score",
+    keywords: ["atlas", "clostridium difficile", "c diff", "cdi", "treatment response", "mortality"],
+    fields: [sel("age", "Age", [["< 60", 0], ["60–79", 1], ["≥ 80", 2]]), sel("abx", "Systemic antibiotics during CDI therapy ≥ 1 day", [["No", 0], ["Yes", 2]]), sel("wbc", "WBC", [["< 16,000/µL", 0], ["16,000–25,000/µL", 1], ["> 25,000/µL", 2]]), sel("alb", "Serum albumin", [["> 3.5 g/dL", 0], ["2.6–3.5 g/dL", 1], ["< 2.6 g/dL", 2]]), sel("cr", "Serum creatinine", [["≤ 1.3 mg/dL", 0], ["1.4–2.0 mg/dL", 1], ["≥ 2.1 mg/dL", 2]])],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total();
+      return res(`${s} points`, `Cure ${ATLAS_CURE[s]}; death ${ATLAS_DEATH[s]}. ${s <= 3 ? "Low score: less intensive or outpatient care may suit if stable." : "Higher score: consider escalation (ID consult, admission, ICU if warranted)."} Fulminant disease was excluded from derivation.`, s <= 3 ? "ok" : s <= 6 ? "warn" : "danger");
+    },
+    reference: "Miller MA et al. BMC Infect Dis 2013;13:148"
+  },
+  usp("uspstf-skin-counseling", 37, "Behavioral Counseling for Skin Cancer Prevention", "USPSTF skin cancer counselling", ["skin cancer", "uv exposure", "sun protection", "counseling"], [
+    "Age 6 months to 24 years with fair skin: counsel the patient (or parents of young children) on minimising ultraviolet (UV) exposure [Grade B].",
+    "Age > 24 years with fair skin: offer UV counselling selectively, based on skin cancer risk factors [Grade C].",
+    "Adults, counselling on skin self-examination: evidence insufficient [I statement].",
+    "Not fair-skinned: not covered by the graded recommendations.",
+  ], "USPSTF. JAMA 2018;319:1134-42"),
+  {
+    id: "benzo-conversion", number: 38, name: "Benzodiazepine Conversion Calculator", purpose: "Equivalent benzodiazepine doses", kind: "calculator",
+    keywords: ["benzodiazepine conversion", "benzo equivalents", "diazepam equivalent", "lorazepam", "alprazolam", "taper"],
+    fields: [sel("from", "From", BENZOS.map((b, i) => [b, i])), num("dose", "Total daily dose", "mg"), sel("to", "To", BENZOS.map((b, i) => [b, i]))],
+    compute: (v) => {
+      const d = v.n("dose"), fi = v.s("from"), ti = v.s("to");
+      if (!ok(d) || !fin(fi, ti)) return null;
+      const from = BENZOS[fi], to = BENZOS[ti];
+      if (from === to) return res(`${r(d, 2)} mg ${to}`, "Same drug selected.", "ok");
+      const [op, f, lo, hi] = BENZO_TABLE[to][from], c = (x: number) => r(op === "x" ? d * x : d / x, 2);
+      return res(`${c(f)} mg ${to}`, `Range ${c(op === "x" ? lo : hi)}–${c(op === "x" ? hi : lo)} mg/day. Approximate; start at the low end to limit oversedation and avoid abrupt withdrawal. Not for benzodiazepine-naive patients, status epilepticus or alcohol withdrawal. Published tables differ (Ashton Manual vs MDCalc).`, "ok");
+    },
+    reference: "MDCalc Benzodiazepine Conversion Calculator; Ashton CH. The Ashton Manual 2002"
+  },
+  guide("cv-risk-collection", 54, "Cardiovascular Risk and Prevention", "Collection of CV risk tools", ["cardiovascular risk", "prevention", "collection", "ascvd", "statin", "lipids"], [
+    "Collection page: open the individual tools in this department.",
+    "Risk estimation: PREVENT, ASCVD 2013 Risk Calculator, ASCVD Risk Algorithm including Known ASCVD, Framingham Risk Score (Hard CHD), SCORE2 / SCORE2-OP / SCORE2-Diabetes, PCP-HF.",
+    "Lipids: Friedewald, Martin and Sampson LDL-C equations.",
+    "Guidelines: Management of Blood Cholesterol; Primary Prevention of Cardiovascular Disease.",
+  ], "MDCalc collection: Cardiovascular Risk and Prevention"),
+  {
+    id: "cas-covid", number: 71, name: "Coronavirus Anxiety Scale (CAS)", purpose: "Dysfunctional COVID-19 anxiety", kind: "score",
+    keywords: ["coronavirus anxiety scale", "cas", "covid anxiety", "covid-19", "anxiety"],
+    fields: [["dz", "Dizzy, lightheaded or faint reading or hearing coronavirus news"], ["sl", "Trouble falling or staying asleep thinking about the coronavirus"], ["fr", "Felt paralysed or frozen by coronavirus thoughts or information"], ["ap", "Lost interest in eating because of coronavirus thoughts or information"], ["st", "Nausea or stomach problems because of coronavirus thoughts or information"]].map(([k, l]) => sel(k, l, [["Not at all", 0], ["Rare, < 1–2 days", 1], ["Several days", 2], ["> 7 days", 3], ["Nearly every day (past 2 weeks)", 4]])),
+    compute: points([[8, "< 9: negative screen (high single-item scores may still need follow-up).", "ok"], [20, "≥ 9: probable dysfunctional coronavirus-related anxiety (sens 90%, spec 85%); assess further, consider mental health referral.", "warn"]]),
+    reference: "Lee SA. Death Stud 2020;44:393-401"
+  },
+  {
+    id: "peak-flow", number: 99, name: "Estimated/Expected Peak Expiratory Flow (Peak Flow)", purpose: "Predicted PEF and asthma zone", kind: "calculator",
+    keywords: ["peak flow", "pef", "peak expiratory flow", "asthma", "green zone", "hankinson"],
+    fields: [num("age", "Age", "years"), num("ht", "Height", "cm"), sex, sel("grp", "Race/ethnicity (as used by the source)", [["Caucasian", 0], ["African-American", 1], ["Mexican-American", 2], ["Other", 3]]), num("act", "Measured PEF (optional)", "L/min")],
+    compute: (v) => {
+      const age = v.n("age"), ht = v.n("ht"), m = v.s("sex"), g = v.s("grp");
+      if (!ok(age, ht) || !fin(m, g) || age < 5) return null;
+      let p: number;
+      if (age < 8 || (g === 3 && age < 18)) p = (ht - 100) * 5 + 100;
+      else if (g === 3) p = (m ? ht / 100 * 5.48 + 1.58 - age * 0.041 : ht / 100 * 3.72 + 2.24 - age * 0.03) * 60;
+      else {
+        const [b0, b1, b2, b3] = HANKINSON[`${g}-${m}-${age < (m ? 20 : 18) ? "y" : "a"}`];
+        p = 60 * (b0 + b1 * age + b2 * age * age + b3 * ht * ht);
+      }
+      const act = v.n("act");
+      if (!ok(act)) return res(`${Math.round(p)} L/min`, "Predicted PEF. A known personal best is a better reference.", "ok");
+      const pc = act / p * 100;
+      return res(`${Math.round(pc)}% predicted`, `Predicted ${Math.round(p)} L/min. ${pc > 80 ? "Green zone (> 80%)." : pc >= 50 ? "Yellow zone (50–80%)." : "Red zone (< 50%): severe exacerbation."}`, pc > 80 ? "ok" : pc >= 50 ? "warn" : "danger");
+    },
+    reference: "Hankinson JL et al. Am J Respir Crit Care Med 1999;159:179-87; Knudson RJ et al. Am Rev Respir Dis 1983;127:725-34"
+  },
+  {
+    id: "ho-index", number: 125, name: "Ho Index", purpose: "Medical therapy failure in severe UC", kind: "score",
+    keywords: ["ho index", "ulcerative colitis", "acute severe colitis", "steroid failure", "colectomy"],
+    fields: [sel("sf", "Mean stool frequency per 24 h (day 3 of IV steroids)", [["≤ 4", 0], ["> 4 to ≤ 6", 1], ["> 6 to ≤ 9", 2], ["> 9", 4]]), sel("dil", "Colonic dilatation on imaging", [["Absent", 0], ["Present", 4]]), sel("alb", "Albumin ≤ 3.0 g/dL (30 g/L)", [["No", 0], ["Yes", 1]])],
+    compute: points([[1, "0–1: low risk of medical therapy failure (11%).", "ok"], [3, "2–3: intermediate risk (45%).", "warn"], [9, "4–9: high risk (85%); plan second-line medical therapy or surgery.", "danger"]]),
+    reference: "Ho GT et al. Aliment Pharmacol Ther 2004;19:1079-87"
+  },
+  {
+    id: "igan-prediction", number: 142, name: "International IgA Nephropathy Prediction Tool", purpose: "Risk of eGFR decline or ESKD in IgAN", kind: "calculator",
+    keywords: ["iga nephropathy", "igan", "international iga nephropathy prediction tool", "mest", "eskd", "barbour"],
+    fields: [num("age", "Age at biopsy", "years"), num("egfr", "eGFR at biopsy", "mL/min/1.73 m²"), num("map", "Mean arterial pressure", "mmHg"), num("prot", "Urine protein", "g/day"),
+      sel("m", "MEST M (mesangial hypercellularity)", [["M0", 0], ["M1", 1]]), sel("e", "MEST E (endocapillary)", [["E0", 0], ["E1", 1]]), sel("s", "MEST S (segmental sclerosis)", [["S0", 0], ["S1", 1]]), sel("t", "MEST T (tubular atrophy)", [["T0", 0], ["T1", 1], ["T2", 2]]),
+      chk("rasb", "Using ACE inhibitor or ARB", 0), chk("imm", "Using immunosuppressants", 0), num("mo", "Months after biopsy (usually 60)"),
+      sel("race", "Race (optional; studies favour the model without race)", [["Not entered", 0], ["White", 1], ["Chinese", 2], ["Japanese", 3], ["Other", 4]])],
+    compute: (v) => {
+      const age = v.n("age"), egfr = v.n("egfr"), map = v.n("map"), prot = v.n("prot"), t = v.n("mo");
+      if (!ok(age, egfr, map, prot, t) || !fin(v.s("m"), v.s("e"), v.s("s"), v.s("t"))) return null;
+      const rc = fin(v.s("race")) ? v.s("race") : 0, w = rc ? 0 : 1, c = (k: keyof typeof IGAN) => IGAN[k][w], lp = Math.log(prot);
+      const t1 = v.s("t") === 1 ? 1 : 0, t2 = v.s("t") === 2 ? 1 : 0, ra = v.c("rasb") ? 1 : 0;
+      let x = c("egfr") * (Math.sqrt(egfr) - 8.8) + c("map") * (map - 97) + c("prot") * (lp - 0.09) + c("m") * v.s("m") + c("e") * v.s("e") + c("s") * v.s("s") + c("t1") * t1 + c("t2") * t2
+        + c("age") * (age - 38) + c("rasb") * ra + c("imm") * (v.c("imm") ? 1 : 0) + c("mapProt") * (map * lp - 8.73) + c("t1Prot") * t1 * lp + c("t2Prot") * t2 * lp + c("rasbProt") * ra * lp;
+      if (rc === 2) x += t <= 36 ? -0.396 : 0.818;
+      if (rc === 3) x += 0.408;
+      if (rc === 4) x += -0.431;
+      const u = (t + 0.1) / 100, s0 = rc ? 0.9964303 + 0.04392517 * Math.sqrt(u) - 0.1257002 * u : 1.0003754 - 0.1131641 * u * u + 0.0964763 * u * u * Math.log(u);
+      const p = (1 - Math.pow(s0, Math.exp(x))) * 100;
+      return res(pct(p), `Risk of a 50% fall in eGFR or ESKD by month ${t} (${rc ? "model with race" : "model without race"}). No fixed risk bands.`, p < 10 ? "ok" : p < 30 ? "warn" : "danger");
+    },
+    reference: "Barbour SJ et al. JAMA Intern Med 2019;179:942-52"
+  },
+  usp("uspstf-tobacco-adults", 144, "Interventions for Tobacco Smoking Cessation in Adults, Including Pregnant Persons", "USPSTF tobacco cessation in adults", ["tobacco", "smoking cessation", "pregnancy", "nicotine replacement", "varenicline"], [
+    "All adults: ask about tobacco use and advise users to stop [Grade A].",
+    "Non-pregnant adults who use tobacco: behavioural interventions AND FDA-approved pharmacotherapy [Grade A].",
+    "Pregnant persons who use tobacco: behavioural interventions [Grade A]; pharmacotherapy evidence insufficient [I statement].",
+    "E-cigarettes for cessation (any adult): evidence insufficient; direct patients to proven methods [I statement].",
+  ], "USPSTF. JAMA 2021;325:265-79"),
+  {
+    id: "martin-ldl", number: 157, name: "Martin Equation for Low-Density Lipoprotein Cholesterol (LDL-C)", purpose: "LDL-C with adjustable TG:VLDL factor", kind: "calculator",
+    keywords: ["martin equation", "martin-hopkins", "ldl", "ldl-c", "cholesterol", "lipids"],
+    fields: [num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("tg", "Triglycerides", "mg/dL")],
+    compute: (v) => {
+      const tc = Math.round(v.n("tc")), hdl = Math.round(v.n("hdl")), tg = Math.round(v.n("tg"));
+      if (!ok(tc, hdl, tg) || hdl >= tc || tg < 7) return null;
+      const nh = tc - hdl, col = nh < 100 ? 0 : nh < 130 ? 1 : nh < 160 ? 2 : nh < 190 ? 3 : nh < 220 ? 4 : 5, f = MARTIN.find(([m]) => tg <= m)![1][col], ldl = Math.round(nh - tg / f);
+      return res(`${ldl} mg/dL`, `Factor ${f.toFixed(1)}; non-HDL-C ${nh} mg/dL.${tg >= 400 ? " TG ≥ 400: accuracy falls; consider the Sampson equation or direct LDL." : ""}`, ldl < 130 ? "ok" : ldl < 190 ? "warn" : "danger");
+    },
+    reference: "Martin SS et al. JAMA 2013;310:2061-8"
+  },
+  {
+    id: "pfib-c", number: 197, name: "Pediatric Fibrosis Score-Continuous (pFIB-c)", purpose: "Liver fibrosis risk in paediatric MASLD", kind: "calculator",
+    keywords: ["pfib-c", "pediatric fibrosis score", "masld", "nafld", "children", "liver fibrosis"],
+    fields: [sel("sex", "Sex", [["Girl", 0], ["Boy", 1]]), chk("htn", "Hypertension (BP > 95th percentile or on BP medicine)", 0), chk("blk", "Black ethnicity", 0), num("alt", "ALT", "U/L"), num("wz", "Weight-for-age z-score"), num("ins", "Fasting insulin", "µIU/mL"), num("glu", "Fasting glucose", "mg/dL")],
+    compute: (v) => {
+      const alt = v.n("alt"), wz = v.n("wz"), ins = v.n("ins"), glu = v.n("glu");
+      if (!ok(alt, ins, glu) || !fin(wz, v.s("sex"))) return null;
+      const homa = ins * glu / 405, x = -5.155 + 1.194 * v.s("sex") + 1.636 * (v.c("htn") ? 1 : 0) + 0.019 * alt + 0.633 * wz + 0.079 * homa - 2.453 * (v.c("blk") ? 1 : 0), p = 1 / (1 + Math.exp(-x));
+      return res(p.toFixed(3), p < 0.226 ? "< 0.226: low risk of significant fibrosis (F0–F1); lifestyle and metabolic care, repeat over time." : "≥ 0.226: elevated risk (≥ F2); consider elastography and hepatology referral. Not externally validated; includes a race-based input.", p < 0.226 ? "ok" : "warn");
+    },
+    reference: "Lefere S et al. Hepatology 2025;81:1276-87"
+  },
+  {
+    id: "prevent", number: 204, name: "Predicting Risk of Cardiovascular Disease EVENTs (PREVENT)", purpose: "10- and 30-year CVD risk", kind: "calculator",
+    keywords: ["prevent", "prevent equations", "cardiovascular risk", "ascvd", "heart failure", "aha"],
+    fields: [sex, num("age", "Age", "years"), num("tc", "Total cholesterol", "mg/dL"), num("hdl", "HDL cholesterol", "mg/dL"), num("sbp", "Systolic BP", "mmHg"), num("egfr", "eGFR", "mL/min/1.73 m²"), num("bmi", "BMI", "kg/m²"),
+      chk("dm", "Diabetes", 0), chk("smk", "Current smoker", 0), chk("htn", "On antihypertensive medicine", 0), chk("statin", "On a statin", 0)],
+    compute: (v) => {
+      const age = v.n("age"), tc = v.n("tc"), hdl = v.n("hdl"), sbp = v.n("sbp"), egfr = v.n("egfr"), bmi = v.n("bmi"), m = v.s("sex");
+      if (!ok(age, tc, hdl, sbp, egfr, bmi) || !fin(m) || age < 30 || age > 79) return null;
+      const b = (k: string) => (v.c(k) ? 1 : 0), p = { male: m === 1, age, tc: tc / 38.67, hdl: hdl / 38.67, sbp, dm: b("dm"), smk: b("smk"), bmi, egfr, htn: b("htn"), statin: b("statin") };
+      const [c10, a10, h10] = preventRisk(p, 10), y30 = age <= 59 ? preventRisk(p, 30) : null, as = a10;
+      return res(`10-yr CVD ${pct(c10)}`, `10-year ASCVD ${pct(a10)}, heart failure ${pct(h10)}.${y30 ? ` 30-year CVD ${pct(y30[0])}, ASCVD ${pct(y30[1])}, HF ${pct(y30[2])}.` : " 30-year risk is for ages 30–59."} 10-year ASCVD: < 3% low, 3–< 5% borderline, 5–< 10% intermediate, ≥ 10% high. BMI used only for HF (valid 18.5–< 40).`, as < 5 ? "ok" : as < 10 ? "warn" : "danger");
+    },
+    reference: "Khan SS et al. Circulation 2024;149:430-49"
+  },
+  usp("uspstf-tobacco-youth", 210, "Primary Care Interventions for Tobacco Use in Children and Adolescents", "USPSTF tobacco prevention in youth", ["tobacco", "vaping", "e-cigarettes", "adolescents", "children"], [
+    "School-aged children and adolescents not using tobacco (including e-cigarettes): provide education or brief counselling to prevent initiation [Grade B].",
+    "Already using tobacco: evidence on primary-care cessation interventions is insufficient; use clinical judgement [I statement].",
+  ], "USPSTF. JAMA 2020;323:1590-8"),
+  usp("uspstf-brca", 223, "Risk Assessment, Genetic Counseling, and Genetic Testing for BRCA-Related Cancer", "USPSTF BRCA risk assessment", ["brca", "brca1", "brca2", "genetic counseling", "hereditary breast cancer", "ovarian cancer"], [
+    "Women with a personal or family history of breast, ovarian, tubal or peritoneal cancer, or an ancestry associated with BRCA1/2 mutations (e.g. Ashkenazi Jewish): assess with a brief familial risk assessment tool [Grade B].",
+    "Positive risk tool: refer for genetic counselling, then genetic testing if indicated after counselling.",
+    "No such history or ancestry: do not routinely assess, counsel or test [Grade D].",
+  ], "USPSTF. JAMA 2019;322:652-65"),
+  {
+    id: "rome-v-functional-heartburn", number: 250, name: "Rome V Criteria for Functional Heartburn", purpose: "Rome V functional heartburn", kind: "score",
+    keywords: ["rome v", "rome criteria", "functional heartburn", "heartburn", "functional gi"],
+    fields: [chk("i1", "Retrosternal burning ≥ once weekly for ≥ 3 months, onset ≥ 6 months before"), chk("i2", "Burning retrosternal discomfort"), chk("i3", "No relief despite optimised antisecretory therapy (PPI or P-CAB) for ≥ 8 weeks"), chk("i4", "No evidence that GERD or non-reflux oesophagitis (e.g. eosinophilic) causes the symptoms"), chk("i5", "No EGJ outflow obstruction and/or disorder of oesophageal peristalsis")],
+    compute: rome(["i1", "i2", "i3", "i4", "i5"], [], "Functional heartburn (Rome V); neuromodulators and behavioural therapy, stop escalating acid suppression.", "Consider other functional GI disorders or alternative diagnoses; exclude alarm features first."),
+    reference: "Rome Foundation, Rome V (2026); Gyawali CP et al. Gastroenterology 2026;170:1224-39"
+  },
+  usp("uspstf-bladder", 255, "Screening for Bladder Cancer", "USPSTF bladder cancer screening", ["bladder cancer", "hematuria"], [
+    "Asymptomatic adults: evidence insufficient to recommend for or against screening [I statement].",
+    "Haematuria or urinary symptoms need diagnostic work-up, which is not screening.",
+  ], "Moyer VA; USPSTF. Ann Intern Med 2011;155:246-51"),
+  usp("uspstf-breast", 256, "Screening for Breast Cancer", "USPSTF breast cancer screening", ["breast cancer", "mammography", "dense breasts"], [
+    "Women aged 40–74 at average risk: screening mammography every 2 years [Grade B].",
+    "Age ≥ 75: evidence insufficient [I statement].",
+    "Dense breasts with a negative mammogram, supplemental ultrasound or MRI: evidence insufficient [I statement].",
+    "Does not cover BRCA1/2 or similar mutations, prior chest radiation at a young age, or prior breast cancer / high-risk lesion.",
+  ], "USPSTF. JAMA 2024;331:1918-30"),
+  usp("uspstf-cervical", 258, "Screening for Cervical Cancer", "USPSTF cervical cancer screening", ["cervical cancer", "pap smear", "hpv", "cytology"], [
+    "Age < 21: do not screen [Grade D].",
+    "Age 21–29: cytology alone every 3 years [Grade A].",
+    "Age 30–65: cytology every 3 years, high-risk HPV testing every 5 years, or cotesting every 5 years [Grade A].",
+    "Age > 65 with adequate prior screening and not high risk: do not screen [Grade D].",
+    "Hysterectomy with cervix removed and no history of CIN 2/3 or cervical cancer: do not screen [Grade D].",
+    "A 2024 draft update prefers primary HPV testing every 5 years at 30–65 (clinician- or self-collected).",
+  ], "USPSTF. JAMA 2018;320:674-86"),
+  usp("uspstf-lung", 260, "Screening for Lung Cancer", "USPSTF lung cancer screening", ["lung cancer", "low-dose ct", "ldct", "pack-years", "smoking"], [
+    "Adults aged 50–80 with ≥ 20 pack-years who currently smoke or quit within the past 15 years: annual low-dose CT [Grade B].",
+    "Pack-years = (cigarettes per day ÷ 20) × years smoked.",
+    "Stop once the person has not smoked for 15 years, or life expectancy or ability/willingness to have curative lung surgery is substantially limited.",
+  ], "USPSTF. JAMA 2021;325:962-70"),
+  usp("uspstf-oral", 261, "Screening for Oral Cancer", "USPSTF oral cancer screening", ["oral cancer", "mouth cancer"], [
+    "Asymptomatic adults: evidence insufficient to recommend for or against screening [I statement].",
+    "Suspicious oral lesions need diagnostic work-up.",
+  ], "Moyer VA; USPSTF. Ann Intern Med 2014;160:55-60"),
+  usp("uspstf-ovarian", 262, "Screening for Ovarian Cancer", "USPSTF ovarian cancer screening", ["ovarian cancer", "ca-125", "transvaginal ultrasound"], [
+    "Asymptomatic women without a known high-risk hereditary cancer syndrome: do not screen [Grade D].",
+    "Known hereditary syndrome (e.g. BRCA1/2): not covered; refer for specialist or genetics care.",
+  ], "USPSTF. JAMA 2018;319:588-94"),
+  usp("uspstf-pancreatic", 263, "Screening for Pancreatic Cancer", "USPSTF pancreatic cancer screening", ["pancreatic cancer"], [
+    "Asymptomatic adults: do not screen [Grade D].",
+  ], "USPSTF. JAMA 2019;322:438-44"),
+  usp("uspstf-prostate", 264, "Screening for Prostate Cancer", "USPSTF prostate cancer screening", ["prostate cancer", "psa"], [
+    "Men aged 55–69: individual decision about periodic PSA screening after discussing benefits and harms; do not screen men who do not express a preference for it [Grade C].",
+    "Men ≥ 70: do not screen with PSA [Grade D].",
+    "Discuss false positives, biopsy, overdiagnosis, incontinence and erectile dysfunction; consider family history and race/ethnicity.",
+  ], "USPSTF. JAMA 2018;319:1901-13"),
+  usp("uspstf-skin", 265, "Screening for Skin Cancer", "USPSTF skin cancer screening", ["skin cancer", "melanoma", "skin examination"], [
+    "Asymptomatic adolescents and adults, clinician visual skin examination: evidence insufficient [I statement].",
+    "A suspicious lesion needs diagnostic assessment, not screening.",
+  ], "USPSTF. JAMA 2023;329:1290-5"),
+  usp("uspstf-testicular", 266, "Screening for Testicular Cancer", "USPSTF testicular cancer screening", ["testicular cancer", "self-examination"], [
+    "Asymptomatic adolescent or adult males: do not screen by clinical or self-examination [Grade D].",
+    "A testicular lump or symptoms need diagnostic work-up.",
+  ], "USPSTF. Ann Intern Med 2011;154:483-6"),
+  usp("uspstf-thyroid", 267, "Screening for Thyroid Cancer", "USPSTF thyroid cancer screening", ["thyroid cancer", "thyroid nodule", "neck ultrasound"], [
+    "Asymptomatic adults: do not screen [Grade D].",
+    "A palpable nodule or neck symptoms need diagnostic work-up.",
+  ], "USPSTF. JAMA 2017;317:1882-7"),
+  {
+    id: "sex-shock", number: 271, name: "SEX-SHOCK Risk Score for the Development of Cardiogenic Shock", purpose: "In-hospital cardiogenic shock in ACS", kind: "calculator",
+    keywords: ["sex-shock", "cardiogenic shock", "acs", "acute coronary syndrome", "pci"],
+    fields: [sex, chk("pci", "Received PCI (full model)", 0), num("crp", "CRP", "mg/L"), num("cr", "Creatinine", "µmol/L"), chk("ste", "ST elevation", 0),
+      sel("ef", "LVEF", [["< 35%", 0], ["35–50%", 1], ["> 50%", 2]]), chk("age", "Age > 70", 0), chk("arrest", "Presentation as cardiac arrest", 0), chk("killip", "Killip class III", 0), chk("hr", "Heart rate > 90/min", 0),
+      chk("bp", "SBP < 125 mmHg AND pulse pressure < 45 mmHg", 0), chk("glu", "Glycaemia > 10 mmol/L (180 mg/dL)", 0), chk("lm", "Left main culprit lesion (PCI only)", 0), chk("timi", "Post-PCI TIMI flow < 3 (PCI only)", 0)],
+    compute: (v) => {
+      const crp = v.n("crp"), cr = v.n("cr"), m = v.s("sex"), ef = v.s("ef");
+      if (!fin(crp, m, ef) || crp < 0 || !ok(cr)) return null;
+      const col = (v.c("pci") ? 0 : 2) + (m === 1 ? 1 : 0), b = (k: string) => (v.c(k) ? SEXSHOCK[k][col] : 0);
+      const y = SEXSHOCK.int[col] + SEXSHOCK.crp[col] * Math.log2(crp + 1) + SEXSHOCK.cr[col] * Math.log2(cr) + (ef === 1 ? SEXSHOCK.ef1[col] : ef === 2 ? SEXSHOCK.ef2[col] : 0)
+        + b("ste") + b("age") + b("arrest") + b("killip") + b("hr") + b("bp") + b("glu") + (v.c("pci") ? b("lm") + b("timi") : 0);
+      const p = 100 / (1 + Math.exp(-y));
+      return res(pct(p), `Risk of in-hospital cardiogenic shock (${v.c("pci") ? "full" : "light"} model). No fixed risk bands.`, p < 5 ? "ok" : p < 15 ? "warn" : "danger");
+    },
+    reference: "Wang Y et al. Eur Heart J 2024. doi:10.1093/eurheartj/ehae593"
+  },
+  usp("uspstf-vitamins", 294, "Vitamin, Mineral, and Multivitamin Supplementation to Prevent Cardiovascular Disease and Cancer", "USPSTF supplement recommendation", ["vitamin", "multivitamin", "supplements", "beta carotene", "vitamin e"], [
+    "Community-dwelling, nonpregnant adults: do not use beta carotene or vitamin E to prevent CVD or cancer [Grade D].",
+    "Multivitamins: evidence insufficient [I statement].",
+    "Other single or paired nutrients: evidence insufficient [I statement].",
+  ], "USPSTF. JAMA 2022;327:2326-33"),
+  reuse(palliative, "pmr-acr-eular", "prim-pmr-acr-eular", 1),
+  reuse(orthopedics, "acr-eular-gout", "prim-acr-eular-gout", 2),
+  reuse(ophthalmology, "sjogren-acr-eular", "prim-sjogren-acr-eular", 3),
+  reuse(cardiothoracic, "duke-iscvid", "prim-duke-iscvid", 4),
+  reuse(geriatrics, "4at", "prim-4at", 5),
+  reuse(pulmonology, "4peps", "prim-4peps", 6),
+  reuse(neurology, "six-mwd", "prim-six-mwd", 7),
+  reuse(palliative, "abbey-pain", "prim-abbey-pain", 8),
+  reuse(psychiatry, "amt-10", "prim-amt-10", 9),
+  reuse(psychiatry, "amt-4", "prim-amt-4", 10),
+  reuse(neurology, "abcd2", "prim-abcd2", 11),
+  reuse(tools, "acetaminophen-nac", "prim-acetaminophen-nac", 13),
+  reuse(orthopedics, "acute-gout-rule", "prim-acute-gout-rule", 14),
+  reuse(nephrology, "ain-risk", "prim-ain-risk", 15),
+  reuse(endocrinology, "ap-prediction", "prim-ap-prediction", 16),
+  reuse(obgyn, "asco-endocrine-hr", "prim-asco-endocrine-hr", 17),
+  reuse(psychiatry, "asrs", "prim-asrs", 19),
+  reuse(pulmonology, "age-adjusted-d-dimer", "prim-age-adjusted-d-dimer", 20),
+  reuse(orthopedics, "age-adjusted-esr-crp", "prim-age-adjusted-esr-crp", 21),
+  reuse(nephrology, "akin", "prim-akin", 22),
+  reuse(radiology, "ascod", "prim-ascod", 24),
+  reuse(pharmacy, "ascvd-pce", "prim-ascvd-pce", 25),
+  reuse(pharmacy, "ascvd-statin", "prim-ascvd-statin", 26),
+  reuse(allergy, "airq", "prim-airq", 27),
+  reuse(tools, "api", "prim-api", 28),
+  reuse(neurology, "atria-bleeding", "prim-atria-bleeding", 30),
+  reuse(neurology, "atria-stroke", "prim-atria-stroke", 31),
+  reuse(psychiatry, "audit-c", "prim-audit-c", 32),
+  reuse(endocrinology, "ausdrisk", "prim-ausdrisk", 33),
+  reuse(hepatology, "bard", "prim-bard", 34),
+  reuse(endocrinology, "beam-value", "prim-beam-value", 35),
+  reuse(psychiatry, "bars", "prim-bars", 36),
+  reuse(rehab, "berg-balance", "prim-berg-balance", 39),
+  reuse(tools, "bishop", "prim-bishop", 40),
+  reuse(rehab, "rehab-bmi", "prim-rehab-bmi", 41),
+  reuse(clinicalNutrition, "body-roundness-index", "prim-body-roundness-index", 42),
+  reuse(plasticSurgery, "braden", "prim-braden", 43),
+  reuse(rehab, "bam", "prim-bam", 44),
+  reuse(gastroenterology, "bristol-stool", "prim-bristol-stool", 45),
+  reuse(clinicalNutrition, "c-peptide-glucose-ratio", "prim-c-peptide-glucose-ratio", 46),
+  reuse(sleep, "cage", "prim-cage", 47),
+  reuse(tools, "calcium-correction", "prim-calcium-correction", 48),
+  reuse(orthopedics, "caroc", "prim-caroc", 49),
+  reuse(cardiology, "ccs-angina", "prim-ccs-angina", 50),
+  reuse(neurology, "canadian-ct-head", "prim-canadian-ct-head", 51),
+  reuse(clinicalNutrition, "canrisk", "prim-canrisk", 52),
+  reuse(cardiothoracic, "fick-cardiac-output", "prim-fick-cardiac-output", 53),
+  reuse(neurology, "cts-6", "prim-cts-6", 55),
+  reuse(cardiology, "cart", "prim-cart", 56),
+  reuse(orthopedics, "caspar", "prim-caspar", 57),
+  reuse(pathology, "cns-ipi", "prim-cns-ipi", 58),
+  reuse(cardiology, "chads-65", "prim-chads-65", 59),
+  reuse(neurology, "chads2", "prim-chads2", 60),
+  reuse(neurology, "cha2ds2-va", "prim-cha2ds2-va", 61),
+  reuse(neurology, "cha2ds2-vasc", "prim-cha2ds2-vasc", 62),
+  reuse(palliative, "asco-her2-negative", "prim-asco-her2-negative", 63),
+  reuse(tools, "ckid-u25", "prim-ckid-u25", 64),
+  reuse(nephrology, "ckd-hiv", "prim-ckd-hiv", 65),
+  reuse(toxicology, "ciwa-b", "prim-ciwa-b", 66),
+  reuse(ophthalmology, "ishihara", "prim-ishihara", 67),
+  reuse(palliative, "c-diva", "prim-c-diva", 69),
+  reuse(pulmonology, "copd-cat", "prim-copd-cat", 70),
+  reuse(toxicology, "qtc", "prim-qtc", 72),
+  reuse(cardiology, "rpi", "prim-rpi", 73),
+  reuse(palliative, "cows", "prim-cows", 74),
+  reuse(infectiousDisease, "crb-65", "prim-crb-65", 75),
+  reuse(rehab, "cockcroft-gault", "prim-cockcroft-gault", 76),
+  reuse(geriatrics, "cirs-g", "prim-cirs-g", 77),
+  reuse(anesthesiology, "comm", "prim-comm", 78),
+  reuse(radiationOncology, "crs-grading", "prim-crs-grading", 79),
+  reuse(pulmonology, "dash-vte", "prim-dash-vte", 80),
+  reuse(tools, "dhaka", "prim-dhaka", 81),
+  reuse(psychiatry, "dds-17", "prim-dds-17", 82),
+  reuse(gastroenterology, "barretts-esophagus-acg", "prim-barretts-esophagus-acg", 83),
+  reuse(gastroenterology, "celiac-disease-acg", "prim-celiac-disease-acg", 84),
+  reuse(tools, "idsa-influenza", "prim-idsa-influenza", 85),
+  reuse(pathology, "dipss", "prim-dipss", 86),
+  reuse(toxicology, "dire", "prim-dire", 87),
+  reuse(cardiology, "doac-score", "prim-doac-score", 88),
+  reuse(rehab, "dast-10", "prim-dast-10", 89),
+  reuse(anesthesiology, "drip", "prim-drip", 90),
+  reuse(psychiatry, "dsm5-bed", "prim-dsm5-bed", 91),
+  reuse(psychiatry, "dsm5-ptsd", "prim-dsm5-ptsd", 92),
+  reuse(neurology, "dapt-score", "prim-dapt-score", 93),
+  reuse(neurology, "delta-p", "prim-delta-p", 94),
+  reuse(radiationOncology, "duval-cibmtr", "prim-duval-cibmtr", 95),
+  reuse(tools, "eat-sleep-console", "prim-eat-sleep-console", 96),
+  reuse(endocrinology, "eoss", "prim-eoss", 97),
+  reuse(neurology, "face-drops", "prim-face-drops", 100),
+  reuse(gastroenterology, "fib-4", "prim-fib-4", 101),
+  reuse(gastroenterology, "fni", "prim-fni", 102),
+  reuse(radiology, "fast-ed", "prim-fast-ed", 103),
+  reuse(obgyn, "vaco", "prim-vaco", 104),
+  reuse(generalSurgery, "fena", "prim-fena", 105),
+  reuse(nephrology, "feurea", "prim-feurea", 106),
+  reuse(orthopedics, "fracture-index", "prim-fracture-index", 107),
+  reuse(cardiology, "framingham-hf", "prim-framingham-hf", 108),
+  reuse(cardiology, "framingham-hard-chd", "prim-framingham-hard-chd", 109),
+  reuse(cardiology, "friedewald", "prim-friedewald", 110),
+  reuse(psychiatry, "gad-7", "prim-gad-7", 111),
+  reuse(neurology, "garfield-af", "prim-garfield-af", 112),
+  reuse(pathology, "gipss", "prim-gipss", 113),
+  reuse(psychiatry, "gds-15", "prim-gds-15", 114),
+  reuse(cardiology, "gillmore-attr", "prim-gillmore-attr", 115),
+  reuse(toxicology, "gmaws", "prim-gmaws", 116),
+  reuse(pharmacy, "gir", "prim-gir", 117),
+  reuse(cardiology, "grogan-attr", "prim-grogan-attr", 119),
+  reuse(psychiatry, "ham-a", "prim-ham-a", 120),
+  reuse(neurology, "ham-d", "prim-ham-d", 121),
+  reuse(neurology, "has-bled", "prim-has-bled", 122),
+  reuse(obgyn, "esmo-hereditary-crc", "prim-esmo-hereditary-crc", 123),
+  reuse(infectiousDisease, "hiri-msm", "prim-hiri-msm", 124),
+  reuse(gastroenterology, "homa-ir", "prim-homa-ir", 126),
+  reuse(geriatrics, "hospital-score", "prim-hospital-score", 127),
+  reuse(tools, "ideal-body-weight", "prim-ideal-body-weight", 128),
+  reuse(tools, "immunization-schedule", "prim-immunization-schedule", 129),
+  reuse(pulmonology, "improve-vte", "prim-improve-vte", 131),
+  reuse(pulmonology, "improvedd", "prim-improvedd", 132),
+  reuse(allergy, "i-see", "prim-i-see", 133),
+  reuse(tools, "paxlovid", "prim-paxlovid", 134),
+  reuse(tools, "infant-scalp-score", "prim-infant-scalp-score", 135),
+  reuse(radiationOncology, "acute-leukemia-workup", "prim-acute-leukemia-workup", 136),
+  reuse(tools, "insulin-sensitivity", "prim-insulin-sensitivity", 137),
+  reuse(cardiology, "interchest", "prim-interchest", 138),
+  reuse(pathology, "icc-pmf", "prim-icc-pmf", 139),
+  reuse(allergy, "sm-icc", "prim-sm-icc", 140),
+  reuse(clinicalNutrition, "idf-dar", "prim-idf-dar", 141),
+  reuse(obgyn, "iota-simple", "prim-iota-simple", 143),
+  reuse(dermatology, "isth-bat", "prim-isth-bat", 145),
+  reuse(neurology, "jones-arf", "prim-jones-arf", 146),
+  reuse(rehab, "katz-adl", "prim-katz-adl", 147),
+  reuse(gastroenterology, "kruis", "prim-kruis", 148),
+  reuse(pulmonology, "lights-criteria", "prim-lights-criteria", 149),
+  reuse(psychiatry, "mdi", "prim-mdi", 150),
+  reuse(generalSurgery, "must", "prim-must", 151),
+  reuse(palliative, "malt-ipi", "prim-malt-ipi", 152),
+  reuse(urology, "asymptomatic-bacteriuria", "prim-asymptomatic-bacteriuria", 153),
+  reuse(pharmacy, "cholesterol-management", "prim-cholesterol-management", 154),
+  reuse(gastroenterology, "manning", "prim-manning", 155),
+  reuse(cardiology, "marburg", "prim-marburg", 156),
+  reuse(allergy, "maps", "prim-maps", 158),
+  reuse(urology, "aua-localized-prostate", "prim-aua-localized-prostate", 159),
+  reuse(radiology, "mdrd-gfr", "prim-mdrd-gfr", 160),
+  reuse(hematologyOncology, "breast-risk-reduction-uspstf", "prim-breast-risk-reduction-uspstf", 161),
+  reuse(pedsCritical, "mentzer", "prim-mentzer", 162),
+  reuse(infectiousDisease, "menza", "prim-menza", 163),
+  reuse(cardiology, "mets-ir", "prim-mets-ir", 164),
+  reuse(vascularSurgery, "michigan-picc", "prim-michigan-picc", 165),
+  reuse(neurology, "midas", "prim-midas", 166),
+  reuse(neurology, "mtoq-4", "prim-mtoq-4", 167),
+  reuse(tools, "mapi", "prim-mapi", 168),
+  reuse(neurology, "moca", "prim-moca", 169),
+  reuse(psychiatry, "mdq", "prim-mdq", 170),
+  reuse(toxicology, "mme", "prim-mme", 171),
+  reuse(urology, "eau-mibc-metastatic", "prim-eau-mibc-metastatic", 172),
+  reuse(pathology, "mipss70", "prim-mipss70", 173),
+  reuse(pathology, "mysec-pm", "prim-mysec-pm", 174),
+  reuse(pathology, "nafld-activity", "prim-nafld-activity", 175),
+  reuse(pathology, "nccn-ipi", "prim-nccn-ipi", 176),
+  reuse(sports, "ndi", "prim-ndi", 177),
+  reuse(neurology, "neuropathic-pain-scale", "prim-neuropathic-pain-scale", 178),
+  reuse(cardiology, "nyha", "prim-nyha", 179),
+  reuse(neurosurgery, "breast-ca-brain-mets", "prim-breast-ca-brain-mets", 180),
+  reuse(tools, "nirudak", "prim-nirudak", 181),
+  reuse(generalSurgery, "nri", "prim-nri", 182),
+  reuse(radiology, "oakland", "prim-oakland", 183),
+  reuse(toxicology, "ort", "prim-ort", 184),
+  reuse(orthopedics, "osiris", "prim-osiris", 185),
+  reuse(orthopedics, "orai", "prim-orai", 186),
+  reuse(orthopedics, "ost", "prim-ost", 187),
+  reuse(rehab, "ottawa-ankle", "prim-ottawa-ankle", 188),
+  reuse(cardiology, "ottawa-hf", "prim-ottawa-hf", 189),
+  reuse(orthopedics, "ottawa-knee", "prim-ottawa-knee", 190),
+  reuse(palliative, "painad", "prim-painad", 191),
+  reuse(orthopedics, "pas-ra", "prim-pas-ra", 192),
+  reuse(orthopedics, "pas2-ra", "prim-pas2-ra", 193),
+  reuse(orthopedics, "pecarn-cspine", "prim-pecarn-cspine", 194),
+  reuse(tools, "pecarn-head", "prim-pecarn-head", 195),
+  reuse(tools, "pecarn-febrile-infant", "prim-pecarn-febrile-infant", 196),
+  reuse(tools, "pram", "prim-pram", 198),
+  reuse(pulmonology, "perc", "prim-perc", 199),
+  reuse(pedsCritical, "phoenix-sepsis", "prim-phoenix-sepsis", 200),
+  reuse(psychiatry, "phq-9", "prim-phq-9", 201),
+  reuse(orthopedics, "pittsburgh-knee", "prim-pittsburgh-knee", 202),
+  reuse(cardiology, "pcp-hf", "prim-pcp-hf", 203),
+  reuse(rehab, "pawss", "prim-pawss", 205),
+  reuse(tools, "pregnancy-due-dates", "prim-pregnancy-due-dates", 206),
+  reuse(obgyn, "puqe", "prim-puqe", 207),
+  reuse(allergy, "piama", "prim-piama", 208),
+  reuse(gastroenterology, "prevention-hepatitis-b-aga", "prim-prevention-hepatitis-b-aga", 209),
+  reuse(psychiatry, "pc-ptsd-5", "prim-pc-ptsd-5", 211),
+  reuse(pharmacy, "cvd-primary-prevention", "prim-cvd-primary-prevention", 212),
+  reuse(pulmonology, "psi-port", "prim-psi-port", 213),
+  reuse(geriatrics, "qsofa", "prim-qsofa", 214),
+  reuse(psychiatry, "qids-sr16", "prim-qids-sr16", 215),
+  reuse(neurosurgery, "gbm-radiation", "prim-gbm-radiation", 216),
+  reuse(obgyn, "reid-colposcopic", "prim-reid-colposcopic", 217),
+  reuse(endocrinology, "rfm", "prim-rfm", 218),
+  reuse(anesthesiology, "rcri", "prim-rcri", 219),
+  reuse(toxicology, "ort-oud", "prim-ort-oud", 220),
+  reuse(nephrology, "rifle", "prim-rifle", 222),
+  reuse(tools, "rse", "prim-rse", 224),
+  reuse(gastroenterology, "rome-ii-irritable-bowel-syndrome", "prim-rome-ii-irritable-bowel-syndrome", 225),
+  reuse(gastroenterology, "rome-iii-irritable-bowel-syndrome", "prim-rome-iii-irritable-bowel-syndrome", 226),
+  reuse(gastroenterology, "rome-iv-functional-heartburn", "prim-rome-iv-functional-heartburn", 227),
+  reuse(gastroenterology, "rome-iv-belching-disorders", "prim-rome-iv-belching-disorders", 228),
+  reuse(gastroenterology, "rome-iv-biliary-pain", "prim-rome-iv-biliary-pain", 229),
+  reuse(gastroenterology, "rome-iv-cannabinoid-hyperemesis-syndrome", "prim-rome-iv-cannabinoid-hyperemesis-syndrome", 230),
+  reuse(gastroenterology, "rome-iv-centrally-mediated-abdominal", "prim-rome-iv-centrally-mediated-abdominal", 231),
+  reuse(gastroenterology, "rome-iv-child-abdominal-migraine", "prim-rome-iv-child-abdominal-migraine", 232),
+  reuse(gastroenterology, "rome-iv-child-aerophagia", "prim-rome-iv-child-aerophagia", 233),
+  reuse(gastroenterology, "rome-iv-child-cyclic-vomiting", "prim-rome-iv-child-cyclic-vomiting", 234),
+  reuse(gastroenterology, "rome-iv-child-functional-abdominal", "prim-rome-iv-child-functional-abdominal", 235),
+  reuse(gastroenterology, "rome-iv-child-functional-constipation", "prim-rome-iv-child-functional-constipation", 236),
+  reuse(gastroenterology, "rome-iv-child-functional-dyspepsia", "prim-rome-iv-child-functional-dyspepsia", 237),
+  reuse(gastroenterology, "rome-iv-child-functional-nausea", "prim-rome-iv-child-functional-nausea", 238),
+  reuse(gastroenterology, "rome-iv-child-irritable-bowel", "prim-rome-iv-child-irritable-bowel", 239),
+  reuse(gastroenterology, "rome-iv-child-non-retentive", "prim-rome-iv-child-non-retentive", 240),
+  reuse(gastroenterology, "rome-iv-child-rumination-syndrome", "prim-rome-iv-child-rumination-syndrome", 241),
+  reuse(gastroenterology, "rome-iv-chronic-nausea-vomiting", "prim-rome-iv-chronic-nausea-vomiting", 242),
+  reuse(gastroenterology, "rome-iv-cyclic-vomiting-syndrome", "prim-rome-iv-cyclic-vomiting-syndrome", 243),
+  reuse(gastroenterology, "rome-iv-fecal-incontinence", "prim-rome-iv-fecal-incontinence", 244),
+  reuse(gastroenterology, "rome-iv-functional-abdominal-bloating", "prim-rome-iv-functional-abdominal-bloating", 245),
+  reuse(gastroenterology, "rome-iv-functional-anorectal-pain", "prim-rome-iv-functional-anorectal-pain", 246),
+  reuse(gastroenterology, "rome-iv-functional-biliary-sphincter", "prim-rome-iv-functional-biliary-sphincter", 247),
+  reuse(gastroenterology, "rome-iv-functional-chest-pain", "prim-rome-iv-functional-chest-pain", 248),
+  reuse(gastroenterology, "rome-iv-functional-constipation", "prim-rome-iv-functional-constipation", 249),
+  reuse(plasticSurgery, "rule-of-nines", "prim-rule-of-nines", 251),
+  reuse(cardiology, "sampson-ldl", "prim-sampson-ldl", 252),
+  reuse(neurology, "sf-syncope", "prim-sf-syncope", 253),
+  reuse(tools, "scorma", "prim-scorma", 254),
+  reuse(obgyn, "acp-breast-screening", "prim-acp-breast-screening", 257),
+  reuse(gastroenterology, "colorectal-cancer-screening-acg", "prim-colorectal-cancer-screening-acg", 259),
+  reuse(dermatology, "slnb-melanoma", "prim-slnb-melanoma", 269),
+  reuse(palliative, "scorten", "prim-scorten", 270),
+  reuse(cardiology, "shanghai", "prim-shanghai", 272),
+  reuse(psychiatry, "smast-g", "prim-smast-g", 273),
+  reuse(allergy, "slicc-2012", "prim-slicc-2012", 274),
+  reuse(allergy, "rema", "prim-rema", 275),
+  reuse(rehab, "sins", "prim-sins", 276),
+  reuse(gastroenterology, "safe-score", "prim-safe-score", 277),
+  reuse(tools, "steroid-conversion", "prim-steroid-conversion", 278),
+  reuse(urology, "stone-score-ureteral", "prim-stone-score-ureteral", 279),
+  reuse(neurology, "sudbury-vertigo", "prim-sudbury-vertigo", 280),
+  reuse(obgyn, "swede", "prim-swede", 281),
+  reuse(cardiology, "score2", "prim-score2", 282),
+  reuse(cardiology, "score2-diabetes", "prim-score2-diabetes", 283),
+  reuse(cardiology, "score2-op", "prim-score2-op", 284),
+  reuse(rehab, "rehab-crafft", "prim-rehab-crafft", 285),
+  reuse(psychiatry, "scoff", "prim-scoff", 286),
+  reuse(gastroenterology, "tsat", "prim-tsat", 287),
+  reuse(gastroenterology, "travis", "prim-travis", 288),
+  reuse(allergy, "sulf-fast", "prim-sulf-fast", 289),
+  reuse(tools, "vbac-flamm", "prim-vbac-flamm", 290),
+  reuse(urology, "uro-vurx", "prim-uro-vurx", 291),
+  reuse(ophthalmology, "visual-acuity-snellen", "prim-visual-acuity-snellen", 293),
+  reuse(orthopedics, "wells-dvt", "prim-wells-dvt", 295),
+  reuse(palliative, "west-haven", "prim-west-haven", 296),
+  reuse(gastroenterology, "wexner", "prim-wexner", 297),
+  reuse(radiology, "wisconsin-facial-ct", "prim-wisconsin-facial-ct", 298),
+  reuse(tools, "wat-1", "prim-wat-1", 299),
+  reuse(allergy, "sm-who", "prim-sm-who", 300),
+  reuse(pedsCritical, "wound-closure", "prim-wound-closure", 301),
+  reuse(vascularSurgery, "wifi", "prim-wifi", 302)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Internal Medicine tools; shared tools are reused under an im- prefix. */
+const GAIL_RACES = ["White / other / unknown", "Black", "Hispanic, US-born", "Hispanic, foreign-born", "Chinese", "Japanese", "Filipino", "Hawaiian", "Other Pacific Islander", "Other Asian"];
+/** Gail coefficients per race group: [b1 BIO, b2 MEN, b3 FLB, b4 REL, b5 BIO≥50, b6 FLB×REL, F<50, F≥50]. */
+const GAIL_B: number[][] = [
+  [0.529264, 0.09401, 0.218626, 0.958303, -0.288042, -0.190811, 0.578841, 0.578841],
+  [0.182212, 0.267253, 0, 0.475724, -0.111941, 0, 0.729499, 0.743971],
+  [0.097078, 0, 0.231837, 0.166685, 0, 0, 0.749295, 0.778215],
+  [0.479862, 0.259392, 0.466925, 0.907668, 0, 0, 0.428865, 0.450352],
+  [0.552636, 0.074993, 0.276383, 0.791856, 0, 0, 0.475198, 0.503164],
+];
+/** Breast cancer incidence (h1) and competing mortality (h2) per 100,000/yr, 5-year bands 20–24 … 85–89, columns as GAIL_RACES. */
+const GAIL_H1: number[][] = [
+  [1.0, 2.7, 1.66, 1.02, 0.41, 0, 0.75, 4.51, 0, 1.24], [7.6, 11.29, 7.41, 5.31, 4.59, 9.95, 8.11, 9.86, 7.15, 5.95],
+  [26.6, 31.09, 27.4, 15.78, 18.83, 28.7, 22.75, 34.0, 28.88, 18.43], [66.1, 67.64, 60.99, 36.02, 49.29, 54.53, 54.98, 85.26, 60.23, 45.47],
+  [126.5, 119.44, 122.25, 76.17, 91.36, 115.22, 112.94, 166.86, 75.56, 79.13], [186.6, 187.39, 190.27, 115.99, 147.15, 185.92, 181.39, 255.27, 76.64, 104.85],
+  [221.1, 241.5, 231.42, 141.11, 142.13, 260.63, 222.37, 332.18, 189.31, 137.25], [272.1, 291.11, 283.57, 172.45, 197.09, 322.18, 268.03, 537.3, 236.56, 149.55],
+  [334.8, 310.13, 311.44, 206.19, 167.47, 400.7, 289.12, 523.78, 284.39, 164.67], [392.3, 366.56, 307.94, 236.03, 182.16, 352.17, 253.44, 558.17, 292.09, 147.84],
+  [417.8, 393.13, 333.44, 255.75, 183.45, 359.3, 245.72, 567.74, 233.04, 121.6], [443.9, 408.95, 350.82, 282.27, 191.99, 358.93, 228.66, 651.34, 203.63, 106.77],
+  [442.1, 396.79, 253.08, 282.95, 223.34, 353.85, 181.48, 388.95, 148.27, 137.61], [410.9, 363.71, 204.14, 258.68, 224.73, 205.16, 175.09, 294.91, 101.22, 66.16],
+];
+const GAIL_H2: number[][] = [
+  [49.3, 74.35, 35.61, 31.29, 21.06, 17.36, 22.91, 56.35, 46.55, 21.26], [53.1, 101.7, 40.38, 29.08, 19.26, 29.58, 26.3, 36.96, 60.05, 24.22],
+  [62.5, 145.94, 52.81, 35.15, 24.44, 22.83, 31.48, 101.99, 85.11, 30.16], [82.5, 215.93, 88.75, 49.43, 31.79, 36.32, 39.45, 123.4, 147.83, 36.91],
+  [130.7, 315.08, 139.87, 78.07, 47.33, 59.06, 64.76, 209.83, 193.15, 54.3], [218.1, 448.78, 207.69, 128.4, 80.03, 108.61, 117.02, 298.29, 386.66, 89.39],
+  [365.5, 632.28, 309.12, 203.25, 121.75, 186.0, 180.94, 540.24, 492.49, 151.52], [585.2, 963.04, 469.6, 345.33, 209.98, 321.66, 261.42, 959.15, 817.71, 257.47],
+  [943.9, 1471.82, 760.5, 586.74, 343.69, 471.94, 448.33, 1631.55, 863.82, 432.44], [1502.8, 2116.3, 1205.55, 968.88, 609.74, 853.53, 739.37, 2015.22, 1897.47, 741.96],
+  [2383.9, 3266.03, 1938.05, 1544.29, 1066.45, 1243.35, 1223.31, 2735.48, 2925.76, 1325.18], [3883.2, 4564.09, 2883.86, 2546.75, 2014.87, 2023.02, 2112.71, 5044.7, 3840.9, 2229.14],
+  [6682.8, 6835.19, 4296.34, 4480.37, 3799.08, 3772.55, 3793.7, 7226.2, 5286.96, 4174.66], [14490.8, 13271.26, 7403.49, 11256.78, 9833.39, 10614.91, 8513.85, 14584.45, 7474.57, 8748.58],
+];
+/** Gail absolute risk (%) from age t1 to t2; race index into GAIL_RACES; codes are recoded inputs. */
+const gailRisk = (race: number, t1: number, t2: number, men: number, flb: number, rel: number, bio: number, hyp: number) => {
+  const b = GAIL_B[race >= 4 ? 4 : race];
+  const lr = b[0] * bio + b[1] * men + b[2] * flb + b[3] * rel + b[5] * flb * rel + Math.log(hyp);
+  let risk = 0, H = 0;
+  for (let a = t1; a < t2; a++) {
+    const row = Math.min(Math.max(Math.floor((a - 20) / 5), 0), 13);
+    const rr = Math.exp(a < 50 ? lr : lr + b[4] * bio), k = (a < 50 ? b[6] : b[7]) * rr;
+    const h1 = GAIL_H1[row][race] / 1e5, h2 = GAIL_H2[row][race] / 1e5, tot = h1 * k + h2;
+    risk += ((h1 * k) / tot) * Math.exp(-H) * (1 - Math.exp(-tot)); H += tot;
+  }
+  return risk * 100;
+};
+/** GRACE (admission to 6 months) piecewise-linear point tables: [value, points]. */
+const GRACE_SBP: [number, number][] = [[80, 40], [100, 34], [110, 31], [120, 27], [130, 24], [140, 20], [150, 17], [160, 14], [180, 8], [200, 0]];
+const GRACE_HR: [number, number][] = [[70, 0], [80, 3], [90, 5], [100, 8], [110, 10], [150, 22], [200, 34]];
+const GRACE_AGE: [number, number][] = [[35, 0], [45, 18], [55, 36], [65, 54], [75, 73], [85, 91], [90, 100]];
+const GRACE_CR: [number, number][] = [[0, 0], [0.2, 1], [0.4, 3], [0.6, 4], [0.8, 6], [1.0, 7], [1.2, 8], [1.4, 10], [1.6, 11], [1.8, 13], [2.0, 14], [3.0, 21], [4.0, 28]];
+const interp = (x: number, t: [number, number][]) => {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return t[i - 1][1] + ((x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])) * (t[i][1] - t[i - 1][1]);
+  return t[t.length - 1][1];
+};
+/** CDR global score from memory (M) and the five secondary boxes (Morris 1993 rules). */
+const cdrGlobal = (m: number, sec: number[]): number => {
+  const eq = sec.filter((x) => x === m).length, gt = sec.filter((x) => x > m), lt = sec.filter((x) => x < m);
+  if (m === 0.5) return sec.filter((x) => x >= 1).length >= 3 ? 1 : 0.5;
+  if (m === 0) return sec.filter((x) => x >= 0.5).length >= 2 ? 0.5 : 0;
+  let g: number;
+  if (eq >= 3) g = m;
+  else if (gt.length >= 3 || lt.length >= 3) {
+    const side = gt.length >= 3 ? gt : lt, counts = new Map<number, number>();
+    side.forEach((x) => counts.set(x, (counts.get(x) ?? 0) + 1));
+    const max = Math.max(...counts.values());
+    g = [...counts].filter(([, c]) => c === max).map(([x]) => x).sort((a, c) => Math.abs(a - m) - Math.abs(c - m))[0];
+  } else g = m;
+  if (g === 0) g = 0.5;
+  return g;
+};
+const CDR_OPTS: [string, number][] = [["0 – none", 0], ["0.5 – questionable", 0.5], ["1 – mild", 1], ["2 – moderate", 2], ["3 – severe", 3]];
+const internalMedicine: Omit<Tool, "specialty">[] = ([
+  guide("acep-covid", 20, "ACEP ED COVID-19 Management Tool", "ED classification and management of adult COVID-19", ["covid-19", "covid", "sars-cov-2", "acep", "emergency department", "severity", "oxygen", "proning"], [
+    "Severity: mild = symptoms without dyspnoea or abnormal chest imaging; moderate = lower respiratory disease with SpO₂ ≥ 94% on room air; severe = SpO₂ < 94%, PaO₂/FiO₂ < 300, RR > 30 or infiltrates > 50%; critical = respiratory failure, septic shock or multiorgan dysfunction.",
+    "Mild with PRIEST ≤ 4 and ≤ 1 risk factor: may not need diagnostic testing. Risk factors include chronic lung, liver or kidney disease, immunosuppression, diabetes, obesity, hypertension, heart or cerebrovascular disease, pregnancy, substance use disorder and genetic conditions.",
+    "Moderate, severe or critical: chest X-ray, lung ultrasound or CT as indicated; ECG; CBC with differential and CMP; consider ABG, coagulation, procalcitonin/CRP, ferritin, LDH, CK, troponin and cultures.",
+    "Mild/moderate: consider home oxygen, home SpO₂ monitoring and vaccination advice.",
+    "Severe: nasal cannula up to 6 L/min, SpO₂ goal > 92%; HFNC preferred over NIPPV; consider awake proning if not in respiratory distress.",
+    "Critical: intubate for severe respiratory failure; SpO₂ 92–96%; VT 4–8 mL/kg predicted weight; plateau < 30 cmH₂O; higher PEEP; prone 12–16 h/day for refractory hypoxaemia; conservative fluids.",
+  ], "ACEP Emergency Department COVID-19 Management Tool (v3.0, 2023)"),
+  {
+    id: "bcrss", number: 83, name: "Brescia-COVID Respiratory Severity Scale (BCRSS)/Algorithm", purpose: "Stepwise COVID-19 management by severity", kind: "score",
+    keywords: ["bcrss", "brescia", "covid-19", "covid", "respiratory severity", "intubation", "cpap", "hfnc"],
+    fields: [
+      sel("intub", "Intubated?", [["No", 0], ["Yes", 1]]),
+      chk("w", "Not intubated: wheezing, or unable to speak in full sentences"), chk("rr", "Not intubated: respiratory rate > 22/min"), chk("ox", "Not intubated: PaO₂ < 65 mmHg or SpO₂ < 90%"), chk("cxr", "Not intubated: repeat chest X-ray significantly worse"),
+      chk("still", "Not intubated, > 2 criteria: still > 2 criteria after a CPAP/HFNC/NIV trial"),
+      chk("cmv", "Intubated: on controlled mechanical ventilation"), chk("pf", "Intubated: PaO₂/FiO₂ < 150"), chk("nmba", "Intubated: on neuromuscular blockade"), chk("ecmo", "Intubated: prone, iNO or ECMO"),
+    ],
+    compute: (v) => {
+      const i = v.s("intub"); if (Number.isNaN(i)) return null;
+      let lvl: number;
+      if (i === 0) { const n = cnt(v, ["w", "rr", "ox", "cxr"]); lvl = n > 2 ? 3 : n; }
+      else lvl = !v.c("cmv") ? 4 : !v.c("pf") ? 5 : !v.c("nmba") ? 6 : !v.c("ecmo") ? 7 : 8;
+      const txt = ["Monitor SpO₂ and clinical state.", "Add oxygen; monitor.", "Chest X-ray, blood gas, oxygen; monitor.", "Chest X-ray every 2 days, blood gas twice daily; monitor.", "ICU; weaning protocol.", "Minimise sedation (RASS −1 to 0); daily spontaneous breathing trial.", "Minimise sedation.", "Best PEEP and compliance; try to stop NMBA; optimise volume.", "High complexity."];
+      const extra = i === 0 && lvl === 3 ? (v.c("still") ? " Still > 2 criteria after the non-invasive trial: intubate." : " Trial CPAP, HFNC or NIV and reassess.") : "";
+      return res(`Level ${lvl}`, `${txt[lvl]}${extra} Repeat after each change. The original 2020 drug advice is out of date; use current guidance.`, lvl <= 1 ? "ok" : lvl <= 3 ? "warn" : "danger");
+    },
+    reference: "SIMIT guidelines 2020 (Brescia group)"
+  },
+  {
+    id: "choles", number: 117, name: "CholeS Score for Duration of Laparoscopic Cholecystectomy", purpose: "Predicts lap chole operative time", kind: "score",
+    keywords: ["choles", "laparoscopic cholecystectomy", "operative time", "gallbladder", "surgery duration"],
+    fields: [
+      sel("age", "Age", [["< 40", 0], ["≥ 40", 1.5]]), sel("sex", "Sex", [["Female", 0], ["Male", 1]]),
+      sel("ind", "Indication", [["Pancreatitis", 0], ["Colic, dyskinesia or polyp", 0.5], ["CBD stone", 2], ["Cholecystitis or acalculous cholecystitis", 2.5]]),
+      sel("bmi", "BMI", [["< 25", 0], ["25–35", 1], ["> 35", 2]]), sel("cbd", "CBD diameter", [["Normal", 0], ["Dilated", 2]]), sel("wall", "Gallbladder wall", [["Normal", 0], ["Thick", 1.5]]),
+      chk("ct", "Pre-operative CT done", 1.5), chk("ioc", "Intra-operative cholangiogram planned", 3),
+      sel("adm", "Previous surgical admissions", [["0", 0], ["1–2", 1], ["> 2", 2.5]]), sel("asa", "ASA class", [["1", 0], ["2", 1], ["> 2", 2.5]]),
+    ],
+    compute: points([[3.5, "Low risk: chance of operative time > 90 min about 5.1%.", "ok"], [8, "Intermediate risk: 5.1–41.8% chance of operative time > 90 min.", "warn"], [99, "High risk: about 41.8% or more chance of operative time > 90 min.", "danger"]]),
+    reference: "Bharamgoudar R et al. Surg Endosc 2018;32:3149-57"
+  },
+  {
+    id: "cdr", number: 123, name: "Clinical Dementia Rating (CDR) Scale", purpose: "Stages dementia", kind: "score",
+    keywords: ["cdr", "clinical dementia rating", "dementia", "cdr-sb", "sum of boxes", "alzheimer", "cognitive"],
+    fields: [
+      sel("m", "Memory", CDR_OPTS), sel("o", "Orientation", CDR_OPTS), sel("j", "Judgment and problem solving", CDR_OPTS), sel("c", "Community affairs", CDR_OPTS), sel("h", "Home and hobbies", CDR_OPTS),
+      sel("p", "Personal care", [["0 – fully capable", 0], ["1 – needs prompting", 1], ["2 – requires assistance", 2], ["3 – requires much help", 3]]),
+    ],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const m = v.s("m"), sec = ["o", "j", "c", "h", "p"].map((k) => v.s(k)), sb = m + sec.reduce((a, b) => a + b, 0), g = cdrGlobal(m, sec);
+      const lab: Record<number, string> = { 0: "normal", 0.5: "questionable to very mild dementia", 1: "mild dementia", 2: "moderate dementia", 3: "severe dementia" };
+      return res(`Global CDR ${g}`, `CDR sum of boxes ${sb}: ${lab[g]}. CDR-SB bands: 0 normal; 0.5–4.0 questionable/very mild; 4.5–9.0 mild; 9.5–15.5 moderate; 16–18 severe.`, g === 0 ? "ok" : g <= 1 ? "warn" : "danger");
+    },
+    reference: "Hughes CP et al. Br J Psychiatry 1982;140:566-72; Morris JC. Neurology 1993;43:2412-4"
+  },
+  {
+    id: "danger-assessment", number: 151, name: "Danger Assessment Tool for Domestic Abuse", purpose: "Risk of intimate partner homicide", kind: "score",
+    keywords: ["danger assessment", "domestic abuse", "intimate partner violence", "ipv", "homicide", "lethality"],
+    fields: [chk("inc", "Physical violence more frequent or severe over the past 6 months"), chk("weapon", "Partner has used a weapon or threatened with one"), chk("kill", "Patient believes partner is capable of killing them"), chk("preg", "Ever beaten by the partner while pregnant"), chk("jeal", "Partner is violently and constantly jealous")],
+    compute: (v) => v.total() >= 3
+      ? res(`${v.total()} points`, "High risk of a potentially lethal assault (83% sensitive). Safety planning, advocacy and resources now.", "danger")
+      : res(`${v.total()} ${v.total() === 1 ? "point" : "points"}`, "Low risk by this screen. A low score does not mean safe: give information on repeat violence, resources and hotlines.", v.total() === 0 ? "ok" : "warn"),
+    reference: "Snider C et al. Acad Emerg Med 2009;16:1208-16"
+  },
+  {
+    id: "dragon", number: 165, name: "DRAGON Score for Post-TPA Stroke Outcome", purpose: "3-month outcome after tPA", kind: "score",
+    keywords: ["dragon", "stroke", "tpa", "thrombolysis", "alteplase", "outcome", "modified rankin"],
+    fields: [
+      sel("d", "Hyperdense artery sign / early infarct signs on CT", [["Neither", 0], ["Either", 1], ["Both", 2]]), chk("r", "Pre-stroke modified Rankin Scale > 1"),
+      sel("a", "Age", [["< 65", 0], ["65–79", 1], ["≥ 80", 2]]), chk("g", "Baseline glucose > 144 mg/dL (8.0 mmol/L)"), chk("o", "Onset-to-treatment time > 90 min"),
+      sel("n", "Baseline NIHSS", [["0–4", 0], ["5–9", 1], ["10–15", 2], ["≥ 16", 3]]),
+    ],
+    compute: (v) => {
+      if (!v.allSelected()) return null;
+      const s = v.total(), t = ["96% / 0%", "96% / 0%", "88% / 2%", "74% / 5%", "54–56% / 9–11%", "45–47% / 16–18%", "25–27% / 31–33%", "12–14% / 55–57%", "0% / 70%", "0% / 100%", "0% / 100%"][s];
+      return res(`${s} ${s === 1 ? "point" : "points"}`, `3-month good outcome (mRS 0–2) / miserable outcome (mRS 5–6): ${t}.`, s <= 3 ? "ok" : s <= 6 ? "warn" : "danger");
+    },
+    reference: "Strbian D et al. Neurology 2012;78:427-32"
+  },
+  {
+    id: "gail", number: 211, name: "Gail Model for Breast Cancer Risk", purpose: "Breast cancer risk", kind: "calculator",
+    keywords: ["gail", "bcrat", "breast cancer risk", "nci", "tamoxifen", "raloxifene", "chemoprevention"],
+    fields: [
+      num("age", "Age (35–85)", "years"), sel("race", "Race / ethnicity", GAIL_RACES.map((l, i) => [l, i])),
+      sel("men", "Age at first menstrual period", [["≥ 14 or unknown", 0], ["12–13", 1], ["< 12", 2]]),
+      sel("flb", "Age at first live birth", [["< 20 or unknown", 0], ["20–24", 1], ["25–29", 2], ["≥ 30", 3], ["No live births", 4]]),
+      sel("rel", "First-degree relatives with breast cancer", [["0 or unknown", 0], ["1", 1], ["≥ 2", 2]]),
+      sel("bio", "Breast biopsies", [["0 or unknown", 0], ["1", 1], ["≥ 2", 2]]),
+      sel("aty", "Atypical hyperplasia on any biopsy", [["No", 0], ["Yes", 1], ["Unknown / no biopsy", 2]]),
+    ],
+    compute: (v) => {
+      const age = Math.floor(v.n("age"));
+      if (!Number.isFinite(age) || age < 35 || age > 85 || !v.allSelected()) return null;
+      const race = v.s("race"), raw = v.s("flb"); let men = v.s("men"), rel = v.s("rel"), bio = v.s("bio");
+      let flb = raw === 4 ? 2 : raw;
+      if (race === 1) { if (men === 2) men = 1; flb = 0; }
+      if (race >= 4 && rel === 2) rel = 1;
+      if (race === 2 || race === 3) {
+        if (bio === 2) bio = 1; if (rel === 2) rel = 1;
+        flb = raw === 0 ? 0 : raw <= 2 ? 1 : 2;
+        if (race === 2) men = 0;
+      }
+      const hyp = bio === 0 ? 1 : v.s("aty") === 1 ? 1.82 : v.s("aty") === 0 ? 0.93 : 1;
+      const five = gailRisk(race, age, Math.min(age + 5, 90), men, flb, rel, bio, hyp), life = gailRisk(race, age, 90, men, flb, rel, bio, hyp);
+      return res(`5-year ${pct(five)}`, `Lifetime risk (to age 90) ${pct(life)}. 5-year risk > 1.7% is elevated: discuss risk reduction (e.g. tamoxifen, raloxifene). Not for prior breast cancer, DCIS/LCIS, BRCA1/2 or chest radiation; underestimates risk with a strong family history.`, five > 1.7 ? "warn" : "ok");
+    },
+    reference: "Gail MH et al. J Natl Cancer Inst 1989;81:1879-86; Costantino JP et al. JNCI 1999;91:1541-8"
+  },
+  {
+    id: "grace", number: 229, name: "GRACE ACS Risk and Mortality Calculator", purpose: "Mortality to 6 months in ACS", kind: "calculator",
+    keywords: ["grace", "acs", "acute coronary syndrome", "nstemi", "stemi", "mortality", "killip"],
+    fields: [
+      num("age", "Age", "years"), num("hr", "Heart rate", "/min"), num("sbp", "Systolic BP", "mmHg"), num("cr", "Creatinine", "mg/dL"),
+      sel("k", "Killip class", [["I – no heart failure", 0], ["II – rales and/or JVD", 15], ["III – pulmonary oedema", 29], ["IV – cardiogenic shock", 44]]),
+      chk("arrest", "Cardiac arrest at admission", 30), chk("st", "ST-segment deviation", 17), chk("enz", "Elevated cardiac enzymes", 13),
+    ],
+    compute: (v) => {
+      const age = v.n("age"), hr = v.n("hr"), sbp = v.n("sbp"), cr = v.n("cr");
+      if (!ok(age, hr, sbp) || !fin(cr) || cr < 0 || Number.isNaN(v.s("k"))) return null;
+      const s = Math.round(interp(age, GRACE_AGE) + interp(hr, GRACE_HR) + interp(sbp, GRACE_SBP) + interp(cr, GRACE_CR) + v.s("k") + (v.c("arrest") ? 30 : 0) + (v.c("st") ? 17 : 0) + (v.c("enz") ? 13 : 0));
+      const bands: [number, string][] = [[87, "0–2%"], [128, "3–10%"], [149, "10–20%"], [173, "20–30%"], [182, "40%"], [190, "50%"], [199, "60%"], [207, "70%"], [218, "80%"], [284, "90%"], [Infinity, "99%"]];
+      const m = bands.find(([x]) => s <= x)![1];
+      return res(`${s} points`, `Death from admission to 6 months: ${m}. Do not apply in-hospital GRACE cut-offs (e.g. > 140) to this 6-month score. STEMI: prognosis only, never delay reperfusion.`, s <= 88 ? "ok" : s <= 149 ? "warn" : "danger");
+    },
+    reference: "Fox KA et al. BMJ 2006;333:1091"
+  },
+  {
+    id: "rems", number: 250, name: "Rapid Emergency Medicine Score (REMS)", purpose: "In-hospital mortality in nonsurgical ED patients", kind: "score",
+    keywords: ["rems", "rapid emergency medicine score", "emergency department", "mortality", "triage"],
+    fields: [
+      sel("age", "Age", [["< 45", 0], ["45–54", 2], ["55–64", 3], ["65–74", 5], ["> 74", 6]]),
+      sel("map", "Mean arterial pressure (mmHg)", [["> 159", 4], ["130–159", 3], ["110–129", 2], ["70–109", 0], ["50–69", 2], ["≤ 49", 4]]),
+      sel("hr", "Heart rate (/min)", [["> 179", 4], ["140–179", 3], ["110–139", 2], ["70–109", 0], ["55–69", 2], ["40–54", 3], ["≤ 39", 4]]),
+      sel("rr", "Respiratory rate (/min)", [["> 49", 4], ["35–49", 3], ["25–34", 1], ["12–24", 0], ["10–11", 1], ["6–9", 2], ["≤ 5", 4]]),
+      sel("o2", "SpO₂", [["> 89%", 0], ["86–89%", 1], ["75–85%", 3], ["< 75%", 4]]),
+      sel("gcs", "Glasgow Coma Scale", [["> 13", 0], ["11–13", 1], ["8–10", 2], ["5–7", 3], ["< 5", 4]]),
+    ],
+    compute: points([[2, "In-hospital mortality 0%; may suit routine triage.", "ok"], [5, "In-hospital mortality about 1%.", "warn"], [9, "In-hospital mortality about 3%.", "warn"], [11, "In-hospital mortality about 4%.", "warn"], [13, "In-hospital mortality about 10%.", "danger"], [15, "In-hospital mortality about 17%.", "danger"], [17, "In-hospital mortality about 38%.", "danger"], [19, "In-hospital mortality about 75%.", "danger"], [21, "In-hospital mortality about 56% (few patients; unstable estimate).", "danger"], [23, "In-hospital mortality about 66% (few patients; unstable estimate).", "danger"], [26, "In-hospital mortality about 100% (few patients; unstable estimate).", "danger"]]),
+    reference: "Olsson T et al. J Intern Med 2004;255:579-87"
+  },
+  {
+    id: "ie-mortality", number: 285, name: "Infective Endocarditis (IE) Mortality Risk Score", purpose: "6-month mortality in infective endocarditis", kind: "score",
+    keywords: ["infective endocarditis", "endocarditis", "ie mortality", "6-month mortality", "staphylococcus aureus"],
+    fields: [
+      sel("age", "Age", [["≤ 45", 0], ["46–60", 2], ["61–70", 3], ["> 70", 4]]), chk("dial", "History of dialysis", 3),
+      chk("noso", "Nosocomial IE", 2), chk("pros", "Prosthetic valve IE", 1), chk("sym", "Symptoms > 1 month before admission", -1), chk("sa", "Staphylococcus aureus", 1), chk("vgs", "Viridans group streptococci", -2),
+      chk("ao", "Aortic valve vegetation", 1), chk("mi", "Mitral valve vegetation", 1),
+      chk("hf", "Heart failure NYHA III–IV", 3), chk("stroke", "Stroke", 2), chk("para", "Paravalvular complication", 2), chk("bact", "Persistent bacteraemia", 2), chk("surg", "Surgical treatment of IE", -2),
+    ],
+    compute: (v) => {
+      if (Number.isNaN(v.s("age"))) return null;
+      const s = 4 + v.total(), p = Math.min(100, Math.max(0, 2.416 * s + 0.109 * s * s - 4.849));
+      return res(`${s} points`, `Predicted 6-month mortality about ${pct(p)} (score includes a constant 4). Score ≥ 8: sensitivity 86.7%, specificity 50.8%.`, p < 15 ? "ok" : p < 40 ? "warn" : "danger");
+    },
+    reference: "Park LP et al. J Am Heart Assoc 2016;5:e003016"
+  },
+  {
+    id: "iv-drip-rate", number: 300, name: "IV Drip Rate Calculator", purpose: "IV infusion rate by drop counting when pumps are unavailable", kind: "calculator",
+    keywords: ["iv drip rate", "drops per minute", "gtt", "drop factor", "infusion", "gravity"],
+    fields: [num("vol", "Volume to infuse", "mL"), sel("df", "Drop factor (tubing)", [["10 gtt/mL", 10], ["15 gtt/mL", 15], ["20 gtt/mL", 20], ["60 gtt/mL (minidrip)", 60]]), num("t", "Time", "min")],
+    compute: (v) => {
+      if (!ok(v.n("vol"), v.n("t")) || Number.isNaN(v.s("df"))) return null;
+      const g = (v.n("vol") * v.s("df")) / v.n("t");
+      return res(`${Math.round(g)} gtt/min`, `${r(g, 1)} drops per minute (${r(v.n("vol") / (v.n("t") / 60), 1)} mL/h). Count drops for 15 s and multiply by 4 to check.`, "ok");
+    },
+    reference: "Gage CB, Toney-Butler TJ. Dose Calculation. StatPearls 2020"
+  },
+  {
+    id: "mminds", number: 359, name: "Modified Minnesota Detoxification Scale (mMINDS)", purpose: "Alcohol withdrawal symptom scoring", kind: "score",
+    keywords: ["mminds", "minnesota detoxification scale", "alcohol withdrawal", "delirium tremens", "icu"],
+    fields: [
+      sel("p", "Pulse (/min)", [["< 90", 0], ["90–110", 1], ["> 110", 2]]), sel("dbp", "Diastolic BP (mmHg)", [["< 90", 0], ["90–110", 1], ["> 110", 2]]),
+      sel("tr", "Tremor", [["Absent", 0], ["Slight / felt fingertip to fingertip", 2], ["Moderate, visible with arms extended", 4], ["Severe, even with arms not extended", 6]]),
+      sel("sw", "Sweat", [["Absent", 0], ["Barely, moist palms", 2], ["Beads visible", 4], ["Drenching", 6]]),
+      sel("hal", "Hallucinations", [["Absent", 0], ["Mild, sporadic", 1], ["Moderate / intermittent, can be reoriented", 2], ["Severe, continuous while awake", 3]]),
+      sel("ag", "Agitation (RASS)", [["RASS ≤ 0", 0], ["RASS +1", 3], ["RASS +2", 6], ["RASS ≥ +3", 9]]),
+      sel("or", "Orientation", [["Oriented ×3 (or baseline / too sedated)", 0], ["Oriented ×2", 2], ["Oriented ×1", 4], ["Disoriented", 6]]),
+      chk("del", "Delusions present", 6), chk("sz", "Actively seizing", 6),
+    ],
+    compute: (v) => {
+      if (!v.allSelected()) return null; const s = v.total();
+      return res(`${s} ${s === 1 ? "point" : "points"}`, `Higher = more severe withdrawal; treatment thresholds come from local protocol (example: < 10 mild, 10–19 moderate, ≥ 20 severe). Items that cannot be assessed (oversedation, ventilation) score 0. Give thiamine before glucose.`, s < 10 ? "ok" : s < 20 ? "warn" : "danger");
+    },
+    reference: "DeCarolis DD et al. Pharmacotherapy 2007;27:510-8"
+  },
+  {
+    id: "pneumonia-risk-score", number: 399, name: "Novel Pneumonia Risk Score (PRS)", purpose: "Predicts radiographic pneumonia in children", kind: "calculator",
+    keywords: ["pneumonia risk score", "prs", "pediatric pneumonia", "chest x-ray", "children"],
+    fields: [num("age", "Age", "years"), chk("fev", "Fever > 38 °C at home or in the ED"), num("o2", "First SpO₂", "%"), chk("crk", "Crackles"), chk("wh", "Wheezing")],
+    compute: (v) => {
+      const age = v.n("age"), o2 = v.n("o2");
+      if (!ok(age, o2)) return null;
+      const x = 18.05624 + 0.098308 * age + 1.144985 * (v.c("fev") ? 1 : 0) - 0.21636 * o2 + 0.407494 * (v.c("crk") ? 1 : 0) - 0.907087 * (v.c("wh") ? 1 : 0), p = 100 / (1 + Math.exp(-x));
+      const g = p < 5 ? 1 : p < 11 ? 2 : p < 21 ? 3 : p < 51 ? 4 : p < 75 ? 5 : 6;
+      return res(pct(p), `PRS ${g} (${g <= 2 ? "low" : g <= 4 ? "medium" : "high"}) risk of radiographic pneumonia. ${g <= 2 ? "Consider deferring chest X-ray and antibiotics." : g >= 5 ? "Consider chest X-ray or empiric antibiotics." : "Use clinical judgement on imaging."} For children 3 months to 18 years.`, g <= 2 ? "ok" : g <= 4 ? "warn" : "danger");
+    },
+    reference: "Lipsett SC et al. Pediatr Infect Dis J 2022;41:24-30"
+  },
+  {
+    id: "orbi", number: 403, name: "Observatoire Régional Breton sur l’Infarctus (ORBI) Risk Score", purpose: "In-hospital cardiogenic shock after primary PCI", kind: "score",
+    keywords: ["orbi", "cardiogenic shock", "stemi", "primary pci", "myocardial infarction"],
+    fields: [
+      chk("age", "Age > 70", 2), chk("stroke", "Previous stroke/TIA", 2), chk("arrest", "Presentation as cardiac arrest", 3), chk("ant", "Anterior MI", 1), chk("delay", "First-medical-contact-to-PCI delay > 90 min", 2),
+      sel("k", "Killip class on admission", [["I", 0], ["II", 2], ["III", 6]]), chk("hr", "Heart rate > 90", 3), chk("bp", "SBP < 125 mmHg and pulse pressure < 45 mmHg", 4),
+      chk("glu", "Glucose > 10 mmol/L (180 mg/dL)", 3), chk("lm", "Left main culprit lesion", 5), chk("timi", "Post-PCI TIMI flow < 3", 5),
+    ],
+    compute: (v) => Number.isNaN(v.s("k")) ? null : band(v.total(), [[7, "Low risk of in-hospital cardiogenic shock.", "ok"], [10, "Low-intermediate risk.", "warn"], [12, "Intermediate-high risk.", "warn"], [99, "High risk: ICU-level monitoring, shock team awareness.", "danger"]]),
+    reference: "Auffret V et al. Eur Heart J 2018;39:2090-102"
+  },
+  {
+    id: "peds-sirs", number: 429, name: "Pediatric SIRS, Sepsis, and Septic Shock Criteria", purpose: "Defines severity of sepsis and septic shock for pediatric patients", kind: "score",
+    keywords: ["pediatric sirs", "sepsis", "septic shock", "children", "goldstein", "severe sepsis"],
+    fields: [
+      sel("age", "Age group", [["0 d – 1 wk", 0], ["1 wk – 1 mo", 1], ["1 mo – 1 y", 2], ["2–5 y", 3], ["6–12 y", 4], ["13–< 18 y", 5]]),
+      num("t", "Core temperature", "°C"), num("hr", "Heart rate", "/min"), num("rr", "Respiratory rate", "/min"), chk("mv", "Mechanical ventilation (not for neuromuscular disease/anaesthesia)"),
+      num("wbc", "WBC", "×10³/µL"), chk("bands", "Bands > 10%"),
+      chk("inf", "Suspected or proven infection"), chk("cv", "Cardiovascular dysfunction"), chk("ards", "ARDS"), num("org", "Number of other organ dysfunctions (resp, neuro, haem, renal, hepatic)", ""),
+    ],
+    compute: (v) => {
+      const a = v.s("age"), t = v.n("t"), hr = v.n("hr"), rr = v.n("rr"), wbc = v.n("wbc");
+      if (Number.isNaN(a) || !ok(t, hr, rr, wbc)) return null;
+      const tachy = [180, 180, 180, 140, 130, 110][a], brady = [100, 100, 90][a], rrMax = [50, 40, 34, 22, 18, 14][a];
+      const wHi = [34, 19.5, 17.5, 15.5, 13.5, 11][a], wLo = [NaN, 5, 5, 6, 4.5, 4.5][a];
+      const temp = t > 38.5 || t < 36, hrc = hr > tachy || (brady !== undefined && hr < brady), rrc = rr > rrMax || v.c("mv"), wc = wbc > wHi || wbc < wLo || v.c("bands");
+      const n = [temp, hrc, rrc, wc].filter(Boolean).length, sirs = n >= 2 && (temp || wc), org = Number.isFinite(v.n("org")) ? v.n("org") : 0;
+      const lvl = !sirs ? "None" : !v.c("inf") ? "SIRS" : v.c("cv") ? "Septic shock" : v.c("ards") || org >= 2 ? "Severe sepsis" : "Sepsis";
+      return res(lvl, `${n} of 4 SIRS criteria (temperature ${temp ? "✓" : "✗"}, heart rate ${hrc ? "✓" : "✗"}, respiratory rate ${rrc ? "✓" : "✗"}, WBC ${wc ? "✓" : "✗"}); SIRS needs ≥ 2 including temperature or WBC. Clinically superseded by the Phoenix Sepsis Score (2024).`, lvl === "None" ? "ok" : lvl === "SIRS" || lvl === "Sepsis" ? "warn" : "danger");
+    },
+    reference: "Goldstein B et al. Pediatr Crit Care Med 2005;6:2-8"
+  },
+  {
+    id: "pmp", number: 447, name: "Preoperative Mortality Predictor (PMP) Score", purpose: "Perioperative mortality in general surgery patients", kind: "score",
+    keywords: ["pmp", "preoperative mortality predictor", "perioperative mortality", "general surgery", "surgical risk"],
+    fields: [
+      chk("inp", "Inpatient", 6), chk("sep", "Sepsis", 4), chk("dep", "Totally dependent functional status", 3), chk("ca", "Disseminated cancer", 1),
+      sel("age", "Age", [["< 65", 0], ["65–69", 0.5], ["70–79", 1], ["≥ 80", 2]]),
+      chk("card", "Cardiac comorbidity (CHF/dyspnoea, MI or angina, PAD, treated hypertension)", 5), chk("pulm", "Pulmonary comorbidity (ventilator, COPD, current pneumonia)", 3),
+      chk("ren", "Renal comorbidity (dialysis, renal failure)", 1), chk("liv", "Liver comorbidity (ascites, varices)", 1), chk("ster", "Chronic steroids", 1),
+      chk("wl", "Weight loss > 10% in 6 months", 1), chk("bleed", "Bleeding disorder", 1), chk("dnr", "DNR status", 1), chk("ob", "Obesity", -1),
+    ],
+    compute: (v) => Number.isNaN(v.s("age")) ? null : band(v.total(), [[5, "Perioperative mortality about 0.1%.", "ok"], [10, "Perioperative mortality about 0.6%.", "ok"], [15, "Perioperative mortality about 2.4%.", "warn"], [20, "Perioperative mortality about 12.6%.", "danger"], [25, "Perioperative mortality about 37.5%.", "danger"], [99, "Perioperative mortality about 40%.", "danger"]]),
+    reference: "Vaid S et al. Perm J 2012;16:10-7"
+  },
+  {
+    id: "promise", number: 455, name: "PROMISE Score for Malignant Pleural Effusion", purpose: "3-month mortality in malignant pleural effusion", kind: "score",
+    keywords: ["promise", "malignant pleural effusion", "mpe", "mortality", "timp1", "pleural"],
+    fields: [
+      chk("tim", "Pleural fluid TIMP1 available (biological score)", 0),
+      chk("chemo", "Previous chemotherapy"), chk("rt", "Previous radiotherapy"),
+      sel("hb", "Haemoglobin (g/dL)", [["≥ 16", 0], ["14 to < 16", 1], ["12 to < 14", 2], ["10 to < 12", 3], ["< 10", 4]]),
+      sel("wbc", "Serum WBC (×10⁹/L)", [["< 4", 0], ["4 to < 6.3", 1], ["6.3 to < 10", 2], ["10 to < 15.8", 3], ["≥ 15.8", 4]]),
+      sel("crp", "CRP", [["< 3", 0], ["3 to < 10", 1], ["10 to < 32", 2], ["32 to < 100", 3], ["≥ 100", 4]]),
+      sel("ecog", "ECOG performance status", [["0–1", 0], ["2–4", 1]]), sel("ca", "Cancer type", [["Mesothelioma", 0], ["Other types", 1], ["Lung", 2]]),
+      sel("timp", "TIMP1 (ng/mg protein; biological score only)", [["< 40", 0], ["40 to < 160", 1], ["≥ 160", 2]]),
+    ],
+    compute: (v) => {
+      const bio = v.c("tim"), ks = ["hb", "wbc", "crp", "ecog", "ca"];
+      if (ks.some((k) => Number.isNaN(v.s(k))) || (bio && Number.isNaN(v.s("timp")))) return null;
+      const s = (v.c("chemo") ? (bio ? 3 : 4) : 0) + (v.c("rt") ? 2 : 0) + v.s("hb") + [0, 2, 4, 7, bio ? 9 : 10][v.s("wbc")] + [0, 3, 5, 8, bio ? 10 : 11][v.s("crp")]
+        + v.s("ecog") * 7 + [0, bio ? 5 : 4, bio ? 6 : 5][v.s("ca")] + (bio ? v.s("timp") : 0);
+      const cuts = bio ? [20, 28, 37] : [20, 27, 35], i = cuts.findIndex((c) => s <= c), m = ["< 25%", "25 to < 50%", "50 to < 75%", "≥ 75%"][i < 0 ? 3 : i];
+      return res(`${s} points`, `${bio ? "Biological" : "Clinical"} score: 3-month mortality ${m}.`, i === 0 ? "ok" : i === 1 ? "warn" : "danger");
+    },
+    reference: "Psallidas I et al. Lancet Oncol 2018;19:930-9"
+  },
+  {
+    id: "pe-sard", number: 460, name: "Pulmonary Embolism Syncope-Anemia-Renal Dysfunction (PE-SARD) Score", purpose: "Early major bleeding in acute PE", kind: "score",
+    keywords: ["pe-sard", "pulmonary embolism", "bleeding risk", "anticoagulation", "syncope", "anemia"],
+    fields: [chk("an", "Anaemia (Hb < 12 g/dL)", 2.5), chk("syn", "Syncope", 1.5), chk("ren", "Renal dysfunction (eGFR < 60 mL/min)", 1)],
+    compute: (v) => { const s = v.total(); return res(`${s} ${s === 1 ? "point" : "points"}`, s === 0 ? "Low risk of early major bleeding." : s <= 2.5 ? "Intermediate risk of early major bleeding." : "High risk of early major bleeding: correct modifiable factors, closer monitoring; prefer catheter or surgical options over systemic thrombolysis.", s === 0 ? "ok" : s <= 2.5 ? "warn" : "danger"); },
+    reference: "Chopard R et al. Chest 2021;160:1832-43"
+  },
+  {
+    id: "sofa", number: 553, name: "Sequential Organ Failure Assessment (SOFA) Score", purpose: "ICU mortality from lab results and clinical data", kind: "score",
+    keywords: ["sofa", "sequential organ failure assessment", "sepsis-3", "icu", "organ dysfunction", "mortality"],
+    fields: [
+      sel("resp", "PaO₂/FiO₂ (mmHg)", [["≥ 400", 0], ["300–399", 1], ["200–299, or ≤ 199 not ventilated", 2], ["100–199 on ventilation", 3], ["< 100 on ventilation", 4]]),
+      sel("plt", "Platelets (×10³/µL)", [["≥ 150", 0], ["100–149", 1], ["50–99", 2], ["20–49", 3], ["< 20", 4]]),
+      sel("gcs", "GCS", [["15", 0], ["13–14", 1], ["10–12", 2], ["6–9", 3], ["< 6", 4]]),
+      sel("bili", "Bilirubin mg/dL (µmol/L)", [["< 1.2 (< 20)", 0], ["1.2–1.9 (20–32)", 1], ["2.0–5.9 (33–101)", 2], ["6.0–11.9 (102–204)", 3], ["≥ 12 (> 204)", 4]]),
+      sel("cv", "Cardiovascular (doses µg/kg/min)", [["No hypotension", 0], ["MAP < 70 mmHg", 1], ["Dopamine ≤ 5 or any dobutamine", 2], ["Dopamine > 5, epinephrine ≤ 0.1 or norepinephrine ≤ 0.1", 3], ["Dopamine > 15, epinephrine > 0.1 or norepinephrine > 0.1", 4]]),
+      sel("ren", "Creatinine mg/dL (µmol/L) or urine output", [["< 1.2 (< 110)", 0], ["1.2–1.9 (110–170)", 1], ["2.0–3.4 (171–299)", 2], ["3.5–4.9 (300–440) or < 500 mL/day", 3], ["≥ 5.0 (> 440) or < 200 mL/day", 4]]),
+    ],
+    compute: (v) => {
+      if (!v.allSelected()) return null; const s = v.total();
+      const m = s <= 1 ? "0% / 0%" : s <= 3 ? "6.4% / 1.5%" : s <= 5 ? "20.2% / 6.7%" : s <= 7 ? "21.5% / 18.2%" : s <= 9 ? "33.3% / 26.3%" : s <= 11 ? "50.0% / 45.8%" : s <= 14 ? "95.2% / 80.0%" : "95.2% / 89.7%";
+      return res(`${s} ${s === 1 ? "point" : "points"}`, `Mortality if initial score / if highest score: ${m}. Sepsis-3: suspected infection with an acute rise of ≥ 2 points.`, s <= 5 ? "ok" : s <= 9 ? "warn" : "danger");
+    },
+    reference: "Vincent JL et al. Intensive Care Med 1996;22:707-10; Ferreira FL et al. JAMA 2001;286:1754-8"
+  },
+  reuse(orthopedics, "acr-eular-ra", "im-acr-eular-ra", 1),
+  reuse(palliative, "pmr-acr-eular", "im-pmr-acr-eular", 2),
+  reuse(orthopedics, "acr-eular-gout", "im-acr-eular-gout", 3),
+  reuse(ophthalmology, "sjogren-acr-eular", "im-sjogren-acr-eular", 4),
+  reuse(cardiothoracic, "duke-iscvid", "im-duke-iscvid", 5),
+  reuse(neurology, "2helps2b", "im-2helps2b", 6),
+  reuse(pulmonology, "4peps", "im-4peps", 7),
+  reuse(pulmonology, "4c-mortality", "im-4c-mortality", 8),
+  reuse(neurology, "six-mwd", "im-six-mwd", 9),
+  reuse(obgyn, "aa-gradient", "im-aa-gradient", 10),
+  reuse(palliative, "abbey-pain", "im-abbey-pain", 11),
+  reuse(psychiatry, "amt-10", "im-amt-10", 12),
+  reuse(psychiatry, "amt-4", "im-amt-4", 13),
+  reuse(neurology, "abcd2", "im-abcd2", 14),
+  reuse(palliative, "alc", "im-alc", 15),
+  reuse(palliative, "anc", "im-anc", 16),
+  reuse(obgyn, "aas", "im-aas", 17),
+  reuse(neurology, "arc-hbr", "im-arc-hbr", 18),
+  reuse(primaryCare, "acef-ii", "im-acef-ii", 19),
+  reuse(tools, "acetaminophen-nac", "im-acetaminophen-nac", 21),
+  reuse(cardiology, "action-icu", "im-action-icu", 22),
+  reuse(pulmonology, "adhere", "im-adhere", 23),
+  reuse(orthopedics, "acute-gout-rule", "im-acute-gout-rule", 24),
+  reuse(nephrology, "ain-risk", "im-ain-risk", 25),
+  reuse(endocrinology, "ap-prediction", "im-ap-prediction", 26),
+  reuse(cardiology, "adapt", "im-adapt", 27),
+  reuse(obgyn, "asco-endocrine-hr", "im-asco-endocrine-hr", 29),
+  reuse(primaryCare, "asco-biliary-adjuvant", "im-asco-biliary-adjuvant", 30),
+  reuse(psychiatry, "asrs", "im-asrs", 31),
+  reuse(psychiatry, "ace-score", "im-ace-score", 32),
+  reuse(orthopedics, "age-adjusted-esr-crp", "im-age-adjusted-esr-crp", 33),
+  reuse(nephrology, "akin", "im-akin", 34),
+  reuse(radiology, "aspects", "im-aspects", 35),
+  reuse(gastroenterology, "albi", "im-albi", 36),
+  reuse(pedsCritical, "aldrete", "im-aldrete", 37),
+  reuse(dermatology, "alt-70", "im-alt-70", 38),
+  reuse(primaryCare, "altitude-perc", "im-altitude-perc", 39),
+  reuse(endocrinology, "ada-risk", "im-ada-risk", 40),
+  reuse(urology, "ipss-aua-si", "im-ipss-aua-si", 41),
+  reuse(toxicology, "antivenom-crofab", "im-antivenom-crofab", 42),
+  reuse(generalSurgery, "apache-ii", "im-apache-ii", 43),
+  reuse(anesthesiology, "apfel", "im-apfel", 44),
+  reuse(toxicology, "abg-analyzer", "im-abg-analyzer", 45),
+  reuse(radiology, "ascod", "im-ascod", 46),
+  reuse(pharmacy, "ascvd-pce", "im-ascvd-pce", 47),
+  reuse(pharmacy, "ascvd-statin", "im-ascvd-statin", 48),
+  reuse(gastroenterology, "apri", "im-apri", 50),
+  reuse(allergy, "airq", "im-airq", 51),
+  reuse(tools, "api", "im-api", 52),
+  reuse(primaryCare, "atlas-cdi", "im-atlas-cdi", 53),
+  reuse(neurology, "atria-bleeding", "im-atria-bleeding", 54),
+  reuse(psychiatry, "audit-c", "im-audit-c", 55),
+  reuse(neurology, "awol", "im-awol", 56),
+  reuse(pulmonology, "bap-65", "im-bap-65", 58),
+  reuse(generalSurgery, "bclc", "im-bclc", 59),
+  reuse(hepatology, "bard", "im-bard", 60),
+  reuse(neurology, "bjh-dysphagia", "im-bjh-dysphagia", 61),
+  reuse(neurology, "barthel", "im-barthel", 62),
+  reuse(sports, "sports-bee", "im-sports-bee", 63),
+  reuse(trauma, "bastion", "im-bastion", 64),
+  reuse(endocrinology, "beam-value", "im-beam-value", 65),
+  reuse(psychiatry, "bars", "im-bars", 66),
+  reuse(tools, "bops", "im-bops", 67),
+  reuse(primaryCare, "benzo-conversion", "im-benzo-conversion", 68),
+  reuse(rehab, "berg-balance", "im-berg-balance", 69),
+  reuse(pulmonology, "berlin-ards", "im-berlin-ards", 70),
+  reuse(gastroenterology, "bicarbonate-deficit", "im-bicarbonate-deficit", 71),
+  reuse(generalSurgery, "bisap", "im-bisap", 72),
+  reuse(tools, "bishop", "im-bishop", 73),
+  reuse(trauma, "blast-lung", "im-blast-lung", 74),
+  reuse(transfusion, "blood-volume", "im-blood-volume", 75),
+  reuse(rehab, "rehab-bmi", "im-rehab-bmi", 76),
+  reuse(pulmonology, "bode", "im-bode", 77),
+  reuse(urology, "body-fluid-balance", "im-body-fluid-balance", 78),
+  reuse(clinicalNutrition, "body-roundness-index", "im-body-roundness-index", 79),
+  reuse(neurology, "boston-syncope", "im-boston-syncope", 80),
+  reuse(cardiothoracic, "bova", "im-bova", 81),
+  reuse(plasticSurgery, "braden", "im-braden", 82),
+  reuse(rehab, "bam", "im-bam", 84),
+  reuse(anesthesiology, "baws", "im-baws", 85),
+  reuse(gastroenterology, "bristol-stool", "im-bristol-stool", 86),
+  reuse(cardiology, "brugada-vt", "im-brugada-vt", 87),
+  reuse(nephrology, "bun-creatinine-ratio", "im-bun-creatinine-ratio", 88),
+  reuse(clinicalNutrition, "c-peptide-glucose-ratio", "im-c-peptide-glucose-ratio", 89),
+  reuse(sleep, "cage", "im-cage", 90),
+  reuse(cardiology, "cahp", "im-cahp", 91),
+  reuse(tools, "calcium-correction", "im-calcium-correction", 92),
+  reuse(endocrinology, "cambridge-diabetes", "im-cambridge-diabetes", 93),
+  reuse(orthopedics, "caroc", "im-caroc", 94),
+  reuse(neurology, "canadian-cspine", "im-canadian-cspine", 95),
+  reuse(cardiology, "ccs-angina", "im-ccs-angina", 96),
+  reuse(neurology, "canadian-ct-head", "im-canadian-ct-head", 97),
+  reuse(clinicalNutrition, "canrisk", "im-canrisk", 98),
+  reuse(cardiology, "canadian-tia", "im-canadian-tia", 99),
+  reuse(cardiothoracic, "caprini", "im-caprini", 100),
+  reuse(cardiothoracic, "fick-cardiac-output", "im-fick-cardiac-output", 101),
+  reuse(cardiology, "cardiac-power-output", "im-cardiac-power-output", 102),
+  reuse(primaryCare, "cv-risk-collection", "im-cv-risk-collection", 103),
+  reuse(neurology, "cts-6", "im-cts-6", 104),
+  reuse(cardiology, "cart", "im-cart", 105),
+  reuse(orthopedics, "caspar", "im-caspar", 106),
+  reuse(tools, "centor-mcisaac", "im-centor-mcisaac", 107),
+  reuse(pathology, "cns-ipi", "im-cns-ipi", 108),
+  reuse(neurology, "cha2ds2-va", "im-cha2ds2-va", 109),
+  reuse(neurology, "cha2ds2-vasc", "im-cha2ds2-vasc", 110),
+  reuse(cardiology, "chads-65", "im-chads-65", 111),
+  reuse(neurology, "chads2", "im-chads2", 112),
+  reuse(palliative, "charlson", "im-charlson", 113),
+  reuse(palliative, "asco-her2-negative", "im-asco-her2-negative", 114),
+  reuse(generalSurgery, "child-pugh", "im-child-pugh", 115),
+  reuse(tools, "cheops", "im-cheops", 116),
+  reuse(tools, "ckid-u25", "im-ckid-u25", 118),
+  reuse(anesthesiology, "ciwa-ar", "im-ciwa-ar", 120),
+  reuse(nephrology, "ckd-hiv", "im-ckd-hiv", 121),
+  reuse(hepatology, "clif-c-aclf", "im-clif-c-aclf", 122),
+  reuse(hematologyOncology, "cisne", "im-cisne", 124),
+  reuse(toxicology, "ciwa-b", "im-ciwa-b", 125),
+  reuse(pulmonology, "cpis", "im-cpis", 126),
+  reuse(ophthalmology, "ishihara", "im-ishihara", 127),
+  reuse(psychiatry, "c-ssrs", "im-c-ssrs", 128),
+  reuse(cardiology, "cpes", "im-cpes", 130),
+  reuse(palliative, "c-diva", "im-c-diva", 131),
+  reuse(neurology, "cam-icu", "im-cam-icu", 132),
+  reuse(neurology, "ivt-contraindications", "im-ivt-contraindications", 133),
+  reuse(pulmonology, "copd-cat", "im-copd-cat", 134),
+  reuse(toxicology, "qtc", "im-qtc", 135),
+  reuse(cardiology, "rpi", "im-rpi", 136),
+  reuse(pulmonology, "chosen", "im-chosen", 137),
+  reuse(pulmonology, "corc", "im-corc", 139),
+  reuse(infectiousDisease, "covid-gram", "im-covid-gram", 140),
+  reuse(palliative, "cows", "im-cows", 141),
+  reuse(infectiousDisease, "crb-65", "im-crb-65", 142),
+  reuse(rehab, "cockcroft-gault", "im-cockcroft-gault", 143),
+  reuse(gastroenterology, "cdai", "im-cdai", 144),
+  reuse(cardiology, "crusade", "im-crusade", 145),
+  reuse(palliative, "clinical-frailty", "im-clinical-frailty", 146),
+  reuse(geriatrics, "cirs-g", "im-cirs-g", 147),
+  reuse(rehab, "curb-65", "im-curb-65", 148),
+  reuse(anesthesiology, "comm", "im-comm", 149),
+  reuse(radiationOncology, "crs-grading", "im-crs-grading", 150),
+  reuse(pulmonology, "dash-vte", "im-dash-vte", 152),
+  reuse(pulmonology, "decaf", "im-decaf", 153),
+  reuse(infectiousDisease, "denver-hiv", "im-denver-hiv", 154),
+  reuse(endocrinology, "diabetes-hospital-ada", "im-diabetes-hospital-ada", 155),
+  reuse(psychiatry, "dds-17", "im-dds-17", 156),
+  reuse(endocrinology, "dka-mpm", "im-dka-mpm", 157),
+  reuse(gastroenterology, "barretts-esophagus-acg", "im-barretts-esophagus-acg", 158),
+  reuse(tools, "idsa-influenza", "im-idsa-influenza", 159),
+  reuse(generalSurgery, "diastolic-shock-index", "im-diastolic-shock-index", 160),
+  reuse(toxicology, "digifab", "im-digifab", 161),
+  reuse(pathology, "dipss", "im-dipss", 162),
+  reuse(toxicology, "dire", "im-dire", 163),
+  reuse(cardiology, "doac-score", "im-doac-score", 164),
+  reuse(rehab, "dast-10", "im-dast-10", 166),
+  reuse(anesthesiology, "drip", "im-drip", 167),
+  reuse(psychiatry, "dsm5-bed", "im-dsm5-bed", 168),
+  reuse(psychiatry, "dsm5-bipolar", "im-dsm5-bipolar", 169),
+  reuse(tools, "dsm5-mdd", "im-dsm5-mdd", 170),
+  reuse(psychiatry, "dsm5-ptsd", "im-dsm5-ptsd", 171),
+  reuse(palliative, "du-bois-ipf", "im-du-bois-ipf", 172),
+  reuse(neurology, "dapt-score", "im-dapt-score", 173),
+  reuse(palliative, "dasi", "im-dasi", 174),
+  reuse(cardiology, "duke-ie", "im-duke-ie", 175),
+  reuse(cardiology, "duke-treadmill", "im-duke-treadmill", 176),
+  reuse(tools, "dutch-fh", "im-dutch-fh", 177),
+  reuse(neurology, "delta-p", "im-delta-p", 178),
+  reuse(radiationOncology, "duval-cibmtr", "im-duval-cibmtr", 179),
+  reuse(palliative, "ecog-ps", "im-ecog-ps", 180),
+  reuse(allergy, "easi", "im-easi", 181),
+  reuse(endocrinology, "eoss", "im-eoss", 182),
+  reuse(palliative, "esas-r", "im-esas-r", 183),
+  reuse(cardiology, "ehmrg", "im-ehmrg", 185),
+  reuse(trauma, "ett-depth-tv", "im-ett-depth-tv", 186),
+  reuse(tools, "eag", "im-eag", 187),
+  reuse(primaryCare, "peak-flow", "im-peak-flow", 188),
+  reuse(cardiothoracic, "euromacs-rhf", "im-euromacs-rhf", 189),
+  reuse(cardiothoracic, "euroscore-ii", "im-euroscore-ii", 190),
+  reuse(generalSurgery, "evendo", "im-evendo", 191),
+  reuse(gastroenterology, "fatty-liver-index", "im-fatty-liver-index", 192),
+  reuse(tools, "feverpain", "im-feverpain", 193),
+  reuse(gastroenterology, "fib-4", "im-fib-4", 194),
+  reuse(gastroenterology, "fni", "im-fni", 195),
+  reuse(radiology, "fast-ed", "im-fast-ed", 196),
+  reuse(radiology, "figo-ovarian", "im-figo-ovarian", 197),
+  reuse(endocrinology, "findrisc", "im-findrisc", 198),
+  reuse(pulmonology, "fleischner", "im-fleischner", 199),
+  reuse(hematologyOncology, "flipi", "im-flipi", 200),
+  reuse(hematologyOncology, "flipi-24", "im-flipi-24", 201),
+  reuse(obgyn, "vaco", "im-vaco", 202),
+  reuse(generalSurgery, "fena", "im-fena", 203),
+  reuse(nephrology, "feurea", "im-feurea", 204),
+  reuse(orthopedics, "fracture-index", "im-fracture-index", 205),
+  reuse(cardiology, "framingham-hard-chd", "im-framingham-hard-chd", 206),
+  reuse(nephrology, "free-water-deficit", "im-free-water-deficit", 207),
+  reuse(cardiology, "friedewald", "im-friedewald", 208),
+  reuse(urology, "fuhrman-grade", "im-fuhrman-grade", 209),
+  reuse(psychiatry, "gad-7", "im-gad-7", 210),
+  reuse(hematologyOncology, "galad", "im-galad", 212),
+  reuse(hematologyOncology, "ganzoni", "im-ganzoni", 213),
+  reuse(palliative, "gap-ipf", "im-gap-ipf", 214),
+  reuse(neurology, "garfield-af", "im-garfield-af", 215),
+  reuse(pathology, "gipss", "im-gipss", 216),
+  reuse(generalSurgery, "geneva-vte-prophylaxis", "im-geneva-vte-prophylaxis", 217),
+  reuse(obgyn, "geneva-revised", "im-geneva-revised", 218),
+  reuse(psychiatry, "gds-15", "im-gds-15", 219),
+  reuse(cardiology, "gillmore-attr", "im-gillmore-attr", 220),
+  reuse(toxicology, "gahs", "im-gahs", 221),
+  reuse(toxicology, "gcs", "im-gcs", 222),
+  reuse(radiationOncology, "gps", "im-gps", 223),
+  reuse(gastroenterology, "glasgow-blatchford", "im-glasgow-blatchford", 224),
+  reuse(generalSurgery, "glasgow-imrie", "im-glasgow-imrie", 225),
+  reuse(pulmonology, "gold-copd", "im-gold-copd", 226),
+  reuse(pharmacy, "gir", "im-gir", 227),
+  reuse(rehab, "go-far", "im-go-far", 228),
+  reuse(cardiology, "grogan-attr", "im-grogan-attr", 230),
+  reuse(hematologyOncology, "gelf", "im-gelf", 231),
+  reuse(anesthesiology, "gupta-pneumonia", "im-gupta-pneumonia", 232),
+  reuse(anesthesiology, "gupta-resp-failure", "im-gupta-resp-failure", 233),
+  reuse(pulmonology, "gwtg-hf", "im-gwtg-hf", 234),
+  reuse(cardiothoracic, "h2fpef", "im-h2fpef", 235),
+  reuse(pulmonology, "hacor", "im-hacor", 236),
+  reuse(psychiatry, "ham-a", "im-ham-a", 237),
+  reuse(generalSurgery, "haps", "im-haps", 238),
+  reuse(neurology, "has-bled", "im-has-bled", 239),
+  reuse(cardiology, "hcm-risk-scd", "im-hcm-risk-scd", 240),
+  reuse(tools, "heads-ed", "im-heads-ed", 241),
+  reuse(cardiology, "hear", "im-hear", 242),
+  reuse(cardiology, "heart-score", "im-heart-score", 243),
+  reuse(tools, "heaven", "im-heaven", 244),
+  reuse(cardiology, "hemorr2hages", "im-hemorr2hages", 245),
+  reuse(hematologyOncology, "herdoo2", "im-herdoo2", 246),
+  reuse(obgyn, "esmo-hereditary-crc", "im-esmo-hereditary-crc", 247),
+  reuse(cardiothoracic, "hestia", "im-hestia", 248),
+  reuse(radiationOncology, "hfa-icos-anthracycline", "im-hfa-icos-anthracycline", 251),
+  reuse(radiationOncology, "hfa-icos-raf-mek", "im-hfa-icos-raf-mek", 252),
+  reuse(radiationOncology, "hfa-icos-her2", "im-hfa-icos-her2", 253),
+  reuse(radiationOncology, "hfa-icos-cml", "im-hfa-icos-cml", 254),
+  reuse(radiationOncology, "hfa-icos-myeloma", "im-hfa-icos-myeloma", 255),
+  reuse(radiationOncology, "hfa-icos-vegf", "im-hfa-icos-vegf", 256),
+  reuse(hematologyOncology, "hep-score", "im-hep-score", 257),
+  reuse(infectiousDisease, "hiri-msm", "im-hiri-msm", 258),
+  reuse(infectiousDisease, "rasp", "im-rasp", 259),
+  reuse(primaryCare, "ho-index", "im-ho-index", 260),
+  reuse(gastroenterology, "homa-ir", "im-homa-ir", 261),
+  reuse(pulmonology, "pf-ratio", "im-pf-ratio", 262),
+  reuse(geriatrics, "hospital-score", "im-hospital-score", 263),
+  reuse(obgyn, "hark", "im-hark", 265),
+  reuse(obgyn, "hits", "im-hits", 266),
+  reuse(endocrinology, "hypoglycemia-risk", "im-hypoglycemia-risk", 267),
+  reuse(cardiology, "hope-ecls", "im-hope-ecls", 268),
+  reuse(tools, "ideal-body-weight", "im-ideal-body-weight", 269),
+  reuse(nephrology, "imcd", "im-imcd", 270),
+  reuse(urology, "imdc-heng", "im-imdc-heng", 271),
+  reuse(allergy, "irae-diabetes", "im-irae-diabetes", 272),
+  reuse(allergy, "irae-hypothyroidism", "im-irae-hypothyroidism", 273),
+  reuse(generalSurgery, "irae-colitis", "im-irae-colitis", 274),
+  reuse(allergy, "irae-hepatitis", "im-irae-hepatitis", 275),
+  reuse(allergy, "irae-pneumonitis", "im-irae-pneumonitis", 276),
+  reuse(allergy, "irae-nephritis", "im-irae-nephritis", 277),
+  reuse(tools, "immunization-schedule", "im-immunization-schedule", 278),
+  reuse(pulmonology, "impede-vte", "im-impede-vte", 279),
+  reuse(pulmonology, "improve-bleeding", "im-improve-bleeding", 280),
+  reuse(allergy, "i-see", "im-i-see", 281),
+  reuse(cardiothoracic, "itas2010", "im-itas2010", 282),
+  reuse(tools, "paxlovid", "im-paxlovid", 283),
+  reuse(tools, "infant-scalp-score", "im-infant-scalp-score", 284),
+  reuse(radiationOncology, "acute-leukemia-workup", "im-acute-leukemia-workup", 286),
+  reuse(tools, "insulin-sensitivity", "im-insulin-sensitivity", 287),
+  reuse(cardiology, "interchest", "im-interchest", 288),
+  reuse(pathology, "icc-pmf", "im-icc-pmf", 289),
+  reuse(allergy, "sm-icc", "im-sm-icc", 290),
+  reuse(clinicalNutrition, "idf-dar", "im-idf-dar", 291),
+  reuse(primaryCare, "igan-prediction", "im-igan-prediction", 292),
+  reuse(obgyn, "iota-simple", "im-iota-simple", 293),
+  reuse(hematologyOncology, "ips-e", "im-ips-e", 294),
+  reuse(dermatology, "ipsm", "im-ipsm", 295),
+  reuse(palliative, "iwg2-alzheimer", "im-iwg2-alzheimer", 296),
+  reuse(neurology, "ischemic-stroke-collection", "im-ischemic-stroke-collection", 297),
+  reuse(cardiothoracic, "isth-dic", "im-isth-dic", 298),
+  reuse(dermatology, "isth-bat", "im-isth-bat", 299),
+  reuse(neurology, "jones-arf", "im-jones-arf", 301),
+  reuse(palliative, "karnofsky", "im-karnofsky", 302),
+  reuse(rehab, "katz-adl", "im-katz-adl", 303),
+  reuse(tools, "kawasaki", "im-kawasaki", 304),
+  reuse(radiationOncology, "khorana", "im-khorana", 305),
+  reuse(nephrology, "kegfr", "im-kegfr", 306),
+  reuse(toxicology, "kings-college", "im-kings-college", 307),
+  reuse(gastroenterology, "kruis", "im-kruis", 308),
+  reuse(pulmonology, "lace-index", "im-lace-index", 310),
+  reuse(tools, "lansky", "im-lansky", 311),
+  reuse(orthopedics, "leiden-ua", "im-leiden-ua", 312),
+  reuse(urology, "licurse", "im-licurse", 313),
+  reuse(pulmonology, "lights-criteria", "im-lights-criteria", 314),
+  reuse(toxicology, "lille", "im-lille", 315),
+  reuse(orthopedics, "lrinec", "im-lrinec", 316),
+  reuse(pulmonology, "lips", "im-lips", 317),
+  reuse(pulmonology, "macocha", "im-macocha", 318),
+  reuse(toxicology, "maddrey", "im-maddrey", 319),
+  reuse(tools, "maintenance-fluids", "im-maintenance-fluids", 320),
+  reuse(psychiatry, "mdi", "im-mdi", 321),
+  reuse(generalSurgery, "must", "im-must", 322),
+  reuse(palliative, "malt-ipi", "im-malt-ipi", 323),
+  reuse(urology, "asymptomatic-bacteriuria", "im-asymptomatic-bacteriuria", 324),
+  reuse(pharmacy, "cholesterol-management", "im-cholesterol-management", 325),
+  reuse(urology, "small-renal-masses", "im-small-renal-masses", 326),
+  reuse(gastroenterology, "manning", "im-manning", 327),
+  reuse(cardiology, "marburg", "im-marburg", 328),
+  reuse(primaryCare, "martin-ldl", "im-martin-ldl", 329),
+  reuse(hematologyOncology, "mascc", "im-mascc", 330),
+  reuse(allergy, "maps", "im-maps", 331),
+  reuse(generalSurgery, "mayo-uc", "im-mayo-uc", 332),
+  reuse(urology, "aua-localized-prostate", "im-aua-localized-prostate", 333),
+  reuse(urology, "aua-mibc", "im-aua-mibc", 334),
+  reuse(radiology, "mdrd-gfr", "im-mdrd-gfr", 335),
+  reuse(pedsCritical, "map", "im-map", 336),
+  reuse(neuroCriticalCare, "mrc-icu", "im-mrc-icu", 337),
+  reuse(radiology, "mehran", "im-mehran", 338),
+  reuse(urology, "mekhail-motzer", "im-mekhail-motzer", 339),
+  reuse(generalSurgery, "meld-na-optn", "im-meld-na-optn", 340),
+  reuse(generalSurgery, "meld", "im-meld", 341),
+  reuse(generalSurgery, "meld-na", "im-meld-na", 342),
+  reuse(urology, "mskcc-recurrence", "im-mskcc-recurrence", 343),
+  reuse(pedsCritical, "mentzer", "im-mentzer", 344),
+  reuse(infectiousDisease, "menza", "im-menza", 345),
+  reuse(cardiology, "mets-ir", "im-mets-ir", 346),
+  reuse(vascularSurgery, "michigan-picc", "im-michigan-picc", 349),
+  reuse(neurology, "midas", "im-midas", 350),
+  reuse(neurology, "mtoq-4", "im-mtoq-4", 351),
+  reuse(generalSurgery, "milan", "im-milan", 352),
+  reuse(pulmonology, "mmrc", "im-mmrc", 353),
+  reuse(tools, "mapi", "im-mapi", 354),
+  reuse(neurology, "mbig", "im-mbig", 355),
+  reuse(cardiology, "mews", "im-mews", 356),
+  reuse(neurology, "mfis", "im-mfis", 357),
+  reuse(radiationOncology, "mgps", "im-mgps", 358),
+  reuse(neurology, "mnihss", "im-mnihss", 360),
+  reuse(rehab, "mrs", "im-mrs", 361),
+  reuse(neurology, "mrs-9q", "im-mrs-9q", 362),
+  reuse(generalSurgery, "mrecist", "im-mrecist", 363),
+  reuse(infectiousDisease, "msofa", "im-msofa", 364),
+  reuse(cardiology, "modified-sgarbossa", "im-modified-sgarbossa", 365),
+  reuse(psychiatry, "madrs", "im-madrs", 366),
+  reuse(gastroenterology, "montreal-ibd", "im-montreal-ibd", 367),
+  reuse(psychiatry, "mdq", "im-mdq", 368),
+  reuse(toxicology, "mme", "im-mme", 369),
+  reuse(pulmonology, "mulbsta", "im-mulbsta", 370),
+  reuse(radiationOncology, "mm-diagnostic", "im-mm-diagnostic", 371),
+  reuse(hematologyOncology, "mm-iss", "im-mm-iss", 372),
+  reuse(radiationOncology, "mm-response", "im-mm-response", 373),
+  reuse(cardiothoracic, "murray-lung", "im-murray-lung", 374),
+  reuse(urology, "eau-mibc-metastatic", "im-eau-mibc-metastatic", 375),
+  reuse(allergy, "mars", "im-mars", 376),
+  reuse(pathology, "mipss70", "im-mipss70", 377),
+  reuse(neurology, "mgfa", "im-mgfa", 378),
+  reuse(pathology, "mysec-pm", "im-mysec-pm", 379),
+  reuse(gastroenterology, "myxedema-coma", "im-myxedema-coma", 380),
+  reuse(pathology, "nafld-activity", "im-nafld-activity", 381),
+  reuse(gastroenterology, "nafld-fibrosis", "im-nafld-fibrosis", 382),
+  reuse(pathology, "nccn-ipi", "im-nccn-ipi", 383),
+  reuse(trauma, "news", "im-news", 384),
+  reuse(trauma, "news2", "im-news2", 385),
+  reuse(cardiology, "nrpe", "im-nrpe", 386),
+  reuse(sports, "ndi", "im-ndi", 387),
+  reuse(obgyn, "sgo-neoadjuvant-ovarian", "im-sgo-neoadjuvant-ovarian", 388),
+  reuse(neurology, "neuropathic-pain-scale", "im-neuropathic-pain-scale", 389),
+  reuse(infectiousDisease, "nlr", "im-nlr", 390),
+  reuse(cardiology, "nyha", "im-nyha", 391),
+  reuse(radiology, "newsom", "im-newsom", 392),
+  reuse(radiology, "nexus-head-ct", "im-nexus-head-ct", 393),
+  reuse(palliative, "nincds-adrda", "im-nincds-adrda", 394),
+  reuse(neurosurgery, "breast-ca-brain-mets", "im-breast-ca-brain-mets", 395),
+  reuse(pulmonology, "nivo-score", "im-nivo-score", 396),
+  reuse(palliative, "nvps", "im-nvps", 397),
+  reuse(anesthesiology, "nhfs", "im-nhfs", 398),
+  reuse(generalSurgery, "nri", "im-nri", 400),
+  reuse(radiology, "oakland", "im-oakland", 401),
+  reuse(generalSurgery, "os-mrs", "im-os-mrs", 402),
+  reuse(obgyn, "ovat", "im-ovat", 404),
+  reuse(anesthesiology, "opiate-conversion", "im-opiate-conversion", 405),
+  reuse(toxicology, "ort", "im-ort", 406),
+  reuse(cardiology, "orbit", "im-orbit", 407),
+  reuse(orthopedics, "osiris", "im-osiris", 408),
+  reuse(orthopedics, "orai", "im-orai", 409),
+  reuse(orthopedics, "ost", "im-ost", 410),
+  reuse(rehab, "ottawa-ankle", "im-ottawa-ankle", 411),
+  reuse(pulmonology, "ottawa-copd", "im-ottawa-copd", 412),
+  reuse(cardiology, "ottawa-hf", "im-ottawa-hf", 413),
+  reuse(orthopedics, "ottawa-knee", "im-ottawa-knee", 414),
+  reuse(neurology, "onls", "im-onls", 415),
+  reuse(pulmonology, "pack-years", "im-pack-years", 416),
+  reuse(palliative, "painad", "im-painad", 417),
+  reuse(generalSurgery, "fistula-risk", "im-fistula-risk", 418),
+  reuse(pedsCritical, "parkland", "im-parkland", 419),
+  reuse(orthopedics, "pas-ra", "im-pas-ra", 420),
+  reuse(orthopedics, "pas2-ra", "im-pas2-ra", 421),
+  reuse(tools, "pecarn-febrile-infant", "im-pecarn-febrile-infant", 422),
+  reuse(gastroenterology, "parc", "im-parc", 423),
+  reuse(tools, "pars", "im-pars", 424),
+  reuse(tools, "pass", "im-pass", 425),
+  reuse(primaryCare, "pfib-c", "im-pfib-c", 426),
+  reuse(tools, "pgcs", "im-pgcs", 427),
+  reuse(tools, "pram", "im-pram", 428),
+  reuse(trauma, "big-score", "im-big-score", 430),
+  reuse(tools, "pucai", "im-pucai", 431),
+  reuse(podiatry, "pedis", "im-pedis", 432),
+  reuse(pulmonology, "perc", "im-perc", 433),
+  reuse(neurology, "pascal", "im-pascal", 434),
+  reuse(toxicology, "phenytoin-correction", "im-phenytoin-correction", 435),
+  reuse(pedsCritical, "phoenix-sepsis", "im-phoenix-sepsis", 436),
+  reuse(psychiatry, "phq-9", "im-phq-9", 437),
+  reuse(pulmonology, "piro-cap", "im-piro-cap", 438),
+  reuse(orthopedics, "pittsburgh-knee", "im-pittsburgh-knee", 439),
+  reuse(hematologyOncology, "plasmic", "im-plasmic", 440),
+  reuse(cardiology, "pcp-hf", "im-pcp-hf", 441),
+  reuse(radiationOncology, "pancreatic-curable", "im-pancreatic-curable", 442),
+  reuse(primaryCare, "prevent", "im-prevent", 444),
+  reuse(rehab, "pawss", "im-pawss", 445),
+  reuse(pulmonology, "preset", "im-preset", 446),
+  reuse(allergy, "piama", "im-piama", 449),
+  reuse(gastroenterology, "prevention-hepatitis-b-aga", "im-prevention-hepatitis-b-aga", 450),
+  reuse(pulmonology, "priest", "im-priest", 451),
+  reuse(psychiatry, "pc-ptsd-5", "im-pc-ptsd-5", 452),
+  reuse(pharmacy, "cvd-primary-prevention", "im-cvd-primary-prevention", 453),
+  reuse(radiationOncology, "prognostic-index-crp-wbc", "im-prognostic-index-crp-wbc", 454),
+  reuse(pulmonology, "psi-port", "im-psi-port", 456),
+  reuse(allergy, "pasi", "im-pasi", 457),
+  reuse(cardiothoracic, "papi", "im-papi", 458),
+  reuse(pulmonology, "pesi", "im-pesi", 459),
+  reuse(geriatrics, "qsofa", "im-qsofa", 461),
+  reuse(pulmonology, "qcsi", "im-qcsi", 462),
+  reuse(gastroenterology, "r-factor", "im-r-factor", 463),
+  reuse(radiology, "radiation-bed", "im-radiation-bed", 464),
+  reuse(neurosurgery, "gbm-radiation", "im-gbm-radiation", 465),
+  reuse(gastroenterology, "ranson", "im-ranson", 466),
+  reuse(neurology, "rcvs2", "im-rcvs2", 467),
+  reuse(cardiothoracic, "readmits", "im-readmits", 468),
+  reuse(tools, "rebound-bilirubin", "im-rebound-bilirubin", 469),
+  reuse(allergy, "regiscar", "im-regiscar", 470),
+  reuse(obgyn, "reid-colposcopic", "im-reid-colposcopic", 471),
+  reuse(endocrinology, "rfm", "im-rfm", 472),
+  reuse(urology, "renal-nephrometry", "im-renal-nephrometry", 473),
+  reuse(hematologyOncology, "resect-90", "im-resect-90", 474),
+  reuse(cardiothoracic, "resp-ecmo", "im-resp-ecmo", 475),
+  reuse(palliative, "rdos", "im-rdos", 476),
+  reuse(pulmonology, "reveal-2", "im-reveal-2", 478),
+  reuse(neurology, "alsfrs-r", "im-alsfrs-r", 479),
+  reuse(anesthesiology, "rcri", "im-rcri", 480),
+  reuse(trauma, "ribs", "im-ribs", 481),
+  reuse(hematologyOncology, "r-iss", "im-r-iss", 482),
+  reuse(toxicology, "ort-oud", "im-ort-oud", 484),
+  reuse(allergy, "aih-score", "im-aih-score", 485),
+  reuse(hematologyOncology, "tokuhashi-revised", "im-tokuhashi-revised", 486),
+  reuse(cardiology, "reynolds", "im-reynolds", 488),
+  reuse(cardiothoracic, "ribscore", "im-ribscore", 489),
+  reuse(nephrology, "rifle", "im-rifle", 490),
+  reuse(obgyn, "rmi-ovarian", "im-rmi-ovarian", 491),
+  reuse(tools, "rse", "im-rse", 492),
+  reuse(generalSurgery, "rockall", "im-rockall", 494),
+  reuse(generalSurgery, "rockall-pre", "im-rockall-pre", 495),
+  reuse(radiationOncology, "myeloma-bone-agents", "im-myeloma-bone-agents", 496),
+  reuse(gastroenterology, "rome-ii-irritable-bowel-syndrome", "im-rome-ii-irritable-bowel-syndrome", 497),
+  reuse(gastroenterology, "rome-iii-irritable-bowel-syndrome", "im-rome-iii-irritable-bowel-syndrome", 498),
+  reuse(gastroenterology, "rome-iv-functional-heartburn", "im-rome-iv-functional-heartburn", 499),
+  reuse(gastroenterology, "rome-iv-belching-disorders", "im-rome-iv-belching-disorders", 500),
+  reuse(gastroenterology, "rome-iv-biliary-pain", "im-rome-iv-biliary-pain", 501),
+  reuse(gastroenterology, "rome-iv-cannabinoid-hyperemesis-syndrome", "im-rome-iv-cannabinoid-hyperemesis-syndrome", 502),
+  reuse(gastroenterology, "rome-iv-centrally-mediated-abdominal", "im-rome-iv-centrally-mediated-abdominal", 503),
+  reuse(gastroenterology, "rome-iv-child-abdominal-migraine", "im-rome-iv-child-abdominal-migraine", 504),
+  reuse(gastroenterology, "rome-iv-child-aerophagia", "im-rome-iv-child-aerophagia", 505),
+  reuse(gastroenterology, "rome-iv-child-cyclic-vomiting", "im-rome-iv-child-cyclic-vomiting", 506),
+  reuse(gastroenterology, "rome-iv-child-functional-abdominal", "im-rome-iv-child-functional-abdominal", 507),
+  reuse(gastroenterology, "rome-iv-child-functional-constipation", "im-rome-iv-child-functional-constipation", 508),
+  reuse(gastroenterology, "rome-iv-child-functional-dyspepsia", "im-rome-iv-child-functional-dyspepsia", 509),
+  reuse(gastroenterology, "rome-iv-child-functional-nausea", "im-rome-iv-child-functional-nausea", 510),
+  reuse(gastroenterology, "rome-iv-child-irritable-bowel", "im-rome-iv-child-irritable-bowel", 511),
+  reuse(gastroenterology, "rome-iv-child-non-retentive", "im-rome-iv-child-non-retentive", 512),
+  reuse(gastroenterology, "rome-iv-child-rumination-syndrome", "im-rome-iv-child-rumination-syndrome", 513),
+  reuse(gastroenterology, "rome-iv-chronic-nausea-vomiting", "im-rome-iv-chronic-nausea-vomiting", 514),
+  reuse(gastroenterology, "rome-iv-cyclic-vomiting-syndrome", "im-rome-iv-cyclic-vomiting-syndrome", 515),
+  reuse(gastroenterology, "rome-iv-fecal-incontinence", "im-rome-iv-fecal-incontinence", 516),
+  reuse(gastroenterology, "rome-iv-functional-abdominal-bloating", "im-rome-iv-functional-abdominal-bloating", 517),
+  reuse(gastroenterology, "rome-iv-functional-anorectal-pain", "im-rome-iv-functional-anorectal-pain", 518),
+  reuse(gastroenterology, "rome-iv-functional-biliary-sphincter", "im-rome-iv-functional-biliary-sphincter", 519),
+  reuse(gastroenterology, "rome-iv-functional-chest-pain", "im-rome-iv-functional-chest-pain", 520),
+  reuse(gastroenterology, "rome-iv-functional-constipation", "im-rome-iv-functional-constipation", 521),
+  reuse(gastroenterology, "rome-iv-functional-defecation-disorders", "im-rome-iv-functional-defecation-disorders", 522),
+  reuse(gastroenterology, "rome-iv-functional-diarrhea", "im-rome-iv-functional-diarrhea", 523),
+  reuse(gastroenterology, "rome-iv-functional-dysphagia", "im-rome-iv-functional-dysphagia", 524),
+  reuse(gastroenterology, "rome-iv-functional-gallbladder-disorder", "im-rome-iv-functional-gallbladder-disorder", 525),
+  reuse(gastroenterology, "rome-iv-functional-pancreatic-sphincter", "im-rome-iv-functional-pancreatic-sphincter", 526),
+  reuse(gastroenterology, "rome-iv-globus", "im-rome-iv-globus", 527),
+  reuse(gastroenterology, "rome-iv-infant-colic", "im-rome-iv-infant-colic", 528),
+  reuse(gastroenterology, "rome-iv-infant-dyschezia", "im-rome-iv-infant-dyschezia", 529),
+  reuse(gastroenterology, "rome-iv-infant-functional-constipation", "im-rome-iv-infant-functional-constipation", 530),
+  reuse(gastroenterology, "rome-iv-infant-functional-diarrhea", "im-rome-iv-infant-functional-diarrhea", 531),
+  reuse(gastroenterology, "rome-iv-infant-regurgitation", "im-rome-iv-infant-regurgitation", 532),
+  reuse(psychiatry, "rome-iv-ibs", "im-rome-iv-ibs", 533),
+  reuse(gastroenterology, "rome-iv-narcotic-bowel-syndrome", "im-rome-iv-narcotic-bowel-syndrome", 534),
+  reuse(gastroenterology, "rome-iv-opioid-induced-constipation", "im-rome-iv-opioid-induced-constipation", 535),
+  reuse(gastroenterology, "rome-iv-proctalgia-fugax", "im-rome-iv-proctalgia-fugax", 536),
+  reuse(gastroenterology, "rome-iv-reflux-hypersensitivity", "im-rome-iv-reflux-hypersensitivity", 537),
+  reuse(gastroenterology, "rome-iv-rumination-syndrome", "im-rome-iv-rumination-syndrome", 538),
+  reuse(gastroenterology, "rome-iv-unspecified-functional-bowel", "im-rome-iv-unspecified-functional-bowel", 539),
+  reuse(primaryCare, "rome-v-functional-heartburn", "im-rome-v-functional-heartburn", 540),
+  reuse(infectiousDisease, "roth-score", "im-roth-score", 541),
+  reuse(orthopedics, "rhmp-30", "im-rhmp-30", 542),
+  reuse(pulmonology, "rox-index", "im-rox-index", 543),
+  reuse(tools, "rule-of-7s-lyme", "im-rule-of-7s-lyme", 544),
+  reuse(cardiology, "sampson-ldl", "im-sampson-ldl", 545),
+  reuse(neurology, "sf-syncope", "im-sf-syncope", 546),
+  reuse(cardiothoracic, "save-ecmo", "im-save-ecmo", 547),
+  reuse(tools, "scorma", "im-scorma", 548),
+  reuse(obgyn, "acp-breast-screening", "im-acp-breast-screening", 549),
+  reuse(hematologyOncology, "sic-score", "im-sic-score", 551),
+  reuse(cardiothoracic, "scarf", "im-scarf", 552),
+  reuse(anesthesiology, "sofa-2", "im-sofa-2", 554),
+  reuse(toxicology, "anion-gap", "im-anion-gap", 555),
+  reuse(gastroenterology, "saag", "im-saag", 556),
+  reuse(toxicology, "serum-osmolality", "im-serum-osmolality", 557),
+  reuse(neurology, "setscore", "im-setscore", 558),
+  reuse(pulmonology, "scap", "im-scap", 559),
+  reuse(palliative, "scorten", "im-scorten", 560),
+  reuse(primaryCare, "sex-shock", "im-sex-shock", 561),
+  reuse(cardiology, "sgarbossa", "im-sgarbossa", 562),
+  reuse(cardiology, "shanghai", "im-shanghai", 563),
+  reuse(generalSurgery, "shock-index", "im-shock-index", 564),
+  reuse(generalSurgery, "sipa", "im-sipa", 565),
+  reuse(infectiousDisease, "shorr", "im-shorr", 566),
+  reuse(psychiatry, "smast", "im-smast", 567),
+  reuse(psychiatry, "smast-g", "im-smast-g", 568),
+  reuse(neurology, "mfis-5", "im-mfis-5", 569),
+  reuse(transfusion, "sickle-rbc-exchange", "im-sickle-rbc-exchange", 570),
+  reuse(endocrinology, "simon-broome", "im-simon-broome", 571),
+  reuse(generalSurgery, "saps-3", "im-saps-3", 572),
+  reuse(generalSurgery, "saps-ii", "im-saps-ii", 573),
+  reuse(gastroenterology, "simplified-aih", "im-simplified-aih", 574),
+  reuse(gastroenterology, "ses-cd", "im-ses-cd", 575),
+  reuse(pulmonology, "spesi", "im-spesi", 576),
+  reuse(infectiousDisease, "sirs-criteria", "im-sirs-criteria", 577),
+  reuse(allergy, "slicc-2012", "im-slicc-2012", 578),
+  reuse(pulmonology, "smart-cop", "im-smart-cop", 579),
+  reuse(tools, "sodium-hyperglycemia", "im-sodium-hyperglycemia", 580),
+  reuse(pedsCritical, "sodium-deficit", "im-sodium-deficit", 581),
+  reuse(allergy, "rema", "im-rema", 582),
+  reuse(rehab, "sins", "im-sins", 583),
+  reuse(anesthesiology, "sf-ratio", "im-sf-ratio", 584),
+  reuse(sleep, "stanford-sleepiness", "im-stanford-sleepiness", 585),
+  reuse(pulmonology, "static-compliance", "im-static-compliance", 586),
+  reuse(gastroenterology, "safe-score", "im-safe-score", 587),
+  reuse(tools, "steroid-conversion", "im-steroid-conversion", 588),
+  reuse(urology, "stone-score-ureteral", "im-stone-score-ureteral", 589),
+  reuse(gastroenterology, "stool-osmotic-gap", "im-stool-osmotic-gap", 590),
+  reuse(anesthesiology, "stop-bang", "im-stop-bang", 591),
+  reuse(cardiothoracic, "stumbl", "im-stumbl", 592),
+  reuse(neurology, "slics", "im-slics", 593),
+  reuse(cardiology, "subtle-anterior-stemi", "im-subtle-anterior-stemi", 594),
+  reuse(obgyn, "swede", "im-swede", 595),
+  reuse(cardiology, "score2", "im-score2", 596),
+  reuse(cardiology, "score2-diabetes", "im-score2-diabetes", 597),
+  reuse(cardiology, "score2-op", "im-score2-op", 598),
+  reuse(allergy, "sledai-2k", "im-sledai-2k", 599),
+  reuse(neurology, "tnk-dosing", "im-tnk-dosing", 600),
+  reuse(rehab, "rehab-crafft", "im-rehab-crafft", 601),
+  reuse(psychiatry, "scoff", "im-scoff", 602),
+  reuse(neurology, "tdn-grade", "im-tdn-grade", 603),
+  reuse(neurology, "thrive", "im-thrive", 604),
+  reuse(orthopedics, "trip-cast", "im-trip-cast", 605),
+  reuse(cardiology, "timi-stemi", "im-timi-stemi", 607),
+  reuse(cardiology, "timi-nstemi", "im-timi-nstemi", 608),
+  reuse(cardiothoracic, "tisdale-qt", "im-tisdale-qt", 609),
+  reuse(generalSurgery, "tg18-cholangitis", "im-tg18-cholangitis", 610),
+  reuse(generalSurgery, "tg18-cholecystitis", "im-tg18-cholecystitis", 611),
+  reuse(tools, "tonsillectomy-guideline", "im-tonsillectomy-guideline", 612),
+  reuse(gastroenterology, "tsat", "im-tsat", 613),
+  reuse(pedsCritical, "ttkg", "im-ttkg", 614),
+  reuse(gastroenterology, "travis", "im-travis", 615),
+  reuse(gastroenterology, "helicobacter-pylori-infection-acg", "im-helicobacter-pylori-infection-acg", 616),
+  reuse(radiationOncology, "myeloma-treatment", "im-myeloma-treatment", 617),
+  reuse(orthopedics, "psa-treatment", "im-psa-treatment", 618),
+  reuse(orthopedics, "ra-treatment", "im-ra-treatment", 619),
+  reuse(radiationOncology, "sclc-treatment", "im-sclc-treatment", 620),
+  reuse(allergy, "sulf-fast", "im-sulf-fast", 621),
+  reuse(gastroenterology, "truelove-witts", "im-truelove-witts", 622),
+  reuse(urology, "uiss", "im-uiss", 623),
+  reuse(generalSurgery, "ukeld", "im-ukeld", 624),
+  reuse(neurology, "urine-protein-estimate", "im-urine-protein-estimate", 625),
+  reuse(urology, "uro-urine-anion-gap", "im-uro-urine-anion-gap", 626),
+  reuse(urology, "uro-urine-output", "im-uro-urine-output", 627),
+  reuse(allergy, "uas", "im-uas", 628),
+  reuse(tools, "medped-fh", "im-medped-fh", 629),
+  reuse(pulmonology, "utah-covid", "im-utah-covid", 630),
+  reuse(tools, "vbac-flamm", "im-vbac-flamm", 631),
+  reuse(anesthesiology, "vexus", "im-vexus", 632),
+  reuse(obgyn, "vaco", "im-vaco-636", 636),
+  reuse(radiology, "villalta", "im-villalta", 638),
+  reuse(cardiology, "virsta", "im-virsta", 639),
+  reuse(ophthalmology, "visual-acuity-snellen", "im-visual-acuity-snellen", 640),
+  reuse(pulmonology, "vte-bleed", "im-vte-bleed", 641),
+  reuse(clinicalNutrition, "waist-hip-ratio", "im-waist-hip-ratio", 642),
+  reuse(orthopedics, "wells-dvt", "im-wells-dvt", 643),
+  reuse(pulmonology, "wells-pe", "im-wells-pe", 644),
+  reuse(palliative, "west-haven", "im-west-haven", 645),
+  reuse(gastroenterology, "wexner", "im-wexner", 646),
+  reuse(pedsCritical, "winters", "im-winters", 647),
+  reuse(tools, "wat-1", "im-wat-1", 648),
+  reuse(obgyn, "wast", "im-wast", 649),
+  reuse(pathology, "who-pv", "im-who-pv", 650),
+  reuse(allergy, "sm-who", "im-sm-who", 651),
+  reuse(pedsCritical, "wound-closure", "im-wound-closure", 652)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
+/** Emergency Medicine tools; shared tools are reused under an em- prefix. */
+const LEVELS: [string, number][] = [["Straightforward / minimal", 2], ["Low / limited", 3], ["Moderate", 4], ["High / extensive", 5]];
+const CROWD: [number, string, "ok" | "warn" | "danger"][] = [[20, "Not busy", "ok"], [60, "Busy", "ok"], [100, "Extremely busy but not overcrowded", "warn"], [140, "Overcrowded", "danger"], [180, "Severely overcrowded", "danger"], [Infinity, "Dangerously overcrowded", "danger"]];
+const crowdBand = (x: number) => CROWD.find(([m]) => x <= m)!;
+const emergencyMedicine: Omit<Tool, "specialty">[] = ([
+  {
+    id: "ed-coding", number: 3, name: "Emergency Medicine Coding Guide", purpose: "Level of ED visit for billing (CPT 99282-99285)", kind: "score",
+    keywords: ["em coding", "e/m", "cpt", "99285", "99284", "billing", "medical decision making", "mdm", "ed visit level"],
+    fields: [
+      sel("p", "Number and complexity of problems addressed", [["1 self-limited or minor problem", 2], ["Low (≥ 2 minor, 1 stable chronic, 1 acute uncomplicated)", 3], ["Moderate (chronic with exacerbation, ≥ 2 stable chronic, undiagnosed new problem…)", 4], ["High (severe exacerbation, threat to life or bodily function)", 5]]),
+      sel("d", "Amount and complexity of data reviewed", [["Minimal or none", 2], ["Limited (2 category-1 items, or independent historian)", 3], ["Moderate (1 of 3 moderate categories)", 4], ["Extensive (≥ 2 of 3 moderate categories)", 5]]),
+      sel("k", "Risk of complications of management", LEVELS),
+    ],
+    compute: (v) => {
+      const a = [v.s("p"), v.s("d"), v.s("k")];
+      if (a.some(Number.isNaN)) return null;
+      const lvl = [...a].sort((x, y) => x - y)[1];
+      const name = ["", "", "Straightforward", "Low", "Moderate", "High"][lvl];
+      return res(`CPT 9928${lvl}`, `${name} medical decision making (2 of 3 elements must meet or exceed the level). 99281 is for visits that may not need a physician.`, lvl >= 5 ? "danger" : lvl >= 4 ? "warn" : "ok");
+    },
+    reference: "AMA CPT 2023 Evaluation and Management (E/M) Services Guidelines"
+  },
+  {
+    id: "brue-2", number: 60, name: "Brief Resolved Unexplained Events 2.0 (BRUE 2.0) Criteria for Infants", purpose: "Risk of a serious cause or recurrence after a BRUE", kind: "score",
+    keywords: ["brue", "brue 2.0", "alte", "infant", "apparent life threatening event", "recurrence", "serious diagnosis"],
+    fields: [
+      num("age", "Age", "days"),
+      chk("sim", "Similar event before", 1), chk("hx", "Abnormal medical history", 1), chk("mult", "Multiple or clustered events", 1), chk("prem", "Prematurity (< 37 weeks)", 1),
+      chk("cy", "Cyanosis or pallor", 1), chk("br", "Absent, decreased or irregular breathing", 1), chk("tone", "Marked change in tone", 1),
+    ],
+    compute: (v) => {
+      if (!ok(v.n("age"))) return null;
+      const c = (k: string) => (v.c(k) ? 1 : 0);
+      const ps = logistic(-2.9 - 0.0046 * v.n("age") + 1.22 * c("sim") + 0.35 * c("hx"));
+      const pr = logistic(-2.82 + 0.65 * c("sim") + 0.98 * c("mult") + 0.28 * c("prem") + 0.36 * c("cy") + 0.16 * c("br") + 0.23 * c("tone"));
+      return res(`${r(ps * 100, 1)}% serious · ${r(pr * 100, 1)}% recurrence`, "Risk of a serious underlying diagnosis and of event recurrence, for shared decisions on observation or admission. No fixed cut-offs. Only for infants < 1 year who are now well with no explanation after history and exam.", ps >= 0.1 || pr >= 0.2 ? "warn" : "ok");
+    },
+    reference: "Nama N et al. Hosp Pediatr 2022; Nama N et al. JAMA Pediatr 2024"
+  },
+  {
+    id: "cedocs", number: 76, name: "CEDOCS Score for Emergency Department Overcrowding", purpose: "Overcrowding in community EDs", kind: "calculator",
+    keywords: ["cedocs", "overcrowding", "community ed", "nedocs", "boarding", "crowding", "surge"],
+    fields: [
+      num("cc", "Critical care patients in the ED"), num("w", "Longest admit (boarding) wait", "h"), num("wr", "Patients in waiting room"),
+      num("tot", "Total ED patients (including hallway)"), num("beds", "Licensed ED beds"), num("ann", "Annual ED visits"), num("sf", "Scaling factor (default 2)"),
+    ],
+    compute: (v) => {
+      if (!ok(v.n("cc"), v.n("w"), v.n("wr"), v.n("tot"), v.n("beds"), v.n("ann")) || v.n("beds") <= 0) return null;
+      const a = v.n("ann");
+      const t = (k: number, c: number) => (a > c ? k * (a - c) ** 3 : 0);
+      const raw = -30.39 + 3 * v.n("cc") + 0.53 * v.n("w") + 1.16 * v.n("wr") + 20.66 * (v.n("tot") / v.n("beds")) + 0.00126 * a
+        + t(-1.11e-12, 18811) + t(8.23e-12, 43012) + t(-8.2e-12, 49466) + t(1.08e-12, 67273);
+      const sf = fin(v.n("sf")) && v.n("sf") > 0 ? v.n("sf") : 2;
+      const s = Math.min(200, Math.max(0, Math.round(raw * sf)));
+      const [, txt, tone] = crowdBand(s);
+      return res(`${s}`, `${txt}. Recalculate every shift and at surges.`, tone);
+    },
+    reference: "Weiss SJ et al. Am J Emerg Med 2014;32(11):1357-1363"
+  },
+  {
+    id: "epiphany", number: 147, name: "EPIPHANY Index for Pulmonary Embolism (PE) in Cancer", purpose: "Complications of pulmonary embolism in cancer", kind: "score",
+    keywords: ["epiphany", "pulmonary embolism", "pe", "cancer", "oncology", "outpatient", "hestia"],
+    fields: [
+      chk("rule", "Any Hestia-like criterion (SBP < 100, SaO₂ < 90%, RR ≥ 30, HR ≥ 110, dyspnoea, bleeding risk/platelets < 50, other reason to admit)", 1),
+      sel("ecog", "ECOG performance status", [["0", 0], ["1", 1], ["2", 2], ["3", 3], ["4", 4]]),
+      chk("sym", "PE-specific symptoms (not incidental PE)", 1), chk("ctrl", "Tumour response controlled", 1), chk("res", "Primary tumour resected", 1),
+    ],
+    compute: (v) => {
+      if (Number.isNaN(v.s("ecog"))) return null;
+      const risk = !v.c("rule") ? (v.c("ctrl") || v.c("res") ? 0 : 1) : v.s("ecog") >= 2 || v.c("sym") ? 2 : 1;
+      const d: [string, string, "ok" | "warn" | "danger"][] = [
+        ["Low risk", "Serious complications at 15 days 1.6%; mortality 0.3% (15 d), 1.3% (30 d). Consider outpatient care.", "ok"],
+        ["Intermediate risk", "Serious complications at 15 days 9.4%; mortality 6.1% (15 d), 8.9% (30 d). Short stay or close follow-up.", "warn"],
+        ["High risk", "Serious complications at 15 days 30.6%; mortality 17.1% (15 d), 23.3% (30 d). Admit.", "danger"],
+      ];
+      return res(...d[risk]);
+    },
+    reference: "Carmona-Bayonas A et al. Br J Cancer 2017;116(8):994-1001"
+  },
+  {
+    id: "pedocs", number: 312, name: "PEDOCS Score for Pediatric Emergency Department Overcrowding", purpose: "Paediatric ED overcrowding severity", kind: "calculator",
+    keywords: ["pedocs", "pediatric", "overcrowding", "crowding", "waiting room", "nedocs"],
+    fields: [num("wr", "Patients in waiting room"), num("tot", "Total patients registered (ED + waiting room)")],
+    compute: (v) => {
+      if (!ok(v.n("wr"), v.n("tot"))) return null;
+      const s = Math.min(200, Math.max(0, Math.round(33.3 * (0.11 + 0.07 * v.n("wr") + 0.04 * v.n("tot")))));
+      const [, txt, tone] = crowdBand(s);
+      return res(`${s}`, `${txt}. Recalculate every shift and at surges.`, tone);
+    },
+    reference: "Weiss SJ et al. Pediatr Emerg Care 2007;23(9):641-645"
+  },
+  {
+    id: "steinhart-ahf", number: 403, name: "Steinhart Model for Acute Heart Failure (AHF) in Undifferentiated Dyspnea", purpose: "Probability of acute heart failure using NT-proBNP", kind: "calculator",
+    keywords: ["steinhart", "acute heart failure", "ahf", "nt-probnp", "dyspnea", "dyspnoea", "pretest probability"],
+    fields: [num("age", "Age", "years"), num("ptp", "Pre-test probability of AHF", "%"), num("bnp", "NT-proBNP", "pg/mL")],
+    compute: (v) => {
+      if (!ok(v.n("age"), v.n("bnp")) || !fin(v.n("ptp")) || v.n("ptp") < 0 || v.n("ptp") > 100 || v.n("bnp") <= 0) return null;
+      const p0 = v.n("ptp") / 100, L = Math.log10(v.n("bnp"));
+      const y = 8 + 0.011 * v.n("age") - 5.9 * p0 - 2.3 * L + 0.82 * p0 * L;
+      const p = 1 / (1 + Math.exp(y));
+      return res(`${Math.round(p * 100)}%`, "Post-test probability of acute heart failure. Low → look for other causes of dyspnoea; high → treat as AHF. Most useful when pre-test probability is intermediate. NT-proBNP only, not BNP.", p >= 0.7 ? "danger" : p >= 0.3 ? "warn" : "ok");
+    },
+    reference: "Steinhart B et al. J Am Coll Cardiol 2009;54(16):1515-1521"
+  },
+  {
+    id: "t-macs", number: 426, name: "Troponin-only Manchester Acute Coronary Syndromes (T-MACS) Decision Aid", purpose: "Rules out ACS with one high-sensitivity troponin T", kind: "score",
+    keywords: ["t-macs", "tmacs", "manchester", "acs", "chest pain", "troponin", "hs-ctnt", "rule out"],
+    fields: [
+      chk("e", "ECG ischaemia", 1), chk("a", "Worsening or crescendo angina", 1), chk("rr", "Pain radiates to right arm or shoulder", 1),
+      chk("vo", "Pain associated with vomiting", 1), chk("sw", "Sweating observed", 1), chk("h", "Hypotension (SBP < 100 mmHg)", 1),
+      num("t", "hs-cTnT on arrival", "ng/L"),
+    ],
+    compute: (v) => {
+      if (!ok(v.n("t"))) return null;
+      const c = (k: string) => (v.c(k) ? 1 : 0);
+      const p = logistic(1.713 * c("e") + 0.847 * c("a") + 0.607 * c("rr") + 1.417 * c("vo") + 2.058 * c("sw") + 1.208 * c("h") + 0.089 * v.n("t") - 4.766);
+      const t: [string, "ok" | "warn" | "danger"] = p < 0.02 ? ["Very low risk: ACS ruled out, consider discharge", "ok"] : p < 0.05 ? ["Low risk: serial troponin, ED or short-stay observation", "ok"] : p < 0.95 ? ["Moderate risk: admit to acute ward, serial troponin", "warn"] : ["High risk: ACS ruled in, cardiology or coronary care", "danger"];
+      return res(`${r(p * 100, 1)}%`, `${t[0]}. hs-cTnT only; do not enter troponin I.`, t[1]);
+    },
+    reference: "Body R et al. Emerg Med J 2017;34(6):349-356"
+  },
+  guide("acep-doac", 104, "Critical Issue Related to Direct Oral Anticoagulants in Adult Patients Presenting to the Emergency Department", "ACEP advice on DOAC reversal in major bleeding", ["doac", "anticoagulant", "reversal", "idarucizumab", "andexanet", "pcc", "bleeding", "acep"], [
+    "[C] Dabigatran with major bleeding: idarucizumab may be considered; weigh against thrombotic risk.",
+    "[C] Factor Xa inhibitor with major bleeding: usual care including four-factor PCC may be considered; andexanet alfa where still available, weighing uncertain benefit, thrombotic risk and cost.",
+    "[C] Use shared decision making with the patient or surrogate on reversal benefits and risks.",
+  ], "ACEP Clinical Policy: Direct Oral Anticoagulants. Ann Emerg Med"),
+  guide("acep-agitation", 106, "Critical Issues in the Evaluation and Management of Adult Out-of-Hospital or Emergency Department Patients Presenting With Severe Agitation", "ACEP advice on sedation of severe agitation", ["agitation", "sedation", "droperidol", "midazolam", "ketamine", "haloperidol", "acep"], [
+    "[B] Fastest and most effective ED treatment: droperidol + midazolam, or an atypical antipsychotic + midazolam. If one drug only, droperidol or an atypical antipsychotic rather than midazolam alone.",
+    "[B] Alternatives: haloperidol alone, or haloperidol + lorazepam.",
+    "[C] If safety is at immediate risk, consider ketamine IV or IM.",
+    "[C] Out of hospital, and in age > 65: no recommendation for or against a specific agent.",
+  ], "ACEP Clinical Policy: Severe Agitation. Ann Emerg Med 2023"),
+  guide("acep-co", 108, "Critical Issues in the Evaluation and Management of Adult Patients Presenting to the Emergency Department With Acute Carbon Monoxide Poisoning", "ACEP advice on hyperbaric oxygen in CO poisoning", ["carbon monoxide", "co poisoning", "hyperbaric oxygen", "hbo", "cohb", "acep"], [
+    "[C] In symptomatic CO poisoning, selected patients may benefit from hyperbaric oxygen, judged by symptom severity and how far and how quickly a facility can be reached.",
+    "General care (not from this policy): remove from source, 100% oxygen at once, COHb by CO-oximetry, ECG and troponin in moderate/severe cases, think of cyanide in fires.",
+  ], "Shih R et al. ACEP Clinical Policy: Carbon Monoxide Poisoning. Ann Emerg Med 2025"),
+  guide("acep-ahf", 110, "Critical Issues in the Evaluation and Management of Adult Patients Presenting to the Emergency Department With Acute Heart Failure Syndromes", "ACEP advice on ED acute heart failure", ["acute heart failure", "ahf", "lung ultrasound", "diuretics", "nitroglycerin", "acep"], [
+    "[B] When the diagnosis is uncertain, use point-of-care lung ultrasound with history and examination.",
+    "[C] Diuretics: no exact timing; earlier treatment may shorten stay and lower in-hospital mortality once volume overload is confirmed.",
+    "[C] Raised blood pressure: consider high-dose nitroglycerin (≥ ~200 mcg/min infusion or 2,000 mcg IV boluses every 3–5 min).",
+    "[B] Do not use risk scores (OHFRS, EHMRG, STRATIFY) alone to decide disposition.",
+  ], "ACEP Clinical Policy: Acute Heart Failure Syndromes. Ann Emerg Med 2022"),
+  guide("acep-vte", 111, "Critical Issues in the Evaluation and Management of Adult Patients Presenting to the Emergency Department With Suspected Acute Venous Thromboembolic Disease", "ACEP advice on outpatient PE treatment", ["pulmonary embolism", "pe", "vte", "pesi", "spesi", "hestia", "outpatient", "acep"], [
+    "[A] Selected low-risk PE patients (PESI class I–II, sPESI 0 or no Hestia item) may be safely discharged from the ED on anticoagulation with close follow-up.",
+    "The 2018 policy also covered PERC, age-adjusted D-dimer, subsegmental PE and DVT treatment.",
+  ], "ACEP Clinical Policy: Venous Thromboembolic Disease. Ann Emerg Med 2026"),
+  guide("acep-aortic-dissection", 112, "Critical Issues in the Evaluation and Management of Adult Patients With Suspected Acute Nontraumatic Thoracic Aortic Dissection", "ACEP advice on suspected aortic dissection", ["aortic dissection", "add-rs", "d-dimer", "ct angiography", "tte", "acep"], [
+    "[C] Do not use a decision rule alone to identify very-low-risk patients, nor D-dimer alone to exclude dissection.",
+    "[B] CT angiography may be used to exclude dissection; accuracy similar to TEE and MRA.",
+    "[B] Do not rely on bedside TTE for the definitive diagnosis; [C] if TTE suggests dissection, consider immediate surgical consultation or transfer.",
+    "[C] Lower blood pressure and pulse if raised; no specific target proven.",
+  ], "ACEP Clinical Policy: Thoracic Aortic Dissection. Ann Emerg Med 2015"),
+  guide("acep-appendicitis", 113, "Critical Issues in the Evaluation and Management of Emergency Department Patients With Suspected Appendicitis", "ACEP advice on imaging for suspected appendicitis", ["appendicitis", "ultrasound", "ct", "contrast", "pediatric", "acep"], [
+    "[B] Children: prediction rules can stratify risk but should not alone rule out advanced imaging. [C] Adults: do not use prediction rules to skip advanced imaging.",
+    "[B] Children: use RLQ ultrasound if reliable; a clearly positive scan is about as accurate as CT or MRI. [C] Same for ruling in appendicitis in adults.",
+    "[B] CT: use IV contrast when feasible; oral or rectal contrast adds no accuracy.",
+  ], "ACEP Clinical Policy: Suspected Appendicitis. Ann Emerg Med 2023"),
+  guide("acep-nste-acs", 114, "Critical Issues in the Evaluation and Management of Emergency Department Patients With Suspected Non-ST-Elevation Acute Coronary Syndromes", "ACEP advice on NSTE-ACS risk stratification", ["acs", "nstemi", "heart score", "troponin", "hs-troponin", "chest pain", "acep"], [
+    "HEART score ≤ 3 predicts a 30-day MACE miss rate of 0–2%; TIMI can also estimate 30-day MACE.",
+    "HEART 0–3 with negative conventional troponins at 0 and 3 h predicts an acceptably low 30-day MACE rate.",
+    "A single hs-troponin below the detection limit on arrival, or negative hs-troponins at 0 and 2 h, predicts low MACE.",
+    "Low risk on a validated accelerated pathway: consider discharge with follow-up in 1–2 weeks.",
+  ], "ACEP Clinical Policy: Suspected Non-ST-Elevation ACS. Ann Emerg Med 2018"),
+  guide("acep-blunt-trauma", 115, "Critical Issues in the Evaluation of Adult Patients Presenting to the Emergency Department With Acute Blunt Trauma", "ACEP advice on adult blunt trauma", ["blunt trauma", "whole-body ct", "transfusion", "reboa", "geriatric trauma", "acep"], [
+    "[C] Stable patient: evidence too weak to prefer selective or whole-body CT; use judgement and local protocol.",
+    "[B] Factor age > 65 into triage (higher morbidity and mortality).",
+    "[B] Transfuse plasma : platelets : red cells between 1:1:1 and 1:1:1.5 to lower 24-hour mortality.",
+    "[B] Arrest or peri-arrest: do not routinely use REBOA in place of ED thoracotomy.",
+  ], "Gerardo CJ et al. ACEP Clinical Policy: Acute Blunt Trauma. Ann Emerg Med"),
+  guide("acep-outpatient-bp", 121, "Critical Issues in the Outpatient Management of Adult Patients Presenting to the Emergency Department With Asymptomatic Elevated Blood Pressure", "ACEP advice on discharge with asymptomatic high BP", ["hypertension", "elevated blood pressure", "asymptomatic", "discharge", "acep"], [
+    "[C] Consider starting outpatient antihypertensive medication at discharge.",
+    "[C] Refer for outpatient follow-up.",
+  ], "ACEP Clinical Policy: Outpatient Management of Asymptomatic Elevated Blood Pressure, 2025"),
+  guide("acep-opioids", 122, "Critical Issues Related to Opioids in Adult Patients Presenting to the Emergency Department", "ACEP advice on opioid withdrawal and prescribing", ["opioids", "withdrawal", "buprenorphine", "methadone", "pain", "prescribing", "acep"], [
+    "[B] Withdrawal: treat with buprenorphine or methadone rather than alpha-2 agonists plus antiemetics; [C] prefer buprenorphine.",
+    "[C] Acute pain: non-opioid treatment first; if an opioid is needed, lowest effective dose of a short-acting opioid for the shortest time.",
+    "[C] Do not routinely co-prescribe opioids with benzodiazepines, muscle relaxants or sedative-hypnotics.",
+    "[C] Chronic non-cancer pain flare: do not routinely prescribe opioids.",
+  ], "ACEP Clinical Policy: Opioids. Ann Emerg Med 2020"),
+  guide("acep-stemi-reperfusion", 143, "Emergency Department Management of Patients Needing Reperfusion Therapy for Acute ST-Segment Elevation Myocardial Infarction", "ACEP advice on STEMI reperfusion", ["stemi", "reperfusion", "fibrinolysis", "pci", "door-to-balloon", "acep"], [
+    "[B] If door-to-balloon time is expected to exceed 120 min, fibrinolytics may be given.",
+    "[C] Age ≥ 75: consider a reduced fibrinolytic dose.",
+    "[B] Transfer to a PCI-capable hospital as soon as possible.",
+    "[C] Morphine: safety in reperfusion not established; use judgement.",
+  ], "ACEP Clinical Policy: Reperfusion Therapy for Acute STEMI. Ann Emerg Med 2017;70(5):724-739"),
+  guide("acep-stroke-thrombolytics", 429, "Use of Thrombolytics for the Management of Acute Ischemic Stroke in the Emergency Department", "ACEP advice on thrombolysis in acute ischaemic stroke", ["stroke", "thrombolysis", "alteplase", "tenecteplase", "thrombectomy", "acep"], [
+    "[B] If a candidate for both, offer IV thrombolysis (within 4.5 h of onset); it may be given before thrombectomy.",
+    "[C] When feasible, discuss benefits and harms with the patient or surrogate before deciding.",
+  ], "ACEP Clinical Policy: Thrombolytics in Acute Ischemic Stroke. Ann Emerg Med 2024;84(6):e57-e86"),
+  reuse(orthopedics, "acr-eular-gout", "em-acr-eular-gout", 1),
+  reuse(cardiothoracic, "duke-iscvid", "em-duke-iscvid", 2),
+  reuse(neurology, "2helps2b", "em-2helps2b", 4),
+  reuse(pulmonology, "4peps", "em-4peps", 5),
+  reuse(pulmonology, "4c-mortality", "em-4c-mortality", 6),
+  reuse(hematologyOncology, "4ts-hit", "em-4ts-hit", 7),
+  reuse(obgyn, "aa-gradient", "em-aa-gradient", 8),
+  reuse(pulmonology, "ais-inhalation", "em-ais-inhalation", 9),
+  reuse(generalSurgery, "abc-transfusion", "em-abc-transfusion", 10),
+  reuse(radiology, "abc-2", "em-abc-2", 11),
+  reuse(neurology, "abcd2", "em-abcd2", 12),
+  reuse(palliative, "alc", "em-alc", 13),
+  reuse(palliative, "anc", "em-anc", 14),
+  reuse(obgyn, "aas", "em-aas", 15),
+  reuse(neurology, "arc-hbr", "em-arc-hbr", 16),
+  reuse(primaryCare, "acef-ii", "em-acef-ii", 17),
+  reuse(internalMedicine, "acep-covid", "em-acep-covid", 18),
+  reuse(tools, "acetaminophen-nac", "em-acetaminophen-nac", 19),
+  reuse(orthopedics, "acute-gout-rule", "em-acute-gout-rule", 20),
+  reuse(nephrology, "ain-risk", "em-ain-risk", 21),
+  reuse(endocrinology, "ap-prediction", "em-ap-prediction", 22),
+  reuse(cardiothoracic, "thakar-arf", "em-thakar-arf", 23),
+  reuse(cardiology, "adapt", "em-adapt", 24),
+  reuse(psychiatry, "ace-score", "em-ace-score", 25),
+  reuse(pulmonology, "age-adjusted-d-dimer", "em-age-adjusted-d-dimer", 26),
+  reuse(radiology, "aspects", "em-aspects", 27),
+  reuse(pedsCritical, "aldrete", "em-aldrete", 28),
+  reuse(primaryCare, "altitude-perc", "em-altitude-perc", 29),
+  reuse(tools, "alvarado", "em-alvarado", 30),
+  reuse(toxicology, "antivenom-crofab", "em-antivenom-crofab", 31),
+  reuse(cardiothoracic, "add-rs", "em-add-rs", 32),
+  reuse(generalSurgery, "apache-ii", "em-apache-ii", 33),
+  reuse(tools, "apgar", "em-apgar", 34),
+  reuse(tools, "air-score", "em-air-score", 35),
+  reuse(toxicology, "abg-analyzer", "em-abg-analyzer", 36),
+  reuse(radiology, "ascod", "em-ascod", 37),
+  reuse(neurology, "atria-bleeding", "em-atria-bleeding", 38),
+  reuse(neurology, "atria-stroke", "em-atria-stroke", 39),
+  reuse(toxicology, "atropine-dosing", "em-atropine-dosing", 40),
+  reuse(tools, "bacterial-meningitis-score", "em-bacterial-meningitis-score", 41),
+  reuse(pulmonology, "bap-65", "em-bap-65", 42),
+  reuse(neurology, "bjh-dysphagia", "em-bjh-dysphagia", 43),
+  reuse(trauma, "bastion", "em-bastion", 44),
+  reuse(psychiatry, "bars", "em-bars", 45),
+  reuse(primaryCare, "benzo-conversion", "em-benzo-conversion", 46),
+  reuse(pulmonology, "berlin-ards", "em-berlin-ards", 47),
+  reuse(gastroenterology, "bicarbonate-deficit", "em-bicarbonate-deficit", 48),
+  reuse(generalSurgery, "bisap", "em-bisap", 49),
+  reuse(tools, "bishop", "em-bishop", 50),
+  reuse(trauma, "blast-lung", "em-blast-lung", 51),
+  reuse(rehab, "rehab-bmi", "em-rehab-bmi", 52),
+  reuse(pulmonology, "bode", "em-bode", 53),
+  reuse(neurology, "boston-syncope", "em-boston-syncope", 54),
+  reuse(cardiothoracic, "bova", "em-bova", 55),
+  reuse(internalMedicine, "bcrss", "em-bcrss", 56),
+  reuse(rehab, "bam", "em-bam", 57),
+  reuse(anesthesiology, "baws", "em-baws", 58),
+  reuse(tools, "brue", "em-brue", 59),
+  reuse(cardiology, "brugada-vt", "em-brugada-vt", 61),
+  reuse(nephrology, "bun-creatinine-ratio", "em-bun-creatinine-ratio", 62),
+  reuse(endocrinology, "bwps", "em-bwps", 63),
+  reuse(sleep, "cage", "em-cage", 64),
+  reuse(cardiology, "cahp", "em-cahp", 65),
+  reuse(tools, "calcium-correction", "em-calcium-correction", 66),
+  reuse(orthopedics, "caroc", "em-caroc", 67),
+  reuse(neurology, "canadian-cspine", "em-canadian-cspine", 68),
+  reuse(neurology, "canadian-ct-head", "em-canadian-ct-head", 69),
+  reuse(neurology, "canadian-syncope", "em-canadian-syncope", 70),
+  reuse(cardiology, "canadian-tia", "em-canadian-tia", 71),
+  reuse(cardiothoracic, "fick-cardiac-output", "em-fick-cardiac-output", 72),
+  reuse(cardiology, "cardiac-power-output", "em-cardiac-power-output", 73),
+  reuse(cardiology, "cart", "em-cart", 74),
+  reuse(tools, "catch", "em-catch", 75),
+  reuse(tools, "centor-mcisaac", "em-centor-mcisaac", 77),
+  reuse(cardiology, "chads-65", "em-chads-65", 78),
+  reuse(neurology, "chads2", "em-chads2", 79),
+  reuse(radiology, "chalice", "em-chalice", 80),
+  reuse(neurology, "cha2ds2-vasc", "em-cha2ds2-vasc", 81),
+  reuse(generalSurgery, "child-pugh", "em-child-pugh", 82),
+  reuse(radiology, "chip-rule", "em-chip-rule", 83),
+  reuse(neurology, "cp-sss", "em-cp-sss", 84),
+  reuse(anesthesiology, "ciwa-ar", "em-ciwa-ar", 85),
+  reuse(toxicology, "ciwa-b", "em-ciwa-b", 86),
+  reuse(tools, "acep-fever-under-2", "em-acep-fever-under-2", 87),
+  reuse(psychiatry, "c-ssrs", "em-c-ssrs", 88),
+  reuse(cardiology, "cpes", "em-cpes", 89),
+  reuse(palliative, "c-diva", "em-c-diva", 90),
+  reuse(neurology, "cam-icu", "em-cam-icu", 91),
+  reuse(neurology, "ivt-contraindications", "em-ivt-contraindications", 92),
+  reuse(pulmonology, "copd-cat", "em-copd-cat", 93),
+  reuse(tools, "capd", "em-capd", 94),
+  reuse(toxicology, "qtc", "em-qtc", 95),
+  reuse(cardiology, "rpi", "em-rpi", 96),
+  reuse(pulmonology, "chosen", "em-chosen", 97),
+  reuse(infectiousDisease, "covid-gram", "em-covid-gram", 99),
+  reuse(palliative, "cows", "em-cows", 100),
+  reuse(infectiousDisease, "crb-65", "em-crb-65", 101),
+  reuse(rehab, "cockcroft-gault", "em-cockcroft-gault", 102),
+  reuse(neuroCriticalCare, "cpot", "em-cpot", 103),
+  reuse(neurology, "acep-psych", "em-acep-psych", 105),
+  reuse(neurology, "acep-asymptomatic-bp", "em-acep-asymptomatic-bp", 107),
+  reuse(neurology, "acep-headache", "em-acep-headache", 109),
+  reuse(neurology, "acep-tia", "em-acep-tia", 116),
+  reuse(obgyn, "acep-early-pregnancy", "em-acep-early-pregnancy", 117),
+  reuse(pulmonology, "acep-cap", "em-acep-cap", 118),
+  reuse(neurology, "acep-mild-tbi", "em-acep-mild-tbi", 119),
+  reuse(neurology, "acep-seizure", "em-acep-seizure", 120),
+  reuse(cardiology, "crusade", "em-crusade", 123),
+  reuse(rehab, "curb-65", "em-curb-65", 124),
+  reuse(anesthesiology, "comm", "em-comm", 125),
+  reuse(internalMedicine, "danger-assessment", "em-danger-assessment", 126),
+  reuse(pulmonology, "dash-vte", "em-dash-vte", 127),
+  reuse(pulmonology, "decaf", "em-decaf", 128),
+  reuse(endocrinology, "dka-mpm", "em-dka-mpm", 129),
+  reuse(generalSurgery, "diastolic-shock-index", "em-diastolic-shock-index", 130),
+  reuse(toxicology, "digifab", "em-digifab", 131),
+  reuse(internalMedicine, "dragon", "em-dragon", 132),
+  reuse(rehab, "dast-10", "em-dast-10", 133),
+  reuse(anesthesiology, "drip", "em-drip", 134),
+  reuse(tools, "dsm5-mdd", "em-dsm5-mdd", 135),
+  reuse(cardiology, "duke-ie", "em-duke-ie", 136),
+  reuse(tools, "eat-sleep-console", "em-eat-sleep-console", 137),
+  reuse(palliative, "esas-r", "em-esas-r", 139),
+  reuse(neurology, "egsys", "em-egsys", 140),
+  reuse(anesthesiology, "egri", "em-egri", 141),
+  reuse(cardiology, "edacs", "em-edacs", 142),
+  reuse(cardiology, "ehmrg", "em-ehmrg", 145),
+  reuse(trauma, "ett-depth-tv", "em-ett-depth-tv", 146),
+  reuse(tools, "eag", "em-eag", 148),
+  reuse(toxicology, "ethanol-estimate", "em-ethanol-estimate", 149),
+  reuse(primaryCare, "peak-flow", "em-peak-flow", 150),
+  reuse(cardiothoracic, "euromacs-rhf", "em-euromacs-rhf", 151),
+  reuse(neurology, "face-drops", "em-face-drops", 152),
+  reuse(tools, "feverpain", "em-feverpain", 153),
+  reuse(radiology, "fast-ed", "em-fast-ed", 154),
+  reuse(neurology, "fisher-sah", "em-fisher-sah", 155),
+  reuse(trauma, "fast-exam", "em-fast-exam", 156),
+  reuse(hematologyOncology, "flipi-24", "em-flipi-24", 157),
+  reuse(toxicology, "fomepizole", "em-fomepizole", 158),
+  reuse(obgyn, "vaco", "em-vaco", 159),
+  reuse(generalSurgery, "forrest", "em-forrest", 160),
+  reuse(neurology, "four-score", "em-four-score", 161),
+  reuse(generalSurgery, "fena", "em-fena", 162),
+  reuse(nephrology, "feurea", "em-feurea", 163),
+  reuse(orthopedics, "fracture-index", "em-fracture-index", 164),
+  reuse(cardiology, "framingham-hf", "em-framingham-hf", 165),
+  reuse(cardiology, "framingham-hard-chd", "em-framingham-hard-chd", 166),
+  reuse(nephrology, "free-water-deficit", "em-free-water-deficit", 167),
+  reuse(radiology, "func-score", "em-func-score", 168),
+  reuse(neurology, "garfield-af", "em-garfield-af", 169),
+  reuse(neurology, "gcs-pupils", "em-gcs-pupils", 170),
+  reuse(obgyn, "geneva-revised", "em-geneva-revised", 171),
+  reuse(toxicology, "gahs", "em-gahs", 172),
+  reuse(toxicology, "gcs", "em-gcs", 173),
+  reuse(toxicology, "gmaws", "em-gmaws", 174),
+  reuse(gastroenterology, "glasgow-blatchford", "em-glasgow-blatchford", 175),
+  reuse(pulmonology, "gold-copd", "em-gold-copd", 176),
+  reuse(rehab, "go-far", "em-go-far", 177),
+  reuse(internalMedicine, "grace", "em-grace", 178),
+  reuse(neurology, "ham-d", "em-ham-d", 180),
+  reuse(neurology, "has-bled", "em-has-bled", 181),
+  reuse(radiology, "hat-score", "em-hat-score", 182),
+  reuse(cardiology, "hcm-risk-scd", "em-hcm-risk-scd", 183),
+  reuse(tools, "heads-ed", "em-heads-ed", 184),
+  reuse(cardiology, "hear", "em-hear", 185),
+  reuse(cardiology, "heart-pathway", "em-heart-pathway", 186),
+  reuse(cardiology, "heart-score", "em-heart-score", 187),
+  reuse(tools, "heaven", "em-heaven", 188),
+  reuse(cardiology, "hemorr2hages", "em-hemorr2hages", 189),
+  reuse(hematologyOncology, "herdoo2", "em-herdoo2", 190),
+  reuse(cardiothoracic, "hestia", "em-hestia", 191),
+  reuse(toxicology, "hiet", "em-hiet", 192),
+  reuse(neurology, "hints", "em-hints", 193),
+  reuse(cardiology, "he-macs", "em-he-macs", 194),
+  reuse(hematologyOncology, "hep-score", "em-hep-score", 195),
+  reuse(infectiousDisease, "hiri-msm", "em-hiri-msm", 196),
+  reuse(infectiousDisease, "rasp", "em-rasp", 197),
+  reuse(gastroenterology, "homa-ir", "em-homa-ir", 198),
+  reuse(pulmonology, "pf-ratio", "em-pf-ratio", 199),
+  reuse(geriatrics, "hospital-score", "em-hospital-score", 200),
+  reuse(obgyn, "hark", "em-hark", 201),
+  reuse(neurology, "hunt-hess", "em-hunt-hess", 202),
+  reuse(obgyn, "hits", "em-hits", 203),
+  reuse(endocrinology, "hypoglycemia-risk", "em-hypoglycemia-risk", 204),
+  reuse(cardiology, "hope-ecls", "em-hope-ecls", 205),
+  reuse(tools, "ideal-body-weight", "em-ideal-body-weight", 206),
+  reuse(neurology, "impact-tbi", "em-impact-tbi", 207),
+  reuse(pulmonology, "impede-vte", "em-impede-vte", 208),
+  reuse(pulmonology, "improve-bleeding", "em-improve-bleeding", 209),
+  reuse(pulmonology, "improve-vte", "em-improve-vte", 210),
+  reuse(pulmonology, "improvedd", "em-improvedd", 211),
+  reuse(allergy, "i-see", "em-i-see", 212),
+  reuse(tools, "paxlovid", "em-paxlovid", 213),
+  reuse(tools, "infant-scalp-score", "em-infant-scalp-score", 214),
+  reuse(internalMedicine, "ie-mortality", "em-ie-mortality", 215),
+  reuse(generalSurgery, "iss", "em-iss", 216),
+  reuse(radiology, "ich-score", "em-ich-score", 217),
+  reuse(dermatology, "isth-bat", "em-isth-bat", 218),
+  reuse(internalMedicine, "iv-drip-rate", "em-iv-drip-rate", 219),
+  reuse(neurology, "jones-arf", "em-jones-arf", 220),
+  reuse(rehab, "katz-adl", "em-katz-adl", 221),
+  reuse(cardiology, "killip", "em-killip", 222),
+  reuse(toxicology, "kings-college", "em-kings-college", 223),
+  reuse(tools, "kocher", "em-kocher", 224),
+  reuse(pulmonology, "lace-index", "em-lace-index", 226),
+  reuse(pulmonology, "lights-criteria", "em-lights-criteria", 227),
+  reuse(anesthesiology, "local-anesthetic-dose", "em-local-anesthetic-dose", 228),
+  reuse(neurology, "lams", "em-lams", 229),
+  reuse(orthopedics, "lrinec", "em-lrinec", 230),
+  reuse(pulmonology, "lips", "em-lips", 231),
+  reuse(toxicology, "maddrey", "em-maddrey", 232),
+  reuse(tools, "maintenance-fluids", "em-maintenance-fluids", 233),
+  reuse(generalSurgery, "must", "em-must", 234),
+  reuse(generalSurgery, "acute-pancreatitis-acg", "em-acute-pancreatitis-acg", 235),
+  reuse(orthopedics, "mess", "em-mess", 236),
+  reuse(hematologyOncology, "mascc", "em-mascc", 237),
+  reuse(nephrology, "mcmahon", "em-mcmahon", 238),
+  reuse(pedsCritical, "map", "em-map", 239),
+  reuse(urology, "mskcc-recurrence", "em-mskcc-recurrence", 240),
+  reuse(infectiousDisease, "menza", "em-menza", 241),
+  reuse(vascularSurgery, "michigan-picc", "em-michigan-picc", 242),
+  reuse(pulmonology, "mmrc", "em-mmrc", 243),
+  reuse(gastroenterology, "meld-combined", "em-meld-combined", 244),
+  reuse(neurology, "mbig", "em-mbig", 245),
+  reuse(radiology, "denver-bcvi", "em-denver-bcvi", 246),
+  reuse(cardiology, "mews", "em-mews", 247),
+  reuse(neurology, "modified-fisher", "em-modified-fisher", 248),
+  reuse(anesthesiology, "mallampati", "em-mallampati", 249),
+  reuse(neurology, "mnihss", "em-mnihss", 250),
+  reuse(rehab, "mrs", "em-mrs", 251),
+  reuse(neurology, "mrs-9q", "em-mrs-9q", 252),
+  reuse(infectiousDisease, "msofa", "em-msofa", 253),
+  reuse(cardiology, "modified-sgarbossa", "em-modified-sgarbossa", 254),
+  reuse(neurology, "moca", "em-moca", 255),
+  reuse(toxicology, "mme", "em-mme", 256),
+  reuse(pulmonology, "mulbsta", "em-mulbsta", 257),
+  reuse(gastroenterology, "myxedema-coma", "em-myxedema-coma", 258),
+  reuse(toxicology, "naloxone-drip", "em-naloxone-drip", 259),
+  reuse(trauma, "news", "em-news", 260),
+  reuse(trauma, "news2", "em-news2", 261),
+  reuse(tools, "nedocs", "em-nedocs", 262),
+  reuse(infectiousDisease, "nlr", "em-nlr", 264),
+  reuse(neurology, "new-orleans-head", "em-new-orleans-head", 265),
+  reuse(cardiology, "nyha", "em-nyha", 266),
+  reuse(radiology, "newsom", "em-newsom", 267),
+  reuse(trauma, "nexus-chest-ct", "em-nexus-chest-ct", 268),
+  reuse(trauma, "nexus-chest", "em-nexus-chest", 269),
+  reuse(neurology, "nexus-cspine", "em-nexus-cspine", 270),
+  reuse(radiology, "nexus-head-ct", "em-nexus-head-ct", 271),
+  reuse(neurology, "nihss", "em-nihss", 272),
+  reuse(anesthesiology, "nhfs", "em-nhfs", 273),
+  reuse(internalMedicine, "pneumonia-risk-score", "em-pneumonia-risk-score", 274),
+  reuse(radiology, "oakland", "em-oakland", 275),
+  reuse(internalMedicine, "orbi", "em-orbi", 276),
+  reuse(neurology, "oesil", "em-oesil", 277),
+  reuse(obgyn, "ovat", "em-ovat", 278),
+  reuse(toxicology, "ort", "em-ort", 279),
+  reuse(cardiology, "orbit", "em-orbit", 280),
+  reuse(orthopedics, "osiris", "em-osiris", 281),
+  reuse(orthopedics, "orai", "em-orai", 282),
+  reuse(orthopedics, "ost", "em-ost", 283),
+  reuse(rehab, "ottawa-ankle", "em-ottawa-ankle", 284),
+  reuse(pulmonology, "ottawa-copd", "em-ottawa-copd", 285),
+  reuse(cardiology, "ottawa-hf", "em-ottawa-hf", 286),
+  reuse(orthopedics, "ottawa-knee", "em-ottawa-knee", 287),
+  reuse(neurology, "ottawa-sah", "em-ottawa-sah", 288),
+  reuse(tools, "oxygenation-index", "em-oxygenation-index", 289),
+  reuse(pulmonology, "pack-years", "em-pack-years", 290),
+  reuse(palliative, "painad", "em-painad", 291),
+  reuse(radiology, "palchak", "em-palchak", 292),
+  reuse(pedsCritical, "parkland", "em-parkland", 293),
+  reuse(orthopedics, "pecarn-cspine", "em-pecarn-cspine", 294),
+  reuse(tools, "pecarn-head", "em-pecarn-head", 295),
+  reuse(tools, "pecarn-iai", "em-pecarn-iai", 296),
+  reuse(gastroenterology, "parc", "em-parc", 297),
+  reuse(tools, "pas-appendicitis", "em-pas-appendicitis", 298),
+  reuse(tools, "pediatric-asthma-score", "em-pediatric-asthma-score", 299),
+  reuse(tools, "pass", "em-pass", 300),
+  reuse(tools, "pews", "em-pews", 301),
+  reuse(tools, "ett-size", "em-ett-size", 302),
+  reuse(tools, "pgcs", "em-pgcs", 303),
+  reuse(tools, "ins-outs", "em-ins-outs", 304),
+  reuse(tools, "nexus-ii-peds", "em-nexus-ii-peds", 305),
+  reuse(tools, "pednihss", "em-pednihss", 306),
+  reuse(tools, "pram", "em-pram", 307),
+  reuse(internalMedicine, "peds-sirs", "em-peds-sirs", 308),
+  reuse(tools, "pedsrc", "em-pedsrc", 309),
+  reuse(trauma, "big-score", "em-big-score", 310),
+  reuse(tools, "pts", "em-pts", 311),
+  reuse(tools, "peld", "em-peld", 313),
+  reuse(tools, "peld", "em-peld-314", 314),
+  reuse(pulmonology, "perc", "em-perc", 315),
+  reuse(neurology, "pascal", "em-pascal", 316),
+  reuse(neurology, "phases", "em-phases", 317),
+  reuse(toxicology, "phenytoin-correction", "em-phenytoin-correction", 318),
+  reuse(pedsCritical, "phoenix-sepsis", "em-phoenix-sepsis", 319),
+  reuse(pulmonology, "piro-cap", "em-piro-cap", 320),
+  reuse(orthopedics, "pittsburgh-knee", "em-pittsburgh-knee", 321),
+  reuse(neurology, "pre-score", "em-pre-score", 322),
+  reuse(hematologyOncology, "plasmic", "em-plasmic", 323),
+  reuse(hematologyOncology, "pompe-c", "em-pompe-c", 324),
+  reuse(primaryCare, "prevent", "em-prevent", 326),
+  reuse(rehab, "pawss", "em-pawss", 327),
+  reuse(pulmonology, "preset", "em-preset", 328),
+  reuse(tools, "pregnancy-due-dates", "em-pregnancy-due-dates", 329),
+  reuse(obgyn, "puqe", "em-puqe", 330),
+  reuse(pulmonology, "priest", "em-priest", 331),
+  reuse(anesthesiology, "procedural-sedation-guideline", "em-procedural-sedation-guideline", 332),
+  reuse(pulmonology, "psi-port", "em-psi-port", 333),
+  reuse(pulmonology, "pesi", "em-pesi", 334),
+  reuse(internalMedicine, "pe-sard", "em-pe-sard", 335),
+  reuse(geriatrics, "qsofa", "em-qsofa", 336),
+  reuse(pulmonology, "qcsi", "em-qcsi", 337),
+  reuse(radiology, "rads-inhalation", "em-rads-inhalation", 338),
+  reuse(gastroenterology, "ranson", "em-ranson", 339),
+  reuse(neurology, "race-scale", "em-race-scale", 340),
+  reuse(internalMedicine, "rems", "em-rems", 341),
+  reuse(cardiothoracic, "rapid-pleural", "em-rapid-pleural", 342),
+  reuse(pulmonology, "rsbi", "em-rsbi", 343),
+  reuse(neurology, "rcvs2", "em-rcvs2", 344),
+  reuse(cardiothoracic, "readmits", "em-readmits", 345),
+  reuse(neurology, "rosier", "em-rosier", 346),
+  reuse(sports, "rip-patella", "em-rip-patella", 347),
+  reuse(endocrinology, "rfm", "em-rfm", 348),
+  reuse(hematologyOncology, "resect-90", "em-resect-90", 349),
+  reuse(cardiothoracic, "resp-ecmo", "em-resp-ecmo", 350),
+  reuse(palliative, "rdos", "em-rdos", 351),
+  reuse(allergy, "respiratory-score-asthma", "em-respiratory-score-asthma", 352),
+  reuse(trauma, "ribs", "em-ribs", 354),
+  reuse(toxicology, "ort-oud", "em-ort-oud", 355),
+  reuse(hematologyOncology, "tokuhashi-revised", "em-tokuhashi-revised", 356),
+  reuse(generalSurgery, "rts", "em-rts", 357),
+  reuse(cardiothoracic, "ribscore", "em-ribscore", 358),
+  reuse(neurology, "rass", "em-rass", 359),
+  reuse(generalSurgery, "ripasa", "em-ripasa", 361),
+  reuse(tools, "rse", "em-rse", 362),
+  reuse(tools, "rochester", "em-rochester", 363),
+  reuse(generalSurgery, "rockall", "em-rockall", 364),
+  reuse(generalSurgery, "rockall-pre", "em-rockall-pre", 365),
+  reuse(neurology, "rose-syncope", "em-rose-syncope", 366),
+  reuse(infectiousDisease, "roth-score", "em-roth-score", 367),
+  reuse(orthopedics, "rhmp-30", "em-rhmp-30", 368),
+  reuse(pulmonology, "rox-index", "em-rox-index", 369),
+  reuse(tools, "rule-of-7s-lyme", "em-rule-of-7s-lyme", 370),
+  reuse(plasticSurgery, "rule-of-nines", "em-rule-of-nines", 371),
+  reuse(neurology, "sf-syncope", "em-sf-syncope", 372),
+  reuse(cardiothoracic, "save-ecmo", "em-save-ecmo", 373),
+  reuse(neurology, "sich-score", "em-sich-score", 375),
+  reuse(neurology, "sedan", "em-sedan", 376),
+  reuse(hematologyOncology, "sic-score", "em-sic-score", 377),
+  reuse(cardiothoracic, "scarf", "em-scarf", 378),
+  reuse(internalMedicine, "sofa", "em-sofa", 379),
+  reuse(anesthesiology, "sofa-2", "em-sofa-2", 380),
+  reuse(toxicology, "anion-gap", "em-anion-gap", 381),
+  reuse(toxicology, "serum-osmolality", "em-serum-osmolality", 382),
+  reuse(neurology, "setscore", "em-setscore", 383),
+  reuse(pulmonology, "scap", "em-scap", 384),
+  reuse(palliative, "scorten", "em-scorten", 385),
+  reuse(primaryCare, "sex-shock", "em-sex-shock", 386),
+  reuse(cardiology, "sgarbossa", "em-sgarbossa", 387),
+  reuse(cardiology, "shanghai", "em-shanghai", 388),
+  reuse(infectiousDisease, "shapiro-rule", "em-shapiro-rule", 389),
+  reuse(generalSurgery, "shock-index", "em-shock-index", 390),
+  reuse(generalSurgery, "sipa", "em-sipa", 391),
+  reuse(psychiatry, "smast", "em-smast", 392),
+  reuse(psychiatry, "smast-g", "em-smast-g", 393),
+  reuse(generalSurgery, "saps-3", "em-saps-3", 394),
+  reuse(generalSurgery, "saps-ii", "em-saps-ii", 395),
+  reuse(pulmonology, "spesi", "em-spesi", 396),
+  reuse(infectiousDisease, "sirs-criteria", "em-sirs-criteria", 397),
+  reuse(allergy, "slicc-2012", "em-slicc-2012", 398),
+  reuse(tools, "sodium-hyperglycemia", "em-sodium-hyperglycemia", 399),
+  reuse(tools, "sodium-correction-rate", "em-sodium-correction-rate", 400),
+  reuse(rehab, "sins", "em-sins", 401),
+  reuse(anesthesiology, "sf-ratio", "em-sf-ratio", 402),
+  reuse(tools, "step-by-step", "em-step-by-step", 404),
+  reuse(tools, "steroid-conversion", "em-steroid-conversion", 405),
+  reuse(urology, "stone-score-ureteral", "em-stone-score-ureteral", 406),
+  reuse(cardiothoracic, "stumbl", "em-stumbl", 407),
+  reuse(neurology, "slics", "em-slics", 408),
+  reuse(cardiology, "subtle-anterior-stemi", "em-subtle-anterior-stemi", 409),
+  reuse(neurology, "sudbury-vertigo", "em-sudbury-vertigo", 410),
+  reuse(cardiology, "score2", "em-score2", 411),
+  reuse(cardiology, "score2-diabetes", "em-score2-diabetes", 412),
+  reuse(cardiology, "score2-op", "em-score2-op", 413),
+  reuse(generalSurgery, "tash", "em-tash", 414),
+  reuse(neurology, "tnk-dosing", "em-tnk-dosing", 415),
+  reuse(urology, "twist", "em-twist", 416),
+  reuse(rehab, "rehab-crafft", "em-rehab-crafft", 417),
+  reuse(neurology, "tdn-grade", "em-tdn-grade", 418),
+  reuse(neurology, "tlics", "em-tlics", 419),
+  reuse(orthopedics, "trip-cast", "em-trip-cast", 420),
+  reuse(cardiology, "timi-stemi", "em-timi-stemi", 422),
+  reuse(cardiology, "timi-nstemi", "em-timi-nstemi", 423),
+  reuse(cardiothoracic, "tisdale-qt", "em-tisdale-qt", 424),
+  reuse(neurology, "triss", "em-triss", 425),
+  reuse(neurology, "urine-protein-estimate", "em-urine-protein-estimate", 427),
+  reuse(urology, "uro-urine-anion-gap", "em-uro-urine-anion-gap", 428),
+  reuse(pulmonology, "utah-covid", "em-utah-covid", 430),
+  reuse(cardiology, "vancouver-chest-pain", "em-vancouver-chest-pain", 431),
+  reuse(tools, "vbac-flamm", "em-vbac-flamm", 432),
+  reuse(anesthesiology, "vexus", "em-vexus", 433),
+  reuse(obgyn, "vaco", "em-vaco-434", 434),
+  reuse(radiology, "villalta", "em-villalta", 435),
+  reuse(cardiology, "virsta", "em-virsta", 436),
+  reuse(pulmonology, "vte-bleed", "em-vte-bleed", 437),
+  reuse(orthopedics, "wells-dvt", "em-wells-dvt", 438),
+  reuse(pulmonology, "wells-pe", "em-wells-pe", 439),
+  reuse(palliative, "west-haven", "em-west-haven", 440),
+  reuse(tools, "westley-croup", "em-westley-croup", 441),
+  reuse(pedsCritical, "winters", "em-winters", 442),
+  reuse(radiology, "wisconsin-facial-ct", "em-wisconsin-facial-ct", 443),
+  reuse(tools, "wat-1", "em-wat-1", 444),
+  reuse(obgyn, "wast", "em-wast", 445),
+  reuse(pedsCritical, "wound-closure", "em-wound-closure", 446),
+  reuse(vascularSurgery, "wifi", "em-wifi", 447),
+  reuse(pulmonology, "years-pe", "em-years-pe", 448)
+] as Omit<Tool, "specialty">[]).sort((a, b) => a.number - b.number);
+
 export const TOOLS: Tool[] = [
   ...tools.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
   ...pedsCritical.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
+  ...pedsSubspecialty.map((t) => ({ ...t, specialty: "Pediatrics" as const })),
   ...sports.map((t) => ({ ...t, specialty: "Sports Medicine" as const })),
   ...transfusion.map((t) => ({ ...t, specialty: "Transfusion Medicine" as const })),
   ...rehab.map((t) => ({ ...t, specialty: "Rehabilitation Medicine" as const })),
@@ -8755,7 +13772,23 @@ export const TOOLS: Tool[] = [
   ...psychiatry.map((t) => ({ ...t, specialty: "Psychiatry" as const })),
   ...pulmonology.map((t) => ({ ...t, specialty: "Pulmonology" as const })),
   ...generalSurgery.map((t) => ({ ...t, specialty: "General Surgery" as const })),
-  ...cardiology.map((t) => ({ ...t, specialty: "Cardiology" as const }))
+  ...cardiology.map((t) => ({ ...t, specialty: "Cardiology" as const })),
+  ...gastroenterology.map((t) => ({ ...t, specialty: "Gastroenterology" as const })),
+  ...hematologyOncology.map((t) => ({ ...t, specialty: "Hematology and Oncology" as const })),
+  ...rheumatology.map((t) => ({ ...t, specialty: "Rheumatology" as const })),
+  ...vascularSurgery.map((t) => ({ ...t, specialty: "Vascular Surgery" as const })),
+  ...painManagement.map((t) => ({ ...t, specialty: "Pain Management" as const })),
+  ...clinicalNutrition.map((t) => ({ ...t, specialty: "Clinical Nutrition" as const })),
+  ...nephrology.map((t) => ({ ...t, specialty: "Nephrology" as const })),
+  ...endocrinology.map((t) => ({ ...t, specialty: "Endocrinology" as const })),
+  ...hepatology.map((t) => ({ ...t, specialty: "Hepatology" as const })),
+  ...trauma.map((t) => ({ ...t, specialty: "Trauma Surgery" as const })),
+  ...neuroCriticalCare.map((t) => ({ ...t, specialty: "Neurologic Critical Care" as const })),
+  ...geriatrics.map((t) => ({ ...t, specialty: "Geriatrics" as const })),
+  ...infectiousDisease.map((t) => ({ ...t, specialty: "Infectious Disease" as const })),
+  ...primaryCare.map((t) => ({ ...t, specialty: "Primary Care" as const })),
+  ...internalMedicine.map((t) => ({ ...t, specialty: "Internal Medicine" as const })),
+  ...emergencyMedicine.map((t) => ({ ...t, specialty: "Emergency Medicine" as const }))
 ];
 
 export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[] = [
@@ -8788,7 +13821,23 @@ export const SPECIALTIES: { id: string; name: Specialty; placeholder: string }[]
   { id: "psychiatry", name: "Psychiatry", placeholder: "e.g. depression" },
   { id: "pulmonology", name: "Pulmonology", placeholder: "e.g. pulmonary embolism" },
   { id: "general-surgery", name: "General Surgery", placeholder: "e.g. appendicitis" },
-  { id: "cardiology", name: "Cardiology", placeholder: "e.g. chest pain" }
+  { id: "cardiology", name: "Cardiology", placeholder: "e.g. chest pain" },
+  { id: "gastroenterology", name: "Gastroenterology", placeholder: "e.g. cirrhosis" },
+  { id: "hematology-oncology", name: "Hematology and Oncology", placeholder: "e.g. lymphoma" },
+  { id: "rheumatology", name: "Rheumatology", placeholder: "e.g. lupus" },
+  { id: "vascular-surgery", name: "Vascular Surgery", placeholder: "e.g. limb ischemia" },
+  { id: "pain-management", name: "Pain Management", placeholder: "e.g. opioids" },
+  { id: "clinical-nutrition", name: "Clinical Nutrition", placeholder: "e.g. malnutrition" },
+  { id: "nephrology", name: "Nephrology", placeholder: "e.g. AKI" },
+  { id: "endocrinology", name: "Endocrinology", placeholder: "e.g. diabetes" },
+  { id: "hepatology", name: "Hepatology", placeholder: "e.g. cirrhosis" },
+  { id: "trauma-surgery", name: "Trauma Surgery", placeholder: "e.g. head injury" },
+  { id: "neurologic-critical-care", name: "Neurologic Critical Care", placeholder: "e.g. stroke" },
+  { id: "geriatrics", name: "Geriatrics", placeholder: "e.g. delirium" },
+  { id: "infectious-disease", name: "Infectious Disease", placeholder: "e.g. sepsis" },
+  { id: "primary-care", name: "Primary Care", placeholder: "e.g. screening" },
+  { id: "internal-medicine", name: "Internal Medicine", placeholder: "e.g. anemia" },
+  { id: "emergency-medicine", name: "Emergency Medicine", placeholder: "e.g. chest pain" }
 ];
 
 export const findSpecialty = (id: string) => SPECIALTIES.find((s) => s.id === id);
@@ -8866,7 +13915,23 @@ const ALIASES: Record<string, string> = {
   psychiatry: "psychiatry psychiatric mental health depression anxiety addiction suicide",
   pulmonology: "pulmonology pulmonary pulmonologist lung chest respiratory",
   "general-surgery": "general surgery surgeon surgical abdomen abdominal appendicitis pancreatitis cholecystitis hernia trauma",
-  cardiology: "cardiology cardiologist cardiac heart coronary arrhythmia atrial fibrillation heart failure"
+  cardiology: "cardiology cardiologist cardiac heart coronary arrhythmia atrial fibrillation heart failure",
+  gastroenterology: "gastroenterology gastroenterologist gi gut liver hepatology bowel ibd ibs pancreas",
+  "hematology-oncology": "hematology oncology hematologist oncologist haematology cancer tumor blood leukemia lymphoma myeloma anemia",
+  rheumatology: "rheumatology rheumatologist rheum arthritis joint lupus sle gout spondyloarthritis vasculitis autoimmune",
+  "vascular-surgery": "vascular surgery surgeon vascular aorta aneurysm limb ischemia pad dvt vte carotid vein artery",
+  "pain-management": "pain management analgesia analgesic opioid opiate chronic pain anesthetic withdrawal",
+  "clinical-nutrition": "clinical nutrition dietitian dietetics diet malnutrition obesity weight feeding metabolic diabetes lipids",
+  nephrology: "nephrology nephrologist kidney renal aki ckd dialysis egfr electrolytes sodium potassium",
+  endocrinology: "endocrinology endocrinologist diabetes thyroid insulin glucose hormone lipids cholesterol obesity osteoporosis",
+  hepatology: "hepatology hepatologist liver cirrhosis hepatitis fibrosis meld transplant hcc jaundice",
+  "trauma-surgery": "trauma surgery trauma surgeon injury head injury fracture burns haemorrhage hemorrhage transfusion spine chest",
+  "neurologic-critical-care": "neurologic critical care neurocritical neuro icu stroke coma sah ich tbi sedation pain",
+  geriatrics: "geriatrics geriatrician elderly older adult frailty delirium dementia falls cognition polypharmacy",
+  "infectious-disease": "infectious disease infection sepsis pneumonia hiv covid endocarditis antibiotics fever bacteremia",
+  "primary-care": "primary care family practice general practice gp screening prevention uspstf cardiovascular risk",
+  "internal-medicine": "internal medicine general internal hospitalist inpatient adult ward im",
+  "emergency-medicine": "emergency medicine ed er emergency department acute triage resuscitation"
 };
 /** Subsections whose name or aliases contain every typed word (prefix match). */
 export function searchSpecialties(query: string) {
