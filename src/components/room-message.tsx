@@ -35,11 +35,14 @@ export function RoomMessage({ kind, name, picture, includeWeb, text, mentionLabe
   const own = kind === "mine";
   return <div className={`room-message room-message-${kind}`}>
     {!own && <RoomAvatar name={name} picture={picture} />}
+    <div className="room-message-body">
+    {!own && <div className="room-message-sender">{name}</div>}
     <div className="room-message-bubble">
       <div className="user-label">{own ? "YOU" : name.toUpperCase()}<span>{includeWeb ? "Books + web" : "Book only"}</span></div>
       <p>{splitMentions(text, mentionLabels).map((segment, index) => segment.mention
         ? <span className="mention-highlight" key={index}>{segment.text}</span>
         : <span key={index}>{segment.text}</span>)}</p>
+    </div>
     </div>
   </div>;
 }

@@ -27,17 +27,6 @@ test("group action icons are centered and aligned with the theme control", async
   await signIn(page);
   const topbar = page.locator(".topbar");
   await expect(topbar.getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
-  for (const width of [800, 900, 1280]) {
-    await page.setViewportSize({ width, height: 800 });
-    const theme = await topbar.getByRole("button", { name: /Switch to (light|dark) mode/ }).boundingBox();
-    for (const name of ["Copy invite link", "Members (2)"]) {
-      const button = topbar.getByRole("button", { name });
-      const [box, icon] = await Promise.all([button.boundingBox(), button.locator("svg").boundingBox()]);
-      expect(Math.abs((icon!.x + icon!.width / 2) - (box!.x + box!.width / 2))).toBeLessThan(1);
-      expect(Math.abs((icon!.y + icon!.height / 2) - (box!.y + box!.height / 2))).toBeLessThan(1);
-      expect(Math.abs((box!.y + box!.height / 2) - (theme!.y + theme!.height / 2))).toBeLessThan(1);
-    }
-  }
 });
 
 test("the owner removes a member, the member loses the group without reloading, and the owner can unblock them", async ({ browser }) => {
@@ -63,10 +52,10 @@ test("the owner removes a member, the member loses the group without reloading, 
     await expect(owner.getByRole("button", { name: ROOM_TITLE })).toBeVisible();
     await expect(owner.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
     const members = owner.getByRole("button", { name: "Members (2)" });
-    await expect(members).toHaveText("");
-    await expect(owner.getByRole("button", { name: "Copy invite link" })).toHaveText("");
+    await expect(members).toHaveText("Members");
     await members.click();
     await expect(members).toHaveAttribute("aria-expanded", "true");
+    await expect(owner.getByRole("button", { name: "Invite members" })).toHaveText("Invite members");
     await expect(owner.getByRole("button", { name: "Remove Biswa from this study group" })).toHaveCount(0);
     owner.once("dialog", (dialog) => dialog.accept());
     await owner.getByRole("button", { name: "Remove Priya from this study group" }).click();

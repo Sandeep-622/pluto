@@ -75,6 +75,7 @@ test("book-only protected images survive reload and close in-page with object UR
     expect(saved).not.toContain("blob:");
     expect(saved).not.toContain("Bearer ");
   }
+  await page.locator(".account-trigger").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("region", { name: "Book figures, tables and flowcharts", exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => {
@@ -198,11 +199,11 @@ test("direct chat has a simple icon-only header", async ({ page }) => {
   await signIn(page);
   const topbar = page.locator(".topbar");
   await expect(topbar).not.toContainText("Medical reading room");
-  await expect(topbar).not.toContainText("New conversation");
+  await expect(topbar).not.toContainText("New case");
   const bar = await topbar.boundingBox();
   const main = await page.locator(".main-panel").boundingBox();
   expect(bar!.width).toBeLessThan(main!.width);
-  for (const name of ["Study group", /Switch to (light|dark) mode/]) {
+  for (const name of [/Switch to (light|dark) mode/]) {
     const button = topbar.getByRole("button", { name });
     await expect(button).toBeVisible();
     await expect(button).toHaveText("");
@@ -220,8 +221,8 @@ test("the completed tools menu is a text tab on the left of the header", async (
   await page.goto("/");
   await signIn(page);
   const button = page.getByRole("button", { name: "Tools used (1)" });
-  await expect(button).toHaveText("Tools used");
-  await expect(page.locator(".topbar-left").getByRole("button", { name: "Tools used (1)" })).toBeVisible();
+  await expect(button).toContainText("Tools used");
+  await expect(page.locator(".tools-used-row").getByRole("button", { name: "Tools used (1)" })).toBeVisible();
   await expect(button.locator("svg")).toHaveCount(0);
   await button.click();
   const menu = page.getByRole("dialog", { name: "Tools used in this conversation" });
@@ -321,7 +322,7 @@ test("requires Google sign-in on the landing page before entering the app, persi
   await expect(page.getByLabel("Saved conversations")).toHaveCount(0);
 
   await signIn(page);
-  await expect(page.getByText("reader@example.com")).toBeVisible();
+  await expect(page.locator(".account-trigger")).toBeVisible();
   await expect(page.getByLabel("Saved conversations")).toBeVisible();
   await expect(page.getByText("GPT-6 Luna")).toHaveCount(0);
   await expect(page.getByText("FOLLOW YOUR CURIOSITY")).toHaveCount(0);
@@ -340,6 +341,7 @@ test("requires Google sign-in on the landing page before entering the app, persi
 
   await page.reload();
   await expect(page.getByLabel("Your medical book question")).toBeVisible();
+  await page.locator(".account-trigger").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to continue" })).toBeVisible();
   await expect(page.getByLabel("Saved conversations")).toHaveCount(0);
@@ -488,16 +490,17 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   await page.reload();
   await expect(page.getByRole("button", { name: /Reference B1: Clinical Medicine/ }).first()).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Only books" })).toBeChecked();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await expect(page.getByRole("checkbox", { name: "Only books" })).not.toBeChecked();
   const savedChat = page.getByLabel("Saved conversations").getByRole("button", { name: "What causes headache?", exact: true });
   await expect(savedChat.locator("svg")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Delete What causes headache?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Options for What causes headache?" })).toBeVisible();
   await savedChat.click();
   await expect(page.getByRole("checkbox", { name: "Only books" })).toBeChecked();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await expect(page.getByRole("heading", { name: "Hey Doc, What's on your clinical radar?" })).toBeVisible();
   page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Case options" }).click();
   await page.getByRole("button", { name: "Clear history" }).click();
   await page.reload();
   await expect(page.getByText("Your conversations will live here.", { exact: false })).toBeVisible();
@@ -515,7 +518,7 @@ test("saved conversation titles remain usable without chat icons on mobile", asy
   await page.getByRole("button", { name: "Open navigation" }).click();
   const savedChat = page.getByLabel("Saved conversations").getByRole("button", { name: "What causes headache?", exact: true });
   await expect(savedChat.locator("svg")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Delete What causes headache?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Options for What causes headache?" })).toBeVisible();
   await savedChat.click();
   await expect(page.getByText("This is a supported book explanation", { exact: false })).toBeVisible();
 });
@@ -545,7 +548,7 @@ test("legacy separate web and book answers remain readable and restore with thei
   await page.reload();
   await expect(page.getByRole("button", { name: /Reference W1: NHS headache information/ })).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Only books" })).not.toBeChecked();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await expect(page.getByRole("checkbox", { name: "Only books" })).not.toBeChecked();
 });
 
@@ -783,7 +786,7 @@ test("administrator-disabled web stays off for requests and new conversations", 
   expect(requests[0].includeWeb).toBe(false);
   const openNavigation = page.getByRole("button", { name: "Open navigation" });
   if (await openNavigation.isVisible()) await openNavigation.click();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await expect(toggle).toBeChecked();
   await expect(toggle).toBeDisabled();
 });
@@ -832,7 +835,7 @@ test("thread follow-ups retain book context after reload but new conversations r
     { role: "assistant", content: "This is a supported book explanation of headache. [B1]", includeWeb: false }
   ]);
   expect(JSON.stringify(requests[1])).not.toContain("previous web finding");
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("Explain hypertension");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
@@ -891,7 +894,7 @@ test("mobile layout keeps the composer accessible and navigation usable", async 
   await signIn(page);
   await expect(page.getByLabel("Your medical book question")).toBeVisible();
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("button", { name: "New conversation", exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "New case", exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Close navigation" }).click({ position: { x: 350, y: 100 } });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
