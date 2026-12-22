@@ -20,6 +20,26 @@ test("the mobile group header retains its title and actions", async ({ page }) =
   await expect(page.getByRole("button", { name: "Remove Priya from this study group" })).toBeVisible();
 });
 
+test("group action icons are centered and aligned with the theme control", async ({ page }) => {
+  await installGoogleStub(page, makeTestJwt({ sub: "google-owner-1", name: "Biswa" }));
+  await serveRoomApi(page, newRoomState());
+  await page.goto("/");
+  await signIn(page);
+  const topbar = page.locator(".topbar");
+  await expect(topbar.getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
+  for (const width of [800, 900, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const theme = await topbar.getByRole("button", { name: /Switch to (light|dark) mode/ }).boundingBox();
+    for (const name of ["Copy invite link", "Members (2)"]) {
+      const button = topbar.getByRole("button", { name });
+      const [box, icon] = await Promise.all([button.boundingBox(), button.locator("svg").boundingBox()]);
+      expect(Math.abs((icon!.x + icon!.width / 2) - (box!.x + box!.width / 2))).toBeLessThan(1);
+      expect(Math.abs((icon!.y + icon!.height / 2) - (box!.y + box!.height / 2))).toBeLessThan(1);
+      expect(Math.abs((box!.y + box!.height / 2) - (theme!.y + theme!.height / 2))).toBeLessThan(1);
+    }
+  }
+});
+
 test("the owner removes a member, the member loses the group without reloading, and the owner can unblock them", async ({ browser }) => {
   const state = newRoomState();
   const contexts: BrowserContext[] = [];

@@ -446,7 +446,7 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions { d
 .group-count { margin-left: auto; font-family: var(--font-mono); font-size: 10px; color: var(--muted); background: var(--surface-muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 6px; }
 .room-action-btn { background: var(--surface-subtle); border: 1px solid var(--line); color: var(--copy); font-size: 10.5px; padding: 6px 10px; border-radius: 7px; white-space: nowrap; }
 .room-action-btn:hover { border-color: var(--accent-hi); color: var(--ink); background: var(--surface-hover); }
-.topbar-icon { width: 40px; height: 40px; padding: 0; justify-content: center; text-align: center; line-height: 0; }
+.topbar-icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; line-height: 0; }
 /* Phone-only ⋯ menu for invite and members; hidden on desktop (see the <=760px block below). */
 .room-menu-wrap { position: relative; display: none; }
 .room-menu-btn { font-size: 14px; line-height: 1; }
