@@ -19,6 +19,7 @@ import {
   leaveRoom,
   removeRoomMember,
   sendRoomMessage,
+  updateRoomCalc,
   toLocalMessage,
   unblockRoomMember
 } from "@/lib/chats-api";
@@ -105,6 +106,15 @@ function readSeenRooms(): Record<string, number> {
   }
 }
 
+/** Event-time clock, outside the component so render stays pure. */
+const clockNow = () => Date.now();
+
+/** A viewer's own calculator save keeps the card's revision, so the open card is not remounted while they type. */
+function keepOwnCalcRevision(current: Message, incoming: Message, viewerId: string | null): Message {
+  if (!incoming.calc || !current.calc || incoming.calc.updatedBy !== viewerId) return incoming;
+  return { ...incoming, calc: { ...incoming.calc, updatedAt: current.calc.updatedAt } };
+}
+
 function mergeRoomMessages(existing: Message[], incoming: Message[]): Message[] {
   const byId = new Map<string, Message>();
   for (const item of existing) byId.set(item.id, item);
@@ -153,6 +163,8 @@ export function ChatApp() {
   const [profileError, setProfileError] = useState("");
   const [cloudAvailable, setCloudAvailable] = useState(false);
   const [viewerId, setViewerId] = useState<string | null>(readStoredViewerId);
+  const viewerIdRef = useRef(viewerId);
+  useEffect(() => { viewerIdRef.current = viewerId; }, [viewerId]);
   const [pendingImport, setPendingImport] = useState<Conversation[]>([]);
   const [importing, setImporting] = useState(false);
   const [groupPanelOpen, setGroupPanelOpen] = useState(false);
@@ -454,7 +466,10 @@ export function ChatApp() {
         },
         onEvent: (event) => {
           if (event.roomId !== activeId) return;
-          if (event.type === "message.created") {
+          if (event.type === "message.updated") {
+            const incoming = toLocalMessage(event.message);
+            setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: item.messages.map((message) => message.id === incoming.id ? keepOwnCalcRevision(message, incoming, viewerIdRef.current) : message) } : item));
+          } else if (event.type === "message.created") {
             const incoming = toLocalMessage(event.message);
             setConversations((items) =>
               items.map((item) =>
@@ -761,11 +776,56 @@ export function ChatApp() {
     setCalcHistory((h) => { const next = update(h); if (next !== h) saveCalcHistory(next); return next; });
   }
   function openChatCalc(toolId: string) {
-    const id = `calc-${Date.now().toString(36)}`;
-    changeCalcs((h) => addCalcItem(h, calcKey, { id, toolId, afterId: messages.at(-1)?.id ?? null, at: Date.now() }));
+    if (isGroupRoom) { void openRoomCalc(toolId); return; }
+    const at = clockNow();
+    const id = `calc-${at.toString(36)}`;
+    changeCalcs((h) => addCalcItem(h, calcKey, { id, toolId, afterId: messages.at(-1)?.id ?? null, at }));
     scrollToCalc.current = id;
   }
   useEffect(() => { if (scrollToCalc.current) { showCalc(scrollToCalc.current); scrollToCalc.current = null; } });
+  /** Study groups: the calculator is posted to the room, so every member sees it and can fill it in. */
+  async function openRoomCalc(toolId: string) {
+    const tool = findTool(toolId);
+    if (!tool || !isAuthSessionValid(auth) || !activeId) return;
+    const roomId = activeId;
+    const sent = await sendRoomMessage(auth.token, roomId, { text: tool.name, includeWeb: false, clientMessageId: crypto.randomUUID(), calc: { toolId } });
+    if ("error" in sent) { setError(sent.error); return; }
+    setConversations((items) => items.map((c) => c.id === roomId ? { ...c, messages: mergeRoomMessages(c.messages, [toLocalMessage(sent.message)]) } : c));
+    scrollToCalc.current = sent.message.id;
+  }
+  const roomCalcTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  /** Saves a group calculator a moment after its inputs stop changing. Unchanged inputs (such as a remount) send nothing. */
+  function saveRoomCalc(message: Message, state: Record<string, string>, result: string | null) {
+    const calc = message.calc;
+    if (!calc || !message.seq || !activeId) return;
+    if (JSON.stringify(state) === JSON.stringify(calc.state) && result === calc.result) return;
+    const roomId = activeId, seq = message.seq, id = message.id;
+    const timers = roomCalcTimers.current;
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(() => {
+      timers.delete(id);
+      if (!isAuthSessionValid(auth)) return;
+      void updateRoomCalc(auth.token, roomId, id, { seq, state, result }).then((saved) => {
+        if ("error" in saved) { setError(saved.error); return; }
+        const incoming = toLocalMessage(saved.message);
+        setConversations((items) => items.map((c) => c.id === roomId ? { ...c, messages: c.messages.map((m) => m.id === id ? keepOwnCalcRevision(m, incoming, viewerId) : m) } : c));
+      });
+    }, 700));
+  }
+  function renderRoomCalc(message: Message, byline: string) {
+    const calc = message.calc;
+    const tool = calc ? findTool(calc.toolId) : undefined;
+    if (!calc || !tool) return null;
+    // The card remounts only when someone else changed it, so a member's own typing is never reset.
+    return <div className="chat-tool-card room-calc" id={message.id} key={message.id}>
+      <div className="room-calc-by">{byline} · shared with the group</div>
+      <CalculatorView key={`${message.id}:${calc.updatedAt ?? 0}`} tool={tool} compact inChat initialState={calc.state}
+        onStateChange={(state, result) => saveRoomCalc(message, state, result)}
+        onInsert={(text) => insertToolText(text)}/>
+    </div>;
+  }
+  // Tools used: in a study group, every calculator opened in the group.
+  const roomCalcItems: CalcItem[] = isGroupRoom ? messages.flatMap((m) => m.calc ? [{ id: m.id, toolId: m.calc.toolId, state: m.calc.state, afterId: m.id, at: 0, result: m.calc.result }] : []) : [];
   function renderCalc(item: CalcItem) {
     const tool = findTool(item.toolId);
     if (!tool) return null;
@@ -1219,7 +1279,7 @@ export function ChatApp() {
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`} aria-hidden={sidebarCollapsed || undefined}>
       <a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></a>
       <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={18} />New conversation<span className="key-hint">+</span></button>
-      <SidebarCalculate active={calcView !== null} onOpenSpecialty={(id, kind) => { setCalcReturn(null); setCalcView(`@${id}:${kind}`); setSidebarOpen(false); }} onOpenTool={(id) => { setCalcReturn(null); setCalcView(id); setSidebarOpen(false); }}/>
+      <SidebarCalculate active={calcView !== null} onInsert={(text) => { insertToolText(text); setSidebarOpen(false); }}/>
       <div className="sidebar-scroll">
         {cloudAvailable && groupConversations.length > 0 && <div className="sidebar-section">
           <div className="history-heading">STUDY GROUPS<span>{groupConversations.length.toString().padStart(2, "0")}</span></div>
@@ -1262,7 +1322,7 @@ export function ChatApp() {
           <button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setSidebarOpen(true)}><Icon name="menu"/></button>
           <button type="button" className="sidebar-toggle icon-button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!sidebarCollapsed} title="Toggle sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button>
           {isGroupRoom && <h1 className="topbar-title">{conversation?.title || "Study group"}</h1>}
-          {calcView === null && <CalcHistoryMenu items={calcItems} onOpen={(item) => showCalc(item.id)} open={calcMenuOpen} setOpen={(open) => { setCalcMenuOpen(open); if (open) setGroupPanelOpen(false); }}/>}
+          {calcView === null && <CalcHistoryMenu items={isGroupRoom ? roomCalcItems : calcItems} onOpen={(item) => showCalc(item.id)} open={calcMenuOpen} setOpen={(open) => { setCalcMenuOpen(open); if (open) setGroupPanelOpen(false); }}/>}
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
@@ -1329,6 +1389,7 @@ export function ChatApp() {
               const kind = roomMessageKind(message, viewerId);
               // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
               if (kind === "medeula") return <div className="room-message-medeula" key={message.id}>{renderAnswer(message)}</div>;
+              if (message.calc) return renderRoomCalc(message, kind === "mine" ? "You opened this" : `${message.senderName || "Member"} opened this`);
               const picture = roomMembers.find((member) => member.userId === message.senderId)?.picture;
               // Names come from the roster by ID, so a renamed member shows the current name. A member who has left is not highlighted.
               const mentionLabels = (message.mentions ?? []).flatMap((id) => roomMembers.find((member) => member.userId === id)?.displayName ?? []);

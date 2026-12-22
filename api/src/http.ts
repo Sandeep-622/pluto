@@ -13,6 +13,7 @@ import {
   profileRequestSchema,
   realtimeNegotiateRequestSchema,
   roomAskRequestSchema,
+  roomCalcUpdateRequestSchema,
   roomMessageRequestSchema,
   stripMedeulaMention,
   trackRequestSchema,
@@ -24,7 +25,7 @@ import {
   type CloudMessage
 } from "../../src/lib/contract";
 import { getConfig } from "./server/config";
-import { allowRoomMessage, reserveRequest, reserveRoomBotQuota } from "./server/limits";
+import { allowRoomCalcUpdate, allowRoomMessage, reserveRequest, reserveRoomBotQuota } from "./server/limits";
 import { runChat, type ChatMetrics } from "./server/chat";
 import { verifyGoogleToken, type AuthenticatedUser } from "./server/auth";
 import { getProfile, recordChatAnalytics, recordFeedback, recordTrack, saveProfile, userIdFor } from "./server/analytics";
@@ -180,7 +181,9 @@ export function createHandlers(dependencies: Dependencies = {
           ? ["GET", "POST", "PATCH", "DELETE"]
           : kind === "roomMembers" || kind === "roomBlocks"
             ? ["GET", "DELETE"]
-            : ["POST"];
+            : kind === "roomMessages"
+              ? ["POST", "PATCH"]
+              : ["POST"];
     const needsAuthHeaders = kind !== "health";
     if (request.method === "OPTIONS") {
       const method = request.headers.get("access-control-request-method");
@@ -381,6 +384,17 @@ export function createHandlers(dependencies: Dependencies = {
         try { raw = await readBody(request); } catch {
           return { status: 400, headers, jsonBody: { error: "Invalid message payload." } };
         }
+        if (request.method === "PATCH") {
+          // A group calculator's inputs changed: save them and show the new state to every member.
+          const messageId = request.params?.messageId?.trim();
+          const update = roomCalcUpdateRequestSchema.safeParse(raw);
+          if (!messageId || messageId.length > 100 || !update.success) return { status: 400, headers, jsonBody: { error: "Invalid calculator update." } };
+          if (!allowRoomCalcUpdate(authResult.user.sub)) return { status: 429, headers: { ...headers, "Retry-After": "60" }, jsonBody: { error: "Too many calculator updates. Please wait a minute." } };
+          const updated = await chatStore.updateRoomCalc(roomId, update.data.seq, messageId, { state: update.data.state, result: update.data.result, updatedBy: uid });
+          if (!updated) return { status: 404, headers, jsonBody: { error: "Calculator not found." } };
+          void realtime.publishRoomEvent(roomId, { type: "message.updated", roomId, message: updated });
+          return { status: 200, headers, jsonBody: { message: updated } };
+        }
         const parsed = roomMessageRequestSchema.safeParse(raw);
         if (!parsed.success) return { status: 400, headers, jsonBody: { error: "Enter a message of 1-2,000 characters." } };
         const mentions = [...new Set(parsed.data.mentions ?? [])];
@@ -402,6 +416,7 @@ export function createHandlers(dependencies: Dependencies = {
           sections: [],
           status: "complete",
           mentions: mentions.length > 0 ? mentions : undefined,
+          calc: parsed.data.calc ? { toolId: parsed.data.calc.toolId, state: {}, result: null, updatedBy: uid, updatedAt: Date.now() } : undefined,
           createdAt: Date.now()
         });
         void realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message });

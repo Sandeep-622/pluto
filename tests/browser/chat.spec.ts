@@ -925,3 +925,21 @@ test("stopping a real cross-origin stream leaves the UI usable", async ({ page }
   await page.reload();
   await expect(page.getByLabel("Your medical book question")).toBeEnabled();
 });
+
+test("sidebar Tools opens a search pop-up and runs a calculator inside it", async ({ page }) => {
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Tools", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Tools" });
+  await expect(dialog.getByRole("tab", { name: "All" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Departments" })).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/palette-home.png` });
+  await dialog.getByRole("searchbox").fill("maintenance fluids");
+  await dialog.getByRole("searchbox").press("Enter");
+  await expect(dialog.getByRole("button", { name: "Back" })).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/palette-tool.png` });
+  await dialog.getByRole("button", { name: "Back" }).click();
+  await expect(dialog.getByRole("heading", { name: "Recents" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
