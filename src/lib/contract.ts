@@ -197,6 +197,16 @@ export type SenderType = z.infer<typeof senderTypeSchema>;
 export const mentionIdSchema = z.string().min(1).max(100);
 export const maxMentionsPerMessage = 25;
 
+/** A calculator open in a study group: every member sees it and can fill it in. */
+export const roomCalcSchema = z.object({
+  toolId: z.string().min(1).max(100).regex(/^[a-z0-9-]+$/),
+  state: z.record(z.string().max(60), z.string().max(200)).refine((state) => Object.keys(state).length <= 80, "Too many inputs."),
+  result: z.string().max(1000).nullable(),
+  updatedBy: z.string().max(100).optional(),
+  updatedAt: z.number().optional()
+}).strict();
+export type RoomCalc = z.infer<typeof roomCalcSchema>;
+
 export const cloudMessageSchema = z.object({
   id: z.string().min(1).max(100),
   seq: z.string().min(1).max(120),
@@ -211,6 +221,7 @@ export const cloudMessageSchema = z.object({
   feedback: feedbackValueSchema.optional(),
   feedbackReason: feedbackReasonSchema.optional(),
   mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
+  calc: roomCalcSchema.optional(),
   createdAt: z.number()
 });
 export type CloudMessage = z.infer<typeof cloudMessageSchema>;
@@ -285,9 +296,17 @@ export const roomMessageRequestSchema = z.object({
   text: z.string().trim().min(1).max(2000),
   includeWeb: z.boolean().default(true),
   clientMessageId: trackingIdSchema.optional(),
-  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional()
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
+  calc: roomCalcSchema.pick({ toolId: true }).strict().optional()
 }).strict();
 export type RoomMessageRequest = z.infer<typeof roomMessageRequestSchema>;
+
+export const roomCalcUpdateRequestSchema = z.object({
+  seq: z.string().min(1).max(120),
+  state: roomCalcSchema.shape.state,
+  result: roomCalcSchema.shape.result
+}).strict();
+export type RoomCalcUpdateRequest = z.infer<typeof roomCalcUpdateRequestSchema>;
 
 export const roomAskRequestSchema = z.object({
   question: z.string().trim().min(1).max(2000),
@@ -306,6 +325,11 @@ export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSc
 export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("message.created"),
+    roomId: trackingIdSchema,
+    message: cloudMessageSchema
+  }),
+  z.object({
+    type: z.literal("message.updated"),
     roomId: trackingIdSchema,
     message: cloudMessageSchema
   }),

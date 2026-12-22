@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, sendRoomMessage, toLocalMessage, unblockRoomMember } from "../src/lib/chats-api";
+import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, sendRoomMessage, toLocalMessage, unblockRoomMember, updateRoomCalc } from "../src/lib/chats-api";
 import type { CloudMessage } from "../src/lib/contract";
 
 const API = "https://api.example.test";
@@ -234,5 +234,22 @@ describe("group messages with mentions", () => {
   it("copies the mentions onto the local message, so a reload keeps the highlight", () => {
     expect(toLocalMessage(stored).mentions).toEqual(["user-priya-0001"]);
     expect(toLocalMessage({ ...stored, mentions: undefined }).mentions).toBeUndefined();
+  });
+});
+
+describe("calculators in a group", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => { process.env.NEXT_PUBLIC_API_BASE_URL = API; fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock); });
+  afterEach(() => { delete process.env.NEXT_PUBLIC_API_BASE_URL; vi.unstubAllGlobals(); });
+
+  it("saves new inputs with PATCH and returns the stored calculator", async () => {
+    const calc = { toolId: "maintenance-fluids", state: { w: "18" }, result: "56 mL/h", updatedBy: "user-owner-0001", updatedAt: 5 };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ message: { id: "c1", seq: "s1", role: "user", senderType: "user", senderId: "user-owner-0001", text: "Maintenance Fluids", includeWeb: false, sections: [], status: "complete", createdAt: 1, calc } }));
+    const result = await updateRoomCalc("token-1", roomId, "c1", { seq: "s1", state: { w: "18" }, result: "56 mL/h" });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.method).toBe("PATCH");
+    expect(url).toContain("/messages/c1");
+    if ("error" in result) throw new Error(result.error);
+    expect(toLocalMessage(result.message).calc).toEqual(calc);
   });
 });

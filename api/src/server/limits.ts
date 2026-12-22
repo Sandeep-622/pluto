@@ -18,6 +18,22 @@ export function allowRoomMessage(visitor: string): boolean {
   return true;
 }
 
+const calcVisitors = new Map<string, { started: number; count: number }>();
+const calcLimit = 240;
+
+/** Group calculator edits: saved a moment after typing stops, so a generous per-minute budget. */
+export function allowRoomCalcUpdate(visitor: string): boolean {
+  const now = Date.now();
+  for (const [key, value] of calcVisitors) {
+    if (now - value.started >= windowMs) calcVisitors.delete(key);
+  }
+  const current = calcVisitors.get(visitor) ?? { started: now, count: 0 };
+  if (current.count >= calcLimit || (!calcVisitors.has(visitor) && calcVisitors.size >= 1000)) return false;
+  current.count += 1;
+  calcVisitors.set(visitor, current);
+  return true;
+}
+
 const hourWindowMs = 60 * 60 * 1000;
 const roomBotBuckets = new Map<string, { started: number; count: number }>();
 const userBotBuckets = new Map<string, { started: number; count: number }>();

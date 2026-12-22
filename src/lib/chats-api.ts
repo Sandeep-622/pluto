@@ -31,7 +31,8 @@ export function toLocalMessage(message: CloudMessage): Message {
     status: message.status,
     feedback: message.feedback,
     feedbackReason: message.feedbackReason,
-    mentions: message.mentions
+    mentions: message.mentions,
+    calc: message.calc
   };
 }
 
@@ -331,10 +332,33 @@ export async function unblockRoomMember(token: string, roomId: string, memberId:
   }
 }
 
+/** Saves new inputs for a calculator open in a study group; every member sees them. */
+export async function updateRoomCalc(
+  token: string,
+  roomId: string,
+  messageId: string,
+  payload: { seq: string; state: Record<string, string>; result: string | null }
+): Promise<{ message: CloudMessage } | { error: string; status: number }> {
+  try {
+    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`), {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify(payload)
+    });
+    const data: unknown = await response.json().catch(() => null);
+    const error = data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "Could not save the calculator.";
+    if (!response.ok) return { error, status: response.status };
+    const parsed = cloudMessageSchema.safeParse(data && typeof data === "object" && "message" in data ? data.message : null);
+    return parsed.success ? { message: parsed.data } : { error: "Could not save the calculator.", status: 500 };
+  } catch {
+    return { error: "Could not reach the server.", status: 0 };
+  }
+}
+
 export async function sendRoomMessage(
   token: string,
   roomId: string,
-  payload: { text: string; includeWeb: boolean; clientMessageId: string; mentions?: string[] }
+  payload: { text: string; includeWeb: boolean; clientMessageId: string; mentions?: string[]; calc?: { toolId: string } }
 ): Promise<{ message: CloudMessage; shouldInvokeBot: boolean } | { error: string; status: number }> {
   try {
     const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages`), {

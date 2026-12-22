@@ -2,7 +2,9 @@ import { TableClient, TableServiceClient } from "@azure/data-tables";
 import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
+  roomCalcSchema,
   maxMentionsPerMessage,
+  type RoomCalc,
   type AnswerSection,
   type CloudMessage,
   type ConversationRole,
@@ -42,6 +44,8 @@ export type AppendMessageInput = {
   feedbackReason?: FeedbackReason;
   /** Study group messages: the member IDs this message mentions. The caller checks they are current members. */
   mentions?: string[];
+  /** Study group calculators: the tool and its shared inputs. */
+  calc?: RoomCalc;
   createdAt?: number;
 };
 
@@ -77,6 +81,8 @@ export interface ChatStore {
     message: AppendMessageInput
   ): Promise<CloudMessage>;
   updateMessage(conversationId: string, seq: string, patch: UpdateMessagePatch): Promise<void>;
+  /** Saves new inputs for a group calculator message. Null when the message is missing or is not a calculator. */
+  updateRoomCalc(conversationId: string, seq: string, messageId: string, calc: Pick<RoomCalc, "state" | "result" | "updatedBy">): Promise<CloudMessage | null>;
   updateFeedback(
     userId: string,
     conversationId: string,
@@ -202,6 +208,7 @@ type MessageRow = {
   sectionsJson?: string;
   blobRef?: string;
   mentionsJson?: string;
+  calcJson?: string;
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
@@ -504,8 +511,15 @@ export function createAzureStorageChatStore(
       feedback: row.feedback,
       feedbackReason: row.feedbackReason,
       mentions: parseMentions(row.mentionsJson),
+      calc: parseCalc(row.calcJson),
       createdAt: Number(row.createdAt) || 0
     };
+  }
+
+  /** A stored calculator that does not parse is dropped rather than failing the whole message. */
+  function parseCalc(json: string | undefined): RoomCalc | undefined {
+    if (!json) return undefined;
+    try { const parsed = roomCalcSchema.safeParse(JSON.parse(json)); return parsed.success ? parsed.data : undefined; } catch { return undefined; }
   }
 
   /** Older messages have no mentions. A stored list that does not parse is treated as no mentions rather than an error. */
@@ -815,6 +829,7 @@ export function createAzureStorageChatStore(
           sectionsJson: encoded.sectionsJson,
           blobRef: encoded.blobRef,
           mentionsJson: message.mentions?.length ? JSON.stringify(message.mentions) : undefined,
+          calcJson: message.calc ? JSON.stringify(message.calc) : undefined,
           status: message.status,
           feedback: message.feedback,
           feedbackReason: message.feedbackReason,
@@ -876,6 +891,7 @@ export function createAzureStorageChatStore(
         feedback: message.feedback,
         feedbackReason: message.feedbackReason,
         mentions: message.mentions?.length ? message.mentions : undefined,
+        calc: message.calc,
         createdAt
       };
     },
@@ -901,6 +917,19 @@ export function createAzureStorageChatStore(
         feedbackReason: patch.feedbackReason ?? current.feedbackReason
       });
       await msgTable.upsertEntity(updated, "Replace");
+    },
+
+    async updateRoomCalc(conversationId: string, seq: string, messageId: string, calc: Pick<RoomCalc, "state" | "result" | "updatedBy">): Promise<CloudMessage | null> {
+      const msgTable = await provider.openTable(TABLES.messages);
+      if (!msgTable) return null;
+      const existing = await findEntity<MessageRow>(msgTable, safeKey(conversationId), seq);
+      if (!existing || existing.id !== messageId) return null;
+      const current = parseCalc(existing.calcJson);
+      if (!current) return null;
+      const next: RoomCalc = { toolId: current.toolId, state: calc.state, result: calc.result, updatedBy: calc.updatedBy, updatedAt: Date.now() };
+      const updated: MessageRow = { ...existing, calcJson: JSON.stringify(next) };
+      await msgTable.upsertEntity(updated, "Replace");
+      return decodeMessage(updated);
     },
 
     async updateFeedback(

@@ -541,6 +541,27 @@ describe("group rooms: @mentions in storage", () => {
   });
 });
 
+describe("group rooms: calculators every member sees", () => {
+  it("a calculator opened in the group is stored, edited by a member and read back by others", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const sent = await store.appendMessage(alice, room.id, { ...message("c1", alice, 4000), calc: { toolId: "maintenance-fluids", state: {}, result: null, updatedBy: alice.userId } });
+    const updated = await store.updateRoomCalc(room.id, sent.seq, "c1", { state: { w: "18" }, result: "56 mL/h", updatedBy: bob.userId });
+    expect(updated?.calc).toMatchObject({ toolId: "maintenance-fluids", state: { w: "18" }, result: "56 mL/h", updatedBy: bob.userId });
+    const page = await store.listMessages(alice.userId, room.id);
+    expect(page?.messages.find((item) => item.id === "c1")?.calc?.state).toEqual({ w: "18" });
+  });
+
+  it("refuses to edit a message that is not a calculator, or with the wrong id", async () => {
+    const { provider } = createProvider();
+    const { store, room } = await roomWithBob(provider);
+    const plain = await store.appendMessage(alice, room.id, message("p1", alice, 4100));
+    expect(await store.updateRoomCalc(room.id, plain.seq, "p1", { state: {}, result: null })).toBeNull();
+    const calc = await store.appendMessage(alice, room.id, { ...message("c2", alice, 4200), calc: { toolId: "apgar", state: {}, result: null } });
+    expect(await store.updateRoomCalc(room.id, calc.seq, "other-id", { state: {}, result: null })).toBeNull();
+  });
+});
+
 describe("group rooms: @mentions over HTTP", () => {
   beforeEach(() => { vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"); });
   afterEach(() => { vi.unstubAllEnvs(); });

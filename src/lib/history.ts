@@ -1,7 +1,7 @@
 import { config, z } from "zod";
 
 config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
-import { answerHistoryTurn, feedbackReasonSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "./contract";
+import { answerHistoryTurn, feedbackReasonSchema, roomCalcSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "./contract";
 
 export const messageSchema = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(100000),
@@ -13,7 +13,9 @@ export const messageSchema = z.object({
   senderId: z.string().optional(),
   senderName: z.string().optional(),
   // Study group messages only. Kept so a reload still highlights the mentions.
-  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional()
+  mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
+  // Study group messages only: a calculator every member sees and can fill in.
+  calc: roomCalcSchema.optional()
 });
 export type Message = z.infer<typeof messageSchema>;
 const conversationSchema = z.object({
