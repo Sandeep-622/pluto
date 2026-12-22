@@ -1294,3 +1294,8 @@ html:not([data-theme="dark"]) .sidebar-scroll::-webkit-scrollbar-thumb { backgro
 .tools-palette-list.has-tool .calc-info { padding: 18px 20px; }
 /* Rows match Tools width (compensate for the reserved scrollbar gutter) */
 @media (min-width: 761px) { .sidebar .history-item { margin-right: calc(-1 * var(--sb-pad)); } .sidebar .history-heading { margin-right: calc(4px - var(--sb-pad)); } }
+/* Collapsed squares keep the expanded row height (41px) and icon offset so New case / Tools icons never move */
+@media (min-width: 761px) {
+  .sidebar.collapsed > .new-chat, .sidebar.collapsed > .sidebar-calc .sidebar-calc-trigger { height: 41px; width: 40px; padding: 0 0 0 11.5px; justify-content: flex-start; }
+  .sidebar.collapsed > .collapsed-cases, .sidebar > .collapsed-cases { height: 41px; padding: 0 0 0 11.5px; justify-content: flex-start; top: 160px; }
+}
