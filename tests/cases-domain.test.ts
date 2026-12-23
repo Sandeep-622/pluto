@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { assertDeidentified, confirmCaseRevision, estimateCaseCost, validateCasePlan, validateCaseReport, validateDocumentAnswer, validateResearchQuery } from "../api/src/server/case-domain";
 import { caseReportSchema, validateCaseFiles, type CaseFile, type OcrPage } from "../src/lib/cases-contract";
+import { documentAnswerSection } from "../src/components/case-report";
 
 const page: OcrPage = { id: "page-one", fileId: randomUUID(), page: 1, text: "Hb 8.5 g/dL\nNo fever reported", handwritten: true, words: [] };
 const revision = () => confirmCaseRevision([page], [{ id: page.id, text: page.text }], 100);
@@ -85,6 +86,26 @@ describe("case review, provenance and spending boundaries", () => {
       { text: "## 3. Reported findings\nHb 8.5 g/dL is reported.", caseRefs: ["C1"], evidenceRefs: [] }
     ], limitations: ["Clinical review is needed."] };
     expect(validateDocumentAnswer(value, revision(), [])).toEqual({ value, warnings: undefined });
+  });
+  it("presents a saved document answer like an ordinary chat answer with citation chips and Markdown limitations", () => {
+    const section = documentAnswerSection({
+      id: randomUUID(), revisionId: randomUUID(), createdAt: 1, question: "q", model: "m", promptVersion: "v", inputTokens: 0, outputTokens: 0, complete: true,
+      report: { answer: [
+        { text: "Hb 8.5 g/dL is reported [C1].", caseRefs: ["C1"], evidenceRefs: [] },
+        { text: "### Interpretation\n\n- Low values need context.", caseRefs: ["C1"], evidenceRefs: ["B1", "W1"] }
+      ], limitations: ["OCR\nrequires review."] },
+      evidence: [
+        { id: "B1", kind: "book", title: "Book", text: "x".repeat(700), physicalPage: 4 },
+        { id: "W1", kind: "web", title: "Summary", text: "Summary.", contentKind: "search-summary",
+          webSources: [{ title: "NHS", url: "https://www.nhs.uk/a" }, { title: "WHO", url: "https://www.who.int/b" }] }
+      ],
+      sourceWarnings: ["Web research was unavailable."]
+    });
+    expect(section?.text).toBe("Hb 8.5 g/dL is reported.\n\n### Interpretation\n\n- Low values need context. [B1] [W1]\n\n### Limitations\n\n- OCR requires review.");
+    expect(section?.sources.map((s) => [s.kind, s.id, s.title])).toEqual([["books", "B1", "Book"], ["web", "W1", "NHS"], ["web", "W1.2", "WHO"]]);
+    expect(section?.sources[0]).toMatchObject({ physicalPage: 4 });
+    expect(section?.sources[0].kind === "books" && section.sources[0].excerpt?.length).toBe(600);
+    expect(section).toMatchObject({ kind: "combined", status: "complete", notice: "Web research was unavailable." });
   });
   it("retains content-free rejection counts when no answer statements survive", () => {
     const value = { answer: [

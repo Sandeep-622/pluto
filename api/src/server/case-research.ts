@@ -36,18 +36,22 @@ const searchUsageSchema = z.object({ tool_usage: z.object({
 }) });
 const searchCallSchema = z.object({
   status: z.literal("completed"),
-  action: z.object({
-    type: z.literal("search"),
-    sources: z.array(z.object({ type: z.literal("url"), url: z.string().max(2048) })).min(1).max(100)
-  })
+  action: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("search"), sources: z.array(z.object({ url: z.string().max(2048) }).passthrough()).max(100).optional() }).passthrough(),
+    z.object({ type: z.literal("open_page"), url: z.string().max(2048).nullish() }).passthrough(),
+    z.object({ type: z.literal("find_in_page"), url: z.string().max(2048).nullish() }).passthrough()
+  ])
 });
 const searchTextSchema = z.object({
-  text: z.string().min(1).max(4000),
-  annotations: z.array(z.object({
-    type: z.literal("url_citation"), title: z.string().min(1).max(500),
-    url: z.string().max(2048), start_index: z.number().int().nonnegative(), end_index: z.number().int().positive()
-  })).max(30)
+  text: z.string().min(1).max(20_000),
+  annotations: z.array(z.object({ type: z.string() }).passthrough()).max(200)
 });
+const urlCitationSchema = z.object({
+  type: z.literal("url_citation"), title: z.string().max(500).optional(),
+  url: z.string().max(2048), start_index: z.number().int().nonnegative(), end_index: z.number().int().positive()
+});
+const webTextLimit = 4000;
+const webSourceLimit = 8;
 export function caseWebPayload(query: string, config: CaseProviders, budget: CaseWebBudget) {
   const searchLimit = budget.searchLimit ?? caseLimits.searches;
   requireCase(Number.isInteger(searchLimit) && searchLimit >= 1 && searchLimit <= documentChatLimits.searches,
@@ -87,36 +91,38 @@ export async function researchCaseWeb(query: string, config: CaseProviders, sign
     requireCase(input.data.usage.input_tokens <= budget.inputRemaining && output.data.usage.output_tokens <= params.max_output_tokens,
       502, "web-token-budget", "Web research exceeded the remaining token allowance. Usage was retained and report generation was stopped.");
     const result = z.object({
-      status: z.literal("completed"), output: z.array(z.object({ type: z.string() }).passthrough()).max(20)
+      status: z.literal("completed"), output: z.array(z.object({ type: z.string() }).passthrough()).max(60)
     }).parse(raw);
-    const calls = result.output.filter((item) => item.type === "web_search_call");
-    requireCase(calls.length >= 1 && calls.length <= params.max_tool_calls, 502, "web-search-count", "Web research did not return completed search-tool invocations within its allowance.");
-    const known = new Set(calls.flatMap((item) => searchCallSchema.parse(item).action.sources).map((source) => {
-      const url = checkedMedicalUrl(source.url);
-      requireCase(url, 502, "web-domain", "Web research returned a source outside the approved medical sites.");
-      return url;
-    }));
+    const calls = result.output.filter((item) => item.type === "web_search_call").map((item) => searchCallSchema.parse(item).action);
+    requireCase(calls.some((action) => action.type === "search"), 502, "web-search-count", "Web research did not return a completed search.");
+    const known = new Set<string>();
+    for (const action of calls) {
+      const urls = action.type === "search" ? (action.sources ?? []).map((source) => source.url) : action.url ? [action.url] : [];
+      for (const value of urls) { const url = checkedMedicalUrl(value); if (url) known.add(url); }
+    }
     const webSources = new Map<string, { title: string; url: string }>();
     const parts: string[] = [];
     for (const item of result.output) {
       requireCase(["reasoning", "message", "web_search_call"].includes(item.type), 502, "web-output", "Web research returned an unexpected tool or output.");
       if (item.type !== "message") continue;
-      const message = z.object({ content: z.array(z.object({ type: z.literal("output_text") }).passthrough()).min(1).max(8) }).parse(item);
+      const message = z.object({ content: z.array(z.object({ type: z.string() }).passthrough()).max(8) }).parse(item);
       for (const content of message.content) {
+        if (content.type !== "output_text") continue;
         const text = searchTextSchema.parse(content);
-        requireCase(text.annotations.length > 0, 502, "web-citations", "Web research returned uncited summary text.");
-        for (const citation of text.annotations) {
-          const url = checkedMedicalUrl(citation.url);
-          requireCase(url && known.has(url) && citation.start_index < citation.end_index && citation.end_index <= text.text.length,
-            502, "web-citations", "Web research returned an invalid citation or a reference absent from the trusted search results.");
-          webSources.set(url, { title: citation.title, url });
+        for (const annotation of text.annotations) {
+          const citation = urlCitationSchema.safeParse(annotation);
+          if (!citation.success) continue;
+          const url = checkedMedicalUrl(citation.data.url);
+          if (!url || !known.has(url) || citation.data.start_index >= citation.data.end_index || citation.data.end_index > text.text.length) continue;
+          if (!webSources.has(url) && webSources.size < webSourceLimit) webSources.set(url, { title: citation.data.title?.trim() || new URL(url).hostname, url });
         }
         parts.push(text.text);
       }
     }
-    const text = parts.join("\n\n").trim();
-    requireCase(text.length > 0 && text.length <= 4000 && webSources.size > 0 && webSources.size <= 8,
-      502, "web-no-evidence", "Web research returned no usable bounded, cited summary. This is not a completed clinical analysis.");
+    let text = parts.join("\n\n").trim();
+    if (text.length > webTextLimit) text = `${text.slice(0, webTextLimit - 1).trimEnd()}…`;
+    requireCase(text.length > 0 && webSources.size > 0,
+      502, "web-no-evidence", "Web research returned no usable cited summary from the approved medical sites.");
     return {
       evidence: [{ id: "W1", kind: "web", title: "Trusted-site web-search summary", text, contentKind: "search-summary", webSources: [...webSources.values()] }],
       usage: { inputTokens: input.data.usage.input_tokens, outputTokens: output.data.usage.output_tokens, searches: searches.data.tool_usage.web_search.num_requests }

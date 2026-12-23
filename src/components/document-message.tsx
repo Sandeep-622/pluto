@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { CaseApiError, readCase } from "@/lib/cases-api";
 import type { CaseView } from "@/lib/cases-contract";
-import { CaseReportView } from "./case-report";
+import { documentAnswerSection } from "./case-report";
+import { Answer } from "./answer";
 import { MedeulaMark } from "./icon";
 import "./document-chat.css";
 
@@ -58,20 +59,20 @@ export function DocumentMessage({ token, caseId, includeWeb, uploading, statusRe
     <a href={`/cases/?caseId=${encodeURIComponent(caseId)}`}>Open case</a>
   </div>;
   const report = view.reports.at(-1);
+  const section = report && documentAnswerSection(report);
   const processing = uploading || activeStatuses.has(view.summary.status);
   return <>
     <div className="user-message">
       <div className="user-label">YOU<span>{includeWeb ? "Books + web" : "Book only"}</span></div>
       <p>{view.question ?? report?.question}</p>
     </div>
-    <div className="assistant-answer">
+    {section ? <Answer sections={[section]} includeWeb={includeWeb} loading={false} /> : <div className="assistant-answer">
       <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
-      {report ? <CaseReportView saved={report} view={view} compact /> :
-        <p className={processing ? "thinking" : "section-notice"} role="status">{processing
+      <p className={processing ? "thinking" : "section-notice"} role="status">{processing
           ? uploading || view.summary.status === "ocr" ? "Reading your document..." : "Finding supporting sources..."
           : view.summary.status === "draft" ? "The upload has not completed. No automatic retry will be made."
           : view.summary.status === "cancelled" ? "Response stopped."
-          : view.summary.notice || "I couldn't complete this answer."}</p>}
-    </div>
+          : view.summary.notice || "I couldn't complete this answer."}</p>
+    </div>}
   </>;
 }

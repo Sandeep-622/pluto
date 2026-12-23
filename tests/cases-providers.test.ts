@@ -53,8 +53,35 @@ describe("bounded OCR and trusted medical-web adapters", () => {
     await expect(researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 })).rejects.toMatchObject({ usage: { searches: 6 } });
     fixture.raw.tool_usage.web_search.num_requests = 5;
     fixture.raw.output[0] = { ...fixture.call, action: { ...fixture.call.action, sources: [{ type: "url", url: "https://attacker.test/" }] } };
-    await expect(researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 })).rejects.toMatchObject({ status: 502 });
+    const salvaged = await researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 });
+    expect(salvaged.evidence[0].webSources).toEqual([{ title: "Synthetic NHS reference", url: "https://www.nhs.uk/conditions/iron-deficiency-anaemia/" }]);
+    expect(JSON.stringify(salvaged)).not.toContain("attacker.test");
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it("keeps trusted cited research when a multi-search response also opens pages, cites untrusted pages or is long", async () => {
+    const fixture = webResponse();
+    const opened = "https://www.who.int/news-room/fact-sheets/detail/anaemia";
+    const text = `${"Iron deficiency is a common cause of microcytic anaemia. ".repeat(90)}End.`;
+    const cite = (url: string, title: string) => ({ type: "url_citation", title, url, start_index: 0, end_index: 20 });
+    const content = { type: "output_text", text, annotations: [
+      ...Array.from({ length: 40 }, () => cite("https://www.nhs.uk/conditions/iron-deficiency-anaemia/", "Synthetic NHS reference")),
+      cite(opened, "WHO anaemia"), cite("https://attacker.test/", "Untrusted"), cite("https://www.cdc.gov/not-opened/", "Not in results")
+    ] };
+    const reasoning = { type: "reasoning", summary: [] };
+    fixture.raw.output = [
+      ...Array.from({ length: 5 }, () => [reasoning, structuredClone(fixture.call)]).flat(),
+      { type: "web_search_call", status: "completed", action: { type: "open_page", url: opened } },
+      { type: "web_search_call", status: "completed", action: { type: "find_in_page", url: opened, pattern: "iron" } },
+      { type: "message", content: [content] }
+    ] as typeof fixture.raw.output;
+    fixture.raw.tool_usage.web_search.num_requests = 5;
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(fixture.raw)));
+    const result = await researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 });
+    expect(result.evidence[0].webSources?.map((source) => source.url)).toEqual([
+      "https://www.nhs.uk/conditions/iron-deficiency-anaemia/", opened
+    ]);
+    expect(result.evidence[0].text.length).toBeLessThanOrEqual(4000);
+    expect(result.usage.searches).toBe(5);
   });
   it("uses explicit UTF-16 offsets and rejects off-origin or malformed OCR operation references", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 202, headers: { "operation-location": operation } }));

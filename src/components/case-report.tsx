@@ -1,5 +1,31 @@
-import ReactMarkdown from "react-markdown";
 import type { CaseView, CaseReport, SavedCaseReport } from "@/lib/cases-contract";
+import type { AnswerSection, Source } from "@/lib/contract";
+
+const excerpt = (text: string) => text.length <= 600 ? text : `${text.slice(0, 599).trimEnd()}…`;
+
+/** Presents a saved document answer in the same shape as an ordinary chat answer. */
+export function documentAnswerSection(saved: SavedCaseReport): AnswerSection | undefined {
+  if (!("answer" in saved.report)) return undefined;
+  const sources: Source[] = saved.evidence.flatMap((s): Source[] => {
+    if (s.kind === "book") return [{ kind: "books", id: s.id, title: s.title, excerpt: excerpt(s.text), physicalPage: s.physicalPage, sourceSha256: s.sourceSha256 }];
+    const links = s.webSources ?? (s.url ? [{ title: s.title, url: s.url }] : []);
+    return links.map((link, index) => ({ kind: "web", id: index ? `${s.id}.${index + 1}` : s.id, title: link.title, url: link.url }));
+  }).slice(0, 50);
+  const known = new Set(sources.map((source) => source.id));
+  const blocks = saved.report.answer.map((item) => {
+    const text = item.text.replace(/\s*\[C[1-9]\d*\]/gu, "").trim();
+    const refs = item.evidenceRefs.filter((id) => known.has(id) && !text.includes(`[${id}]`)).map((id) => `[${id}]`);
+    return refs.length ? `${text} ${refs.join(" ")}` : text;
+  });
+  const limitations = saved.report.limitations.map((text) => `- ${text.replace(/\s+/gu, " ").trim()}`);
+  return {
+    kind: "combined",
+    text: [...blocks, ...(limitations.length ? ["### Limitations", limitations.join("\n")] : [])].join("\n\n"),
+    sources,
+    status: "complete",
+    notice: saved.sourceWarnings?.join(" ")
+  };
+}
 
 export function CaseReportView({ saved, view, compact = false }: {
   saved: SavedCaseReport; view: CaseView; compact?: boolean;
@@ -11,25 +37,6 @@ export function CaseReportView({ saved, view, compact = false }: {
     {focused && !item.caseRefs.length && item.evidenceRefs.length > 0 && <small>General reference information: </small>}
     {item.text} <small>{(compact ? item.evidenceRefs : [...item.caseRefs, ...item.evidenceRefs]).map((id) => <a key={id} href={`#${saved.id}-${id}`}>[{id}] </a>)}</small>
   </li>;
-  if (compact && "answer" in report) return <section className="answer-section" aria-label="Answer">
-    {saved.sourceWarnings?.length ? <p className="section-notice" role="alert">Partial answer: see Sources for limitations.</p> : null}
-    <div className="prose">{report.answer.map((item, index) => {
-      const references = item.evidenceRefs;
-      return <ReactMarkdown key={index} components={{
-        a: ({ href, children }) => references.some((id) => href === `#${saved.id}-${id}`)
-          ? <a href={href} onClick={() => {
-            let target = document.getElementById(href!.slice(1));
-            while (target) { if (target instanceof HTMLDetailsElement) target.open = true; target = target.parentElement; }
-          }}>{children}</a> : <span>{children}</span>,
-        img: () => null
-      }}>{`${!item.caseRefs.length && references.length ? "General reference information: " : ""}${item.text} ${references.map((id) => `[${id}](#${saved.id}-${id})`).join(" ")}`}</ReactMarkdown>;
-    })}</div>
-    <details className="document-details"><summary>Sources</summary>
-      {saved.sourceWarnings?.map((warning) => <p key={warning}>{warning}</p>)}
-      {report.limitations.length > 0 && <><h3>Limitations</h3><ul>{report.limitations.map((text, index) => <li key={index}>{text}</li>)}</ul></>}
-      <ReportSources saved={saved} view={view} compact />
-    </details>
-  </section>;
   return <article className="case-report">
     <h2>{focused ? "Answer to your question" : "Clinical observations and possible differentials"}</h2>
     <p>Decision support for clinicians and students, not a confirmed diagnosis, treatment plan or emergency triage. No alert does not mean safety.</p>

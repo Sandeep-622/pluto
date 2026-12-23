@@ -503,6 +503,9 @@ export class CaseService {
           : Promise.resolve({ evidence: [], usage: { inputTokens: 0, outputTokens: 0, searches: 0 } })
       ]);
       if (web.status === "rejected" && !record.documentChat) throw web.reason;
+      if (web.status === "rejected") console.warn("Case web research failed", {
+        caseId: record.id, code: web.reason instanceof CaseError ? web.reason.code : "unknown"
+      });
       const receipt = web.status === "fulfilled" ? web.value.usage
         : web.reason instanceof CaseWebFailure ? web.reason.usage : {};
       const { inputTokens, outputTokens, searches } = receipt;

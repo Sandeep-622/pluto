@@ -1,11 +1,5 @@
 .document-attachment { margin: 8px 16px; font-size: 11px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
 .document-attachment > div { display: flex; align-items: center; gap: 8px; color: var(--ink); }
 .document-attachment > div > span { flex: 1; min-width: 0; }
-.document-attachment p { margin: 6px 0; }
-.document-attachment summary, .document-details summary { cursor: pointer; color: var(--muted); }
-.document-attachment button, .document-upload { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
+.document-attachment button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
 .document-upload:disabled { opacity: .5; cursor: not-allowed; }
-.document-details { margin-top: 16px; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
-.document-details p, .document-details details { margin: 10px 0; }
-.document-details ul { list-style: disc; padding-left: 20px; }
-.document-details a { color: var(--accent-text); text-decoration: underline; }

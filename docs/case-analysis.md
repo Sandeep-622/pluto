@@ -34,9 +34,10 @@ diagnosis, prescription, emergency-triage system or assurance that danger is abs
    preserving clinically relevant context. Ignoring text is not redaction:
    Azure OCR receives the original and reasoning receives its extracted text.
 3. Type the question you want answered. Choose **Include web** or book-only.
-   There is no permission checkbox: pressing **Send** authorizes the processing
-   described beside the attachment and confirms permission to share the file.
-   **Upload details** expands the provider, retention, web and billing disclosure.
+   There is no permission checkbox or inline disclosure: the attachment shows
+   only the file name and a remove button. Pressing **Send** authorizes the
+   processing described in this document (Azure OCR, reasoning, optional web
+   research, 30-day text retention and billing).
    Remove the attachment to send an ordinary book question instead.
 4. Press **Send**. Original bytes go transiently through the API to Azure OCR.
    The application does not retain those bytes or offer an original download.
@@ -55,20 +56,22 @@ diagnosis, prescription, emergency-triage system or assurance that danger is abs
    Identifier checks are not a guarantee of anonymization.
 6. Progress and the cited answer appear in the same conversation. No separate
    case page, OCR-confirmation step or manual search-query approval is required.
-   Your question and Medeula's answer use the normal chat layout, without a
-   document card or report heading. **Sources** contains book/web citations and
-   answer limitations. Raw OCR, OCR-reference links, model/usage metadata and a
+   Your question and Medeula's answer use the normal chat layout and the same
+   answer renderer as ordinary questions: Markdown headings and bullet lists,
+   inline **B1**/**W1** citation chips that open the book passage or website,
+   and an **Additional sources** row for uncited evidence. Answer limitations
+   appear as a final **Limitations** list. There is no separate Sources panel.
+   Raw OCR, OCR-reference links, model/usage metadata and a
    separate document-delete control are not displayed in normal chat. This does
    not mark extracted text as human-reviewed or change its retention or validation.
-   Citation links expand the relevant book/web source automatically. Check handwriting,
+   Check handwriting,
    clinical values, units and negations against the original before acting.
    Final reasoning uses the planner's question-relevant OCR passages; the full OCR
    remains retained. Report output stays within the remaining token allowance.
    Monetary reservation limits apply only when explicitly enabled by an operator.
    The normal result has no partial-answer warning. If a generated statement
    fails citation, numerical-source or safety checks, that statement is withheld
-   and a short **Partial answer** notice remains visible. **Sources**
-   identifies the failed check and count.
+   and a short notice below the answer identifies the failed check and count.
    Supported statements remain visible without another model call. If no statement
    passes, generation fails explicitly rather than publishing an unsupported answer.
 7. Refreshing restores the answer through authenticated, no-store case reads.
@@ -238,7 +241,12 @@ key is required. Built-in search is powered by Web IQ underneath: applicable
 charges, terms and the external data-processing boundary still apply.
 Allowed result hosts are WHO, NICE, CDC, NHS, ICMR and PubMed; actual result URLs
 are checked as well. Citations must reference URLs actually returned by the
-completed search. The summary and its linked sources are saved together, not
+completed search or pages it opened. A multi-step response that also opens or
+searches within pages is accepted: off-domain or unknown citations are skipped,
+sources are capped at eight and the summary at 4,000 characters, and research
+fails only when no trusted cited source remains. Billable searches still come
+from `num_requests`. Rejected research logs only the case ID and failure code.
+The summary and its linked sources are saved together, not
 misrepresented as independently retrieved verbatim excerpts. No arbitrary URL
 fetch or image search is performed. Indexed/cached content is not a guarantee of
 current live-page access.
@@ -289,7 +297,10 @@ clinical correctness or complete detection of unsafe recommendations.
 Automatic document chats use per-call token limits described above. Their final
 answer retains all selected OCR text and supported citations while excluding
 storage-only metadata; reusable schema definitions are sent once. The structured
-output consists only of answer paragraphs with citation arrays and limitations.
+output consists only of answer blocks with citation arrays and limitations.
+Prompt `case-support-v11` asks for each block to be Markdown in the ordinary
+chat style (a direct opening answer, then `###` headings with short paragraphs
+or bullet lists) and forbids internal field names such as `humanReviewed`.
 Citations are required by the prompt for factual document observations and
 medical explanations, not for every paragraph. Reasoning, clarifying questions
 and uncertainty may have empty citation arrays when they add no new patient
@@ -300,7 +311,7 @@ rejected. The validator does not semantically classify uncited prose, so prompt
 compliance and clinical review remain necessary. Numerical patient
 content must match its cited OCR text; numbers from general references cannot
 be borrowed as patient findings. General numerical reference information uses
-separate evidence-only paragraphs, labeled as reference context in the UI.
+separate evidence-only blocks that the prompt asks to label as general reference information.
 Numeric formatting such as trailing decimal zeroes is normalized losslessly;
 alphanumeric clinical values are checked intact, and known inline citation
 markers and Markdown list/heading numbers are not mistaken for measurements.
