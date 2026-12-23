@@ -4,14 +4,18 @@
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; connect-src 'self' https://pluto-backend-fnc-app.azurewebsites.net https://accounts.google.com wss://*.webpubsub.azure.com; frame-src https://accounts.google.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; worker-src 'self'; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob: https:; connect-src 'self' https://pluto-backend-fnc-app.azurewebsites.net https://accounts.google.com wss://*.webpubsub.azure.com; frame-src https://accounts.google.com blob:; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
   },
   "routes": [
     { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } },
+    { "route": "/cases", "rewrite": "/cases/index.html", "headers": { "Cache-Control": "no-store" } },
+    { "route": "/review", "rewrite": "/review/index.html", "headers": { "Cache-Control": "no-store" } },
+    { "route": "/cases/", "rewrite": "/cases/index.html", "headers": { "Cache-Control": "no-store" } },
+    { "route": "/review/", "rewrite": "/review/index.html", "headers": { "Cache-Control": "no-store" } },
     { "route": "/_next/static/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } }
   ],
   "navigationFallback": {
     "rewrite": "/index.html",
-    "exclude": ["/_next/*", "/icon.svg", "/favicon.ico", "/api/*"]
+    "exclude": ["/_next/*", "/icon.svg", "/favicon.ico", "/api/*", "/cases/*", "/review/*"]
   }
 }

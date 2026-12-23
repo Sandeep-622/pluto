@@ -71,7 +71,7 @@ type Dependencies = {
   getBookAsset?: typeof getBookAsset;
 };
 
-function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
+export function originHeaders(request: HttpRequest): { headers: Record<string, string> } | { response: HttpResponseInit } {
   const allowed = (process.env.ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim()).filter(Boolean);
   if (!allowed.length || allowed.some((value) => {
     try {
@@ -92,7 +92,7 @@ function originHeaders(request: HttpRequest): { headers: Record<string, string> 
   } };
 }
 
-async function readBody(request: HttpRequest, maxBytes = 65536) {
+export async function readBody(request: HttpRequest, maxBytes = 65536) {
   const reader = request.body?.getReader();
   if (!reader) throw new Error("Request body is required.");
   const decoder = new TextDecoder();
@@ -114,6 +114,7 @@ async function readBody(request: HttpRequest, maxBytes = 65536) {
 }
 
 function historyFromStoredMessages(messages: CloudMessage[], isGroup = false): ChatRequest["history"] {
+  messages = messages.filter((message) => !message.caseReference);
   const start = messages.map((message, index) => message.role === "user" ? index : -1).filter((index) => index >= 0).slice(isGroup ? -5 : -3)[0];
   if (start === undefined) return [];
   const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {
@@ -126,6 +127,13 @@ function historyFromStoredMessages(messages: CloudMessage[], isGroup = false): C
   }).slice(-6);
   while (turns[0]?.role === "assistant" || new TextEncoder().encode(JSON.stringify(turns)).length > 50000) turns.shift();
   return turns;
+}
+
+export async function authenticateRequest(request: HttpRequest, clientId: string, headers: Record<string, string>, verifyAuth = verifyGoogleToken): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
+  const match = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i);
+  if (!match) return { response: { status: 401, headers, jsonBody: { error: "Sign in with Google to continue." } } };
+  try { return { user: await verifyAuth(match[1], clientId) }; }
+  catch { return { response: { status: 401, headers, jsonBody: { error: "Your Google session expired or is invalid. Please sign in again." } } }; }
 }
 
 export function createHandlers(dependencies: Dependencies = {
@@ -148,14 +156,7 @@ export function createHandlers(dependencies: Dependencies = {
   const checkRoomBotQuota = dependencies.reserveRoomBotQuota ?? reserveRoomBotQuota;
 
   async function authenticate(request: HttpRequest, clientId: string, headers: Record<string, string>): Promise<{ user: AuthenticatedUser } | { response: HttpResponseInit }> {
-    const authorization = request.headers.get("authorization");
-    const match = authorization?.match(/^Bearer\s+(\S+)$/i);
-    if (!match) return { response: { status: 401, headers, jsonBody: { error: "Sign in with Google to ask a question." } } };
-    try {
-      return { user: await verifyAuth(match[1], clientId) };
-    } catch {
-      return { response: { status: 401, headers, jsonBody: { error: "Your Google session expired or is invalid. Please sign in again." } } };
-    }
+    return authenticateRequest(request, clientId, headers, verifyAuth);
   }
 
   async function authenticatedJson(request: HttpRequest, clientId: string, headers: Record<string, string>, invalid: string, maxBytes = 65536): Promise<{ user: AuthenticatedUser; raw: unknown } | { response: HttpResponseInit }> {

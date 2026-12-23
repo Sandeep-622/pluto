@@ -903,6 +903,8 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
   await page.unroute("**/api/health");
   await page.goto("/");
   await signIn(page);
+  await expect(page.getByRole("button", { name: "Study group", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("Local integration");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Local Functions streaming is working.", { exact: false })).toBeVisible();
@@ -920,6 +922,8 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
 test("stopping a real cross-origin stream leaves the UI usable", async ({ page }) => {
   await page.goto("/");
   await signIn(page);
+  await expect(page.getByRole("button", { name: "Study group", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New conversation", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("slow");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Local Functions streaming is working.", { exact: false })).toBeVisible();

@@ -1,6 +1,7 @@
 import { apiUrl } from "./api";
 import {
   cloudMessageSchema,
+  caseReferenceSchema,
   conversationSummarySchema,
   roomBlockSchema,
   roomMemberSchema,
@@ -32,7 +33,8 @@ export function toLocalMessage(message: CloudMessage): Message {
     feedback: message.feedback,
     feedbackReason: message.feedbackReason,
     mentions: message.mentions,
-    calc: message.calc
+    calc: message.calc,
+    caseReference: message.caseReference
   };
 }
 
@@ -70,7 +72,7 @@ export async function fetchConversationMessages(
   conversationId: string,
   options?: { before?: string; after?: string; limit?: number },
   signal?: AbortSignal
-): Promise<{ messages: CloudMessage[]; nextCursor?: string } | null> {
+): Promise<{ messages: CloudMessage[]; nextCursor?: string; deletedCaseIds?: string[] } | null> {
   try {
     const params = new URLSearchParams();
     if (options?.before) params.set("before", options.before);
@@ -92,7 +94,9 @@ export async function fetchConversationMessages(
       if (parsed.success) messages.push(parsed.data);
     }
     const nextCursor = "nextCursor" in data && typeof data.nextCursor === "string" ? data.nextCursor : undefined;
-    return { messages, nextCursor };
+    const deletedCaseIds = "deletedCaseIds" in data && Array.isArray(data.deletedCaseIds)
+      ? data.deletedCaseIds.map((id) => caseReferenceSchema.shape.id.parse(id)) : undefined;
+    return { messages, nextCursor, deletedCaseIds };
   } catch {
     return null;
   }

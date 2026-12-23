@@ -1,4 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { caseFixture, caseOwner } from "./fixtures/cases";
+import { caseReferenceRemover, caseReferenceWriter, documentConversationPreparer } from "../api/src/server/case-chat";
+import { createRealtimeService } from "../api/src/server/realtime";
+import { requestHistory, restoreHistory, historySchema } from "../src/lib/history";
+import { toLocalMessage } from "../src/lib/chats-api";
 import {
   createAzureStorageChatStore,
   DEFAULT_CHAT_TTL_DAYS,
@@ -14,6 +20,7 @@ type Row = { partitionKey: string; rowKey: string } & Record<string, unknown>;
 function createInMemoryStorageProvider() {
   const tables = new Map<string, Map<string, Row>>();
   const blobs = new Map<string, string>();
+  let version = 0;
 
   function getTable(name: string): TableLike {
     let rows = tables.get(name);
@@ -23,7 +30,34 @@ function createInMemoryStorageProvider() {
     }
     const store = rows;
     const key = (pk: string, rk: string) => `${pk}::${rk}`;
+    const failure = (statusCode: number) => Object.assign(new Error(`Storage ${statusCode}`), { statusCode });
+    const save = (entity: Row, mode: "Merge" | "Replace" = "Merge") => {
+      const k = key(entity.partitionKey, entity.rowKey), existing = store.get(k);
+      store.set(k, { ...(mode === "Merge" ? existing : {}), ...entity, etag: String(++version) });
+    };
     return {
+      async createEntity(entity) {
+        if (store.has(key(entity.partitionKey, entity.rowKey))) throw failure(409);
+        save(entity, "Replace");
+      },
+      async updateEntity(entity, mode, options) {
+        const row = store.get(key(entity.partitionKey, entity.rowKey));
+        if (!row) throw failure(404);
+        if (options?.etag && options.etag !== "*" && options.etag !== row.etag) throw failure(412);
+        save(entity, mode);
+      },
+      async submitTransaction(actions) {
+        for (const action of actions) {
+          if (action[0] === "update") {
+            const row = store.get(key(action[1].partitionKey, action[1].rowKey));
+            if (!row) throw failure(404);
+            if (action[3]?.etag && action[3].etag !== row.etag) throw failure(412);
+          } else if (action[0] !== "upsert") throw new Error("Unsupported test transaction action");
+        }
+        for (const action of actions) {
+          if (action[0] === "update" || action[0] === "upsert") save(action[1], action[2]);
+        }
+      },
       async getEntity<T extends object>(partitionKey: string, rowKey: string): Promise<T> {
         const found = store.get(key(partitionKey, rowKey));
         if (!found) {
@@ -34,9 +68,7 @@ function createInMemoryStorageProvider() {
         return { ...found } as unknown as T;
       },
       async upsertEntity(entity: Row, mode: "Merge" | "Replace" = "Merge") {
-        const k = key(entity.partitionKey, entity.rowKey);
-        const existing = store.get(k);
-        store.set(k, mode === "Merge" && existing ? { ...existing, ...entity } : { ...entity });
+        save(entity, mode);
       },
       async deleteEntity(partitionKey: string, rowKey: string) {
         const k = key(partitionKey, rowKey);
@@ -86,6 +118,129 @@ function createInMemoryStorageProvider() {
 }
 
 describe("AzureStorageChatStore", () => {
+  it("anchors document answers only in private chats and keeps their text and question outside ordinary history", async () => {
+    const { provider } = createInMemoryStorageProvider(), chats = createAzureStorageChatStore(provider);
+    const prepare = documentConversationPreparer(chats), conversationId = randomUUID();
+    await prepare(caseOwner, conversationId);
+    const group = await chats.createGroupRoom({ userId: caseOwner.id }, "Synthetic group");
+    await expect(prepare(caseOwner, group.id)).rejects.toThrow("private chats only");
+    await expect(prepare({ id: "another-user", reviewer: false }, conversationId)).rejects.toThrow();
+    const f = caseFixture(), id = randomUUID();
+    await f.service.createDocumentChat(caseOwner, { requestId: id, conversationId, question: "Private document question canary", includeWeb: true });
+    const write = caseReferenceWriter(chats, createRealtimeService(() => undefined));
+    await write(f.store, id, caseOwner, conversationId, id);
+    await expect(write(f.store, id, caseOwner, group.id, randomUUID())).rejects.toThrow("cannot be published to a group");
+    const messages = (await chats.listMessages(caseOwner.id, conversationId))!.messages;
+    expect(messages[0].caseReference).toEqual({ id, extractedTextOnly: true });
+    expect(messages[0].includeWeb).toBe(true);
+    expect(JSON.stringify(messages)).not.toContain("canary");
+    expect(requestHistory(messages.map(toLocalMessage))).toEqual([]);
+  });
+  it.each(["deletion", "expiry"])("removes case cards on %s without deleting other messages or cases", async (operation) => {
+    const { provider } = createInMemoryStorageProvider(), chats = createAzureStorageChatStore(provider);
+    const realtime = createRealtimeService(() => undefined);
+    const f = caseFixture({}, caseReferenceRemover(chats, realtime));
+    const id = await f.create(), otherId = await f.create(), conversationId = randomUUID();
+    await chats.ensureDirectConversation({ userId: caseOwner.id }, conversationId, "Study");
+    const write = caseReferenceWriter(chats, realtime);
+    await chats.appendMessage({ userId: caseOwner.id }, conversationId, {
+      id: randomUUID(), role: "user", senderType: "user", senderId: caseOwner.id,
+      text: "Ordinary study message", includeWeb: false, sections: [], status: "complete"
+    });
+    await write(f.store, id, caseOwner, conversationId, randomUUID());
+    await write(f.store, otherId, caseOwner, conversationId, randomUUID());
+    if (operation === "deletion") await f.store.remove(id, caseOwner);
+    else {
+      await f.store.mutate(id, (record) => { record.expiresAt = f.store.now() - 1; });
+      await f.service.maintenance();
+    }
+    const saved = await chats.listMessages(caseOwner.id, conversationId);
+    expect(saved!.messages).toHaveLength(2);
+    expect(saved!.messages.some((message) => message.caseReference?.id === otherId)).toBe(true);
+    expect(saved!.deletedCaseIds).toContain(id);
+    expect((await f.backend.get(id))!.record.cardConversationIds).toBeUndefined();
+    await chats.deleteConversation(caseOwner.id, conversationId);
+    await expect(chats.appendMessage({ userId: caseOwner.id }, conversationId, {
+      id: randomUUID(), role: "user", senderType: "system", senderId: caseOwner.id,
+      text: "Delayed card", caseReference: { id }, includeWeb: false, sections: [], status: "complete"
+    })).rejects.toThrow("deleted");
+  });
+  it("atomically rejects a card writer that races case deletion", async () => {
+    const { provider } = createInMemoryStorageProvider(), chats = createAzureStorageChatStore(provider);
+    const realtime = createRealtimeService(() => undefined);
+    const f = caseFixture({}, caseReferenceRemover(chats, realtime));
+    const id = await f.create(), conversationId = randomUUID();
+    await chats.ensureDirectConversation({ userId: caseOwner.id }, conversationId, "Study");
+    const table = (await provider.openTable("plutomessages"))!;
+    const submit = table.submitTransaction!.bind(table);
+    table.submitTransaction = async (actions) => {
+      await f.store.remove(id, caseOwner);
+      return submit(actions);
+    };
+    // The provider returns a new facade over the same backing rows for each open.
+    const open = provider.openTable;
+    provider.openTable = async (name) => name === "plutomessages" ? table : open(name);
+    await expect(caseReferenceWriter(chats, realtime)(f.store, id, caseOwner, conversationId, randomUUID())).rejects.toThrow("412");
+    expect((await chats.listMessages(caseOwner.id, conversationId))!.messages).toEqual([]);
+    expect((await f.backend.get(id))!.record.purged).toBe(true);
+  });
+  it("retains a failed card-deletion task and retries it during maintenance", async () => {
+    const { provider } = createInMemoryStorageProvider(), chats = createAzureStorageChatStore(provider);
+    const realtime = createRealtimeService(() => undefined), remove = caseReferenceRemover(chats, realtime);
+    let unavailable = true;
+    const f = caseFixture({}, async (...args) => {
+      if (unavailable) throw new Error("Chat storage unavailable");
+      await remove(...args);
+    });
+    const id = await f.create(), conversationId = randomUUID();
+    await chats.ensureDirectConversation({ userId: caseOwner.id }, conversationId, "Study");
+    await caseReferenceWriter(chats, realtime)(f.store, id, caseOwner, conversationId, randomUUID());
+    await expect(f.store.remove(id, caseOwner)).rejects.toThrow("Chat storage unavailable");
+    expect((await f.backend.get(id))!.record.cardConversationIds).toContain(conversationId);
+    expect(f.backend.blobs.size).toBe(0);
+    unavailable = false;
+    await f.service.maintenance();
+    expect((await chats.listMessages(caseOwner.id, conversationId))!.messages).toEqual([]);
+    expect((await f.backend.get(id))!.record.purged).toBe(true);
+  });
+  it.each(["message", "feedback"])("blocks a stale %s update from restoring a deleted card", async (operation) => {
+    const { provider } = createInMemoryStorageProvider(), chats = createAzureStorageChatStore(provider);
+    const realtime = createRealtimeService(() => undefined), f = caseFixture({}, caseReferenceRemover(chats, realtime));
+    const id = await f.create(), conversationId = randomUUID(), messageId = randomUUID();
+    await chats.ensureDirectConversation({ userId: caseOwner.id }, conversationId, "Study");
+    await caseReferenceWriter(chats, realtime)(f.store, id, caseOwner, conversationId, messageId);
+    const card = (await chats.listMessages(caseOwner.id, conversationId))!.messages[0];
+    const table = (await provider.openTable("plutomessages"))!, submit = table.submitTransaction!.bind(table);
+    table.submitTransaction = async (actions) => {
+      await f.store.remove(id, caseOwner);
+      return submit(actions);
+    };
+    const open = provider.openTable;
+    provider.openTable = async (name) => name === "plutomessages" ? table : open(name);
+    const update = operation === "message"
+      ? chats.updateMessage(conversationId, card.seq, { status: "complete" })
+      : chats.updateFeedback(caseOwner.id, conversationId, messageId, "helpful");
+    await expect(update).rejects.toThrow("412");
+    expect((await chats.listMessages(caseOwner.id, conversationId))!.messages).toEqual([]);
+  });
+  it("persists only neutral case references and excludes them from ordinary model context", async () => {
+    const { provider } = createInMemoryStorageProvider();
+    const chats = createAzureStorageChatStore(provider);
+    const f = caseFixture(), caseId = await f.create(), conversationId = randomUUID();
+    await chats.ensureDirectConversation({ userId: caseOwner.id }, conversationId, "Study");
+    const write = caseReferenceWriter(chats, createRealtimeService(() => undefined));
+    await write(f.store, caseId, caseOwner, conversationId, randomUUID());
+    const saved = await chats.listMessages(caseOwner.id, conversationId);
+    expect(saved!.messages).toHaveLength(1);
+    const local = toLocalMessage(saved!.messages[0]);
+    expect(local.caseReference).toEqual({ id: caseId });
+    expect(JSON.stringify(local)).not.toContain("synthetic image");
+    expect(requestHistory([local])).toEqual([]);
+    const restored = restoreHistory(JSON.stringify(historySchema.parse({ version: 1, conversations: [{ id: conversationId, title: "Study", updatedAt: Date.now(), messages: [local] }] })));
+    expect(restored[0].messages[0].caseReference?.id).toBe(caseId);
+    const group = await chats.createGroupRoom({ userId: caseOwner.id }, "Group");
+    await expect(write(f.store, caseId, caseOwner, group.id, randomUUID())).rejects.toThrow("sharing grant");
+  });
   it("persists direct conversations, appends messages in order, and enforces ownership", async () => {
     const { provider } = createInMemoryStorageProvider();
     const store = createAzureStorageChatStore(provider, { now: () => 20_000 });

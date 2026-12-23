@@ -21,6 +21,11 @@ async function files(folder) {
   return result;
 }
 const publicFiles = await files("out");
+const routing = JSON.parse(await readFile("out/staticwebapp.config.json", "utf8"));
+for (const route of ["/cases", "/cases/", "/review", "/review/"]) {
+  const entry = routing.routes.find((candidate) => candidate.route === route);
+  if (!entry || !publicFiles.includes(join("out", entry.rewrite.slice(1)))) throw new Error(`Missing exported case route: ${route}`);
+}
 const backendFiles = await files("api/dist");
 const gitFiles = execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 const all = [...new Set([...publicFiles, ...backendFiles, ...gitFiles])];

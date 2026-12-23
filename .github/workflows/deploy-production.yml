@@ -64,6 +64,8 @@ jobs:
           } finally {
             Pop-Location
           }
+          node api/scripts/check-case-worker.mjs $stage
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged Linux case worker validation failed.' }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $release 'api.zip'))
           Copy-Item 'out' -Destination (Join-Path $release 'site') -Recurse
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
