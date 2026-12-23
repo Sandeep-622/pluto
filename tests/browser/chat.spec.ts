@@ -230,7 +230,10 @@ test("the completed tools menu opens from the chat's tools row", async ({ page }
   await expect(menu).toBeVisible();
   const box = await menu.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect.poll(async () => {
+    const bounds = await menu.boundingBox();
+    return bounds!.x + bounds!.width;
+  }).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
