@@ -355,6 +355,22 @@ export async function updateRoomCalc(
   }
 }
 
+/** Deletes a group calculator the viewer opened (or any, for the owner). */
+export async function deleteRoomCalc(token: string, roomId: string, messageId: string, seq: string): Promise<{ ok: true } | { error: string; status: number }> {
+  try {
+    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}?seq=${encodeURIComponent(seq)}`), {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (response.ok) return { ok: true };
+    const data: unknown = await response.json().catch(() => null);
+    const error = data && typeof data === "object" && "error" in data && typeof data.error === "string" ? data.error : "Could not delete the calculator.";
+    return { error, status: response.status };
+  } catch {
+    return { error: "Could not reach the server.", status: 0 };
+  }
+}
+
 export async function sendRoomMessage(
   token: string,
   roomId: string,

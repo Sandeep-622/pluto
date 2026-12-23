@@ -16,7 +16,7 @@ app.http("rooms", { route: "rooms/{action?}", methods: ["POST", "OPTIONS"], auth
 app.http("roomMembers", { route: "rooms/{id}/members/{memberId?}", methods: ["GET", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMembers });
 app.http("roomBlocks", { route: "rooms/{id}/blocks/{blockedId?}", methods: ["GET", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomBlocks });
 app.http("roomInvites", { route: "rooms/{id}/invites", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomInvites });
-app.http("roomMessages", { route: "rooms/{id}/messages/{messageId?}", methods: ["POST", "PATCH", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMessages });
+app.http("roomMessages", { route: "rooms/{id}/messages/{messageId?}", methods: ["POST", "PATCH", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMessages });
 app.http("roomAsk", { route: "rooms/{id}/ask", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomAsk });
 app.http("realtimeNegotiate", { route: "realtime/negotiate", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.realtimeNegotiate });
 app.timer("purgeExpiredChats", {

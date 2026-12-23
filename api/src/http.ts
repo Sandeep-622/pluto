@@ -379,6 +379,17 @@ export function createHandlers(dependencies: Dependencies = {
       if (kind === "roomMessages") {
         const member = await chatStore.assertMember(uid, roomId);
         if (!member || member.type !== "group") return { status: 404, headers, jsonBody: { error: "Group room not found." } };
+        if (request.method === "DELETE") {
+          // A member removes a calculator they opened; the owner can remove any.
+          const messageId = request.params?.messageId?.trim();
+          const seq = request.query?.get("seq")?.trim();
+          if (!messageId || messageId.length > 100 || !seq || !/^\d{1,20}$/.test(seq)) return { status: 400, headers, jsonBody: { error: "Invalid calculator." } };
+          const result = await chatStore.deleteRoomCalc(roomId, seq, messageId, uid, member.role === "owner");
+          if (result === "missing") return { status: 404, headers, jsonBody: { error: "Calculator not found." } };
+          if (result === "forbidden") return { status: 403, headers, jsonBody: { error: "Only the member who opened this calculator or the group owner can delete it." } };
+          void realtime.publishRoomEvent(roomId, { type: "message.deleted", roomId, messageId });
+          return { status: 200, headers, jsonBody: { deleted: true } };
+        }
         if (!request.headers.get("content-type")?.includes("application/json")) return { status: 415, headers, jsonBody: { error: "Send a JSON request." } };
         let raw: unknown;
         try { raw = await readBody(request); } catch {

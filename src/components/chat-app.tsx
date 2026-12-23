@@ -20,6 +20,7 @@ import {
   removeRoomMember,
   sendRoomMessage,
   updateRoomCalc,
+  deleteRoomCalc,
   toLocalMessage,
   unblockRoomMember
 } from "@/lib/chats-api";
@@ -509,7 +510,9 @@ export function ChatApp() {
         },
         onEvent: (event) => {
           if (event.roomId !== activeId) return;
-          if (event.type === "message.updated") {
+          if (event.type === "message.deleted") {
+            setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: item.messages.filter((message) => message.id !== event.messageId) } : item));
+          } else if (event.type === "message.updated") {
             const incoming = toLocalMessage(event.message);
             setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: item.messages.map((message) => message.id === incoming.id ? keepOwnCalcRevision(message, incoming, viewerIdRef.current) : message) } : item));
           } else if (event.type === "message.created") {
@@ -855,6 +858,14 @@ export function ChatApp() {
       });
     }, 700));
   }
+  async function removeRoomCalc(message: Message) {
+    if (!message.seq || !activeId || !isAuthSessionValid(auth)) return;
+    const roomId = activeId, id = message.id;
+    const result = await deleteRoomCalc(auth.token, roomId, id, message.seq);
+    if ("error" in result) { setError(result.error); return; }
+    clearTimeout(roomCalcTimers.current.get(id));
+    setConversations((items) => items.map((c) => c.id === roomId ? { ...c, messages: c.messages.filter((m) => m.id !== id) } : c));
+  }
   function renderRoomCalc(message: Message, byline: string) {
     const calc = message.calc;
     const tool = calc ? findTool(calc.toolId) : undefined;
@@ -862,6 +873,7 @@ export function ChatApp() {
     // The card remounts only when someone else changed it, so a member's own typing is never reset.
     return <div className="chat-tool-card room-calc" id={message.id} key={message.id}>
       <div className="room-calc-by">{byline} · shared with the group</div>
+      {(message.senderId === viewerId || viewerIsOwner) && <button type="button" className="room-calc-delete" aria-label={`Delete ${tool.name}`} title="Delete" onClick={() => void removeRoomCalc(message)}><Icon name="close" size={16}/></button>}
       <CalculatorView key={`${message.id}:${calc.updatedAt ?? 0}`} tool={tool} compact inChat initialState={calc.state}
         onStateChange={(state, result) => saveRoomCalc(message, state, result)}
         onInsert={(text) => insertToolText(text)}/>
@@ -1301,19 +1313,6 @@ export function ChatApp() {
     textarea.current?.focus();
   }
 
-  // The @medeula pill adds the mention at the start unless the message already has it. The list stays closed for that
-  // @, so the pill does not open it on an empty composer.
-  function addMedeulaMention() {
-    if (!question.toLowerCase().includes("@medeula")) {
-      const next = `@medeula ${question}`;
-      pendingCaret.current = next.length;
-      setQuestion(next);
-      setCaret(next.length);
-      setMentionDismissedAt(0);
-    }
-    textarea.current?.focus();
-  }
-
   function handleComposerChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const value = event.target.value;
     setQuestion(value);
@@ -1349,7 +1348,7 @@ export function ChatApp() {
     {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
     <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}>
       <div className="sidebar-head"><button type="button" className="head-mark" aria-label="Expand sidebar" title="Expand sidebar (⌘B / Ctrl+B)" tabIndex={sidebarCollapsed ? 0 : -1} aria-hidden={!sidebarCollapsed || undefined} onClick={toggleSidebarCollapsed}><MedeulaMark /><Icon name="panelLeft" size={18}/></button><a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><span>medeula<span className="brand-dot">.</span></span></a><button type="button" className="sidebar-toggle icon-button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button></div>
-      <button className="new-chat" onClick={newChat} disabled={busy}><Icon name="plus" size={17} /><span>New case</span></button>
+      <button className={`new-chat${activeId === null && calcView === null ? " active" : ""}`} aria-current={activeId === null && calcView === null ? "page" : undefined} onClick={newChat} disabled={busy}><Icon name="plus" size={17} /><span>New case</span></button>
       <SidebarCalculate active={calcView !== null && !isGroupRoom} onInsert={(text) => { insertToolText(text); setSidebarOpen(false); }}/>
       <button type="button" className="new-chat collapsed-cases" aria-label="Your cases" title="Your cases" tabIndex={sidebarCollapsed ? 0 : -1} aria-hidden={!sidebarCollapsed || undefined} onClick={() => { setCasesCollapsed(false); toggleSidebarCollapsed(); }}><Icon name="chat" size={17}/><span>Your cases</span></button>
       <div className="sidebar-scroll">
@@ -1370,7 +1369,7 @@ export function ChatApp() {
               const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
               return <div className={`history-item ${item.id === activeId && (calcView === null || isGroupRoom) ? "active" : ""}`} key={item.id}>
                 <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}</button>
-                <GroupMenu title={item.title} disabled={busy} unread={hasUnread} onMarkUnread={() => markGroupUnread(item.id)} onLeave={() => void handleLeaveGroup(item.id)} onCopyLink={() => handleCopyInvite(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>
+                <GroupMenu title={item.title} disabled={busy} unread={hasUnread} onMarkUnread={() => markGroupUnread(item.id)} onCopyLink={() => handleCopyInvite(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>
               </div>;
             })}
           </nav>}
@@ -1502,7 +1501,6 @@ export function ChatApp() {
               {option.kind === "medeula" && <small>Ask the AI</small>}
             </li>)}
           </ul>}
-          {isGroupRoom && <button type="button" className="mention-pill composer-mention" disabled={busy} onClick={addMedeulaMention}>@medeula</button>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
           <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={1} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
           <div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : question.trim() ? <button className="send-button send-appear" type="submit" disabled={!ready} aria-label="Send question"><Icon name="arrow" size={20}/></button> : null}</div>
@@ -1585,7 +1583,7 @@ function CaseMenu({ title, disabled, onRename, onDelete, label, pinned, onToggle
   </>;
 }
 
-function GroupMenu({ title, disabled, unread, onMarkUnread, onLeave, onCopyLink, label, pinned, onTogglePin }: { title: string; disabled: boolean; unread: boolean; onMarkUnread: () => void; onLeave: () => void; onCopyLink: () => Promise<boolean>; label?: string; pinned: boolean; onTogglePin: () => void }) {
+function GroupMenu({ title, disabled, unread, onMarkUnread, onLeave, onCopyLink, label, pinned, onTogglePin }: { title: string; disabled: boolean; unread: boolean; onMarkUnread: () => void; onLeave?: () => void; onCopyLink: () => Promise<boolean>; label?: string; pinned: boolean; onTogglePin: () => void }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -1603,7 +1601,7 @@ function GroupMenu({ title, disabled, unread, onMarkUnread, onLeave, onCopyLink,
       <button type="button" onClick={async () => { if (await onCopyLink()) { setCopied(true); window.setTimeout(() => { setCopied(false); setOpen(false); }, 1500); } else setOpen(false); }}><Icon name={copied ? "check" : "link"} size={14}/>{copied ? "Link copied!" : "Invite members"}</button>
       <button type="button" onClick={() => { setOpen(false); onTogglePin(); }}><Icon name="pin" size={14}/>{pinned ? "Unpin" : "Pin"}</button>
       <button type="button" disabled={unread} onClick={() => { setOpen(false); onMarkUnread(); }}><Icon name="chat" size={14}/>Mark as unread</button>
-      <button type="button" className="danger" onClick={() => { setOpen(false); onLeave(); }}><Icon name="logout" size={14}/>Leave group</button>
+      {onLeave && <button type="button" className="danger" onClick={() => { setOpen(false); onLeave(); }}><Icon name="logout" size={14}/>Leave group</button>}
     </div>}
   </div>;
 }

@@ -308,6 +308,7 @@ describe("Functions request boundary", () => {
       appendMessage: vi.fn(async (_user, _convId, msg) => ({ ...msg, seq: "0000000001000_0001_m", createdAt: 1000 })),
       updateMessage: vi.fn(async () => undefined),
       updateRoomCalc: vi.fn(async () => null),
+      deleteRoomCalc: vi.fn(async () => "missing" as const),
       updateFeedback: vi.fn(async () => true),
       renameConversation: vi.fn(async (_uid: string, id: string, title: string) => ({ ...sampleSummary, id, title, updatedAt: 3000 })),
       deleteConversation: vi.fn(async () => true),

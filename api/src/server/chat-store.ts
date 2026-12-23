@@ -83,6 +83,8 @@ export interface ChatStore {
   updateMessage(conversationId: string, seq: string, patch: UpdateMessagePatch): Promise<void>;
   /** Saves new inputs for a group calculator message. Null when the message is missing or is not a calculator. */
   updateRoomCalc(conversationId: string, seq: string, messageId: string, calc: Pick<RoomCalc, "state" | "result" | "updatedBy">): Promise<CloudMessage | null>;
+  /** Deletes a group calculator. Only the member who opened it, or the owner, may delete it. */
+  deleteRoomCalc(conversationId: string, seq: string, messageId: string, userId: string, isOwner: boolean): Promise<"deleted" | "forbidden" | "missing">;
   updateFeedback(
     userId: string,
     conversationId: string,
@@ -930,6 +932,17 @@ export function createAzureStorageChatStore(
       const updated: MessageRow = { ...existing, calcJson: JSON.stringify(next) };
       await msgTable.upsertEntity(updated, "Replace");
       return decodeMessage(updated);
+    },
+
+    async deleteRoomCalc(conversationId: string, seq: string, messageId: string, userId: string, isOwner: boolean): Promise<"deleted" | "forbidden" | "missing"> {
+      const msgTable = await provider.openTable(TABLES.messages);
+      if (!msgTable) return "missing";
+      const pk = safeKey(conversationId);
+      const existing = await findEntity<MessageRow>(msgTable, pk, seq);
+      if (!existing || existing.id !== messageId || !parseCalc(existing.calcJson)) return "missing";
+      if (!isOwner && existing.senderId !== userId) return "forbidden";
+      await msgTable.deleteEntity(pk, seq).catch(ignoreMissing);
+      return "deleted";
     },
 
     async updateFeedback(

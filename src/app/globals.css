@@ -1299,3 +1299,52 @@ html:not([data-theme="dark"]) .sidebar-scroll::-webkit-scrollbar-thumb { backgro
   .sidebar.collapsed > .new-chat, .sidebar.collapsed > .sidebar-calc .sidebar-calc-trigger { height: 41px; width: 40px; padding: 0 0 0 11.5px; justify-content: flex-start; }
   .sidebar.collapsed > .collapsed-cases, .sidebar > .collapsed-cases { height: 41px; padding: 0 0 0 11.5px; justify-content: flex-start; top: 160px; }
 }
+
+/* Owner badge in members bar */
+.member-chip small {
+  font-family: inherit; font-size: 10.5px; font-weight: 500; line-height: 1;
+  text-transform: none; letter-spacing: 0; color: var(--accent);
+  padding: 3px 7px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* Delete (×) on a group calculator card */
+.room-calc { position: relative; }
+.room-calc-delete { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.room-calc-delete:hover { background: var(--surface-hover); color: var(--ink); }
+
+/* No glow behind chats with messages; the empty start screen keeps it */
+html .main-panel:not(.is-empty-chat) { background: var(--paper); }
+
+/* Dark dotted background on the sign-in page and the empty start screen (dark theme) */
+html[data-theme="dark"] .landing-shell {
+  background-color: #0b0d12;
+  background-image: radial-gradient(circle, rgb(120 130 150 / 0.22) 1px, transparent 1.4px);
+  background-size: 14px 14px;
+}
+
+/* Same dotted background in light mode, on the light paper colour */
+html:not([data-theme="dark"]) .landing-shell {
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, rgb(70 76 90 / 0.16) 1px, transparent 1.4px);
+  background-size: 14px 14px;
+}
+
+/* Light theme sidebar in the grey of the empty-screen dots */
+html:not([data-theme="dark"]) .sidebar { background: #e1e2e4; }
+
+/* New case stays selected while the new case is open, until it is saved to Your cases */
+.new-chat.active, .new-chat.active:hover { background: var(--surface-active); color: var(--ink); }
+.new-chat.active svg { color: var(--ink); }
+
+/* Sidebar Tools never shows as selected (hover only) */
+.sidebar-calc-trigger[aria-expanded="true"]:not(:hover) { background: none; }
+
+/* Chat panel: the dot grid is its own layer so it can fade out smoothly when a chat starts */
+html[data-theme="dark"] .main-panel, html[data-theme="dark"] .main-panel.is-empty-chat { background: #0b0d12; }
+html:not([data-theme="dark"]) .main-panel, html:not([data-theme="dark"]) .main-panel.is-empty-chat { background: var(--paper); }
+.main-panel { position: relative; }
+.main-panel::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: radial-gradient(circle, rgb(70 76 90 / 0.16) 1px, transparent 1.4px); background-size: 14px 14px; opacity: 0; transition: opacity 1.8s cubic-bezier(.4, 0, .2, 1); }
+html[data-theme="dark"] .main-panel::before { background-image: radial-gradient(circle, rgb(120 130 150 / 0.22) 1px, transparent 1.4px); }
+.main-panel.is-empty-chat::before { opacity: 1; transition-duration: .4s; }
+.particle-field { transition: opacity 1.8s cubic-bezier(.4, 0, .2, 1); }
