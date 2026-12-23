@@ -193,7 +193,7 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/track", (route) => route.fulfill({ status: 204 }));
 });
 
-test("direct chat has a simple icon-only header", async ({ page }) => {
+test("direct chat has a full-width header with accessible group and theme actions", async ({ page }) => {
   await page.route("**/api/conversations", (route) => route.fulfill({ json: { available: true, conversations: [], viewerId: "test-viewer" } }));
   await page.goto("/");
   await signIn(page);
@@ -202,17 +202,18 @@ test("direct chat has a simple icon-only header", async ({ page }) => {
   await expect(topbar).not.toContainText("New case");
   const bar = await topbar.boundingBox();
   const main = await page.locator(".main-panel").boundingBox();
-  expect(bar!.width).toBeLessThan(main!.width);
+  expect(bar!.width).toBeCloseTo(main!.width, 0);
+  expect(bar!.x).toBeCloseTo(main!.x, 0);
   for (const name of [/Switch to (light|dark) mode/]) {
     const button = topbar.getByRole("button", { name });
     await expect(button).toBeVisible();
     await expect(button).toHaveText("");
   }
-  await topbar.getByRole("button", { name: "Study group" }).click();
+  await topbar.getByRole("button", { name: "Create study group" }).click();
   await expect(page.getByPlaceholder("Study group name...")).toBeVisible();
 });
 
-test("the completed tools menu is a text tab on the left of the header", async ({ page }) => {
+test("the completed tools menu opens from the chat's tools row", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("medeula.chatCalculators.v1", JSON.stringify({
       new: [{ id: "calc-test", toolId: "bmi-bsa", state: { w: "70", h: "170" }, afterId: null, at: 1, result: "BMI 24.2 kg/m²" }]
@@ -223,7 +224,7 @@ test("the completed tools menu is a text tab on the left of the header", async (
   const button = page.getByRole("button", { name: "Tools used (1)" });
   await expect(button).toContainText("Tools used");
   await expect(page.locator(".tools-used-row").getByRole("button", { name: "Tools used (1)" })).toBeVisible();
-  await expect(button.locator("svg")).toHaveCount(0);
+  await expect(button.locator("svg")).toHaveCount(1);
   await button.click();
   const menu = page.getByRole("dialog", { name: "Tools used in this conversation" });
   await expect(menu).toBeVisible();
@@ -283,7 +284,7 @@ for (const mode of ["reduced motion", "unsupported browser"] as const) {
   });
 }
 
-test("the greeting keeps the requested two lines on landing and chat screens", async ({ page }) => {
+test("the greeting stays within its heading and separates its lines on landing and chat screens", async ({ page }) => {
   await page.goto("/");
   for (const screen of ["landing", "chat"]) {
     if (screen === "chat") await signIn(page);
@@ -291,7 +292,7 @@ test("the greeting keeps the requested two lines on landing and chat screens", a
       await page.setViewportSize({ width, height: 800 });
       const heading = page.getByRole("heading", { name: "Hey Doc, What's on your clinical radar?" });
       const firstLine = heading.locator(".greeting-first-line");
-      await expect(firstLine).toHaveText("Hey Doc, What's on your");
+      await expect(firstLine).toHaveText(screen === "landing" ? "Hey Doc, What's on your" : "Hey Doc,");
       const [headingBox, firstBox, secondBox] = await Promise.all([
         heading.boundingBox(), firstLine.boundingBox(), heading.locator("em").boundingBox()
       ]);
@@ -323,7 +324,7 @@ test("requires Google sign-in on the landing page before entering the app, persi
 
   await signIn(page);
   await expect(page.locator(".account-trigger")).toBeVisible();
-  await expect(page.getByLabel("Saved conversations")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Your cases", exact: true })).toBeVisible();
   await expect(page.getByText("GPT-6 Luna")).toHaveCount(0);
   await expect(page.getByText("FOLLOW YOUR CURIOSITY")).toHaveCount(0);
   await expect(page.getByText("For learning, not medical decisions.", { exact: false })).toHaveCount(0);
@@ -464,7 +465,7 @@ test("Only books controls whether direct requests include the web", async ({ pag
     await page.getByLabel("Your medical book question").fill(`Question ${index + 1}`);
     await page.getByRole("button", { name: "Send question" }).click();
     await expect.poll(() => modes.length).toBe(index + 1);
-    await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+    await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   }
   expect(modes).toEqual([true, false, true]);
 });
@@ -503,7 +504,8 @@ test("book-only chat has citations and browser history, and can be cleared", asy
   await page.getByRole("button", { name: "Case options" }).click();
   await page.getByRole("button", { name: "Clear history" }).click();
   await page.reload();
-  await expect(page.getByText("Your conversations will live here.", { exact: false })).toBeVisible();
+  await expect(page.getByLabel("Saved conversations").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Hey Doc, What's on your clinical radar?" })).toBeVisible();
 });
 
 test("saved conversation titles remain usable without chat icons on mobile", async ({ page }) => {
@@ -592,7 +594,7 @@ for (const warning of [undefined, "Web research is unavailable. This answer uses
     }
     await page.getByLabel("Your medical book question").fill("Explain the first point");
     await page.getByRole("button", { name: "Send question" }).click();
-    await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+    await expect(page.getByLabel("Your medical book question")).toBeEnabled();
     expect(requests[1].history).toEqual([
       { role: "user", content: "Explain the topic", includeWeb: true },
       ...(warning ? [] : [{ role: "assistant", content: text, includeWeb: true }])
@@ -824,12 +826,12 @@ test("thread follow-ups retain book context after reload but new conversations r
   await page.getByRole("checkbox", { name: "Only books" }).uncheck();
   await page.getByLabel("Your medical book question").fill("Explain headache in a child");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   await page.reload();
   await expect(page.getByRole("button", { name: /Reference B1: Clinical Medicine/ }).first()).toBeVisible();
   await page.getByLabel("Your medical book question").fill("Explain the second point");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   expect(requests[1].history).toEqual([
     { role: "user", content: "Explain headache in a child", includeWeb: true },
     { role: "assistant", content: "This is a supported book explanation of headache. [B1]", includeWeb: false }
@@ -838,7 +840,7 @@ test("thread follow-ups retain book context after reload but new conversations r
   await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("Explain hypertension");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   expect(requests[2].history).toEqual([]);
 });
 
@@ -861,12 +863,12 @@ test("a failed web section is visible while completed books remain available to 
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Web research failed. This section is unverified.")).toBeVisible();
   await expect(page.getByRole("button", { name: /Reference B1: Clinical Medicine/ }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   await page.reload();
   await expect(page.getByRole("button", { name: /Reference B1: Clinical Medicine/ }).first()).toBeVisible();
   await page.getByLabel("Your medical book question").fill("Explain the second point");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   expect(requests[1].history).toEqual([
     { role: "user", content: "Headache", includeWeb: true },
     { role: "assistant", content: "This is a supported book explanation of headache. [B1]", includeWeb: false }
@@ -885,7 +887,7 @@ test("interrupted combined responses stay incomplete and retain their source-ava
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "before the answer finished" })).toBeVisible();
   await expect(page.locator(".section-notice.error")).toContainText("Web research unavailable; using books only.");
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
 });
 
 test("mobile layout keeps the composer accessible and navigation usable", async ({ page }) => {
@@ -903,15 +905,15 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
   await page.unroute("**/api/health");
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Study group", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await expect(page.getByRole("button", { name: "Create study group", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("Local integration");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Local Functions streaming is working.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /Reference B1: Local mock book/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Reference W1: Mock website/ })).toBeVisible();
   await expect(page.locator(".answer-section")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   await page.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(page.getByText("Thanks for the feedback.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Helpful", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -922,13 +924,13 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
 test("stopping a real cross-origin stream leaves the UI usable", async ({ page }) => {
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Study group", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "New conversation", exact: false }).click();
+  await expect(page.getByRole("button", { name: "Create study group", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("slow");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByText("Local Functions streaming is working.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Stop response" }).click();
-  await expect(page.getByRole("button", { name: "Send question" })).toBeVisible();
+  await expect(page.getByLabel("Your medical book question")).toBeEnabled();
   await page.reload();
   await expect(page.getByLabel("Your medical book question")).toBeEnabled();
 });

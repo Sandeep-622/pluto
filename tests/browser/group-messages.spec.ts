@@ -6,7 +6,7 @@ import { APP, installGoogleStub, makeTestJwt, newRoomState, serveRoomApi, signIn
 
 /*
  * Study group messages: the viewer's own messages sit on the right, other members on the left with an avatar, and
- * Medeula's answers sit in a tinted panel. Set SCREENSHOT_DIR to save PNGs of the group at phone and desktop sizes.
+ * Medeula's answers use plain text. Set SCREENSHOT_DIR to save PNGs of the group at phone and desktop sizes.
  */
 
 // Priya's picture is an inline SVG, so the test needs no network access.
@@ -14,8 +14,8 @@ const PRIYA_PICTURE = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http
 
 // Computed colours from the theme tokens in globals.css.
 const colors = {
-  light: { own: "rgb(42, 100, 240)", member: "rgb(255, 255, 255)", medeula: "rgb(230, 236, 248)" },
-  dark: { own: "rgb(49, 105, 232)", member: "rgb(27, 30, 37)", medeula: "rgb(35, 45, 66)" }
+  light: { own: "color(srgb 0.820549 0.872314 1)", ownText: "rgb(11, 13, 18)", member: "rgb(255, 255, 255)" },
+  dark: { own: "color(srgb 0.135216 0.194431 0.333176)", ownText: "rgb(232, 234, 239)", member: "rgb(27, 30, 37)" }
 } as const;
 
 const plain = { includeWeb: false, sections: [], status: "complete" as const };
@@ -84,9 +84,9 @@ async function expectLayout(page: Page, theme: keyof typeof colors) {
   await expect(page.locator(".room-message-medeula")).toHaveCount(1);
   await expect(page.locator(".room-message-medeula .answer-byline")).toContainText("Medeula");
 
-  // The viewer's messages: accent fill with white text, and no avatar.
+  // The viewer's messages: accent-tinted fill with theme text, and no avatar.
   await expect(mine.first().locator(".room-message-bubble")).toHaveCSS("background-color", colors[theme].own);
-  await expect(mine.first().locator(".room-message-bubble p")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(mine.first().locator(".room-message-bubble p")).toHaveCSS("color", colors[theme].ownText);
   await expect(mine.first().locator(".room-avatar")).toHaveCount(0);
 
   // Your bubbles sit flush with the right edge of the message list; a member's avatar sits flush with the left edge.
@@ -103,15 +103,15 @@ async function expectLayout(page: Page, theme: keyof typeof colors) {
   await expect.poll(() => pictureAvatar.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(members.filter({ hasText: "Ravi Kumar" }).locator(".room-avatar")).toHaveText("RK");
 
-  // Medeula's answer: a tinted panel with an accent edge.
-  await expect(page.locator(".room-message-medeula")).toHaveCSS("background-color", colors[theme].medeula);
+  await expect(page.locator(".room-message-medeula")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator(".room-message-medeula")).toHaveCSS("border-left-width", "0px");
 
   // Nothing overflows the viewport sideways.
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBe(0);
 }
 
-test("desktop: your messages on the right, members on the left, Medeula's answer in a tinted panel", async ({ browser }) => {
+test("desktop: your messages on the right, members on the left, Medeula's answer as plain text", async ({ browser }) => {
   const { context, page } = await openGroup(browser, { viewport: { width: 1280, height: 800 } });
   try {
     await expectLayout(page, "light");

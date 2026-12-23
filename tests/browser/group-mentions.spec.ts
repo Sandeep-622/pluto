@@ -141,7 +141,7 @@ test("a picked member is sent by ID and highlighted; a name typed by hand is not
 
     const mine = page.locator(".room-message-mine");
     await expect(mine.locator(".mention-highlight")).toHaveText("@Priya Sharma");
-    await expect(mine.locator(".mention-highlight")).toHaveCSS("background-color", "rgb(31, 70, 166)");
+    await expect(mine.locator(".mention-highlight")).toHaveCSS("background-color", "color(srgb 0.184314 0.419608 1 / 0.3)");
 
     // Typed by hand: the name matches a member, but nothing was picked, so nothing is mentioned. The composer is
     // disabled while the server answers the first send, which drops focus, so click back in before typing.
