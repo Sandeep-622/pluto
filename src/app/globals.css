@@ -1348,3 +1348,7 @@ html:not([data-theme="dark"]) .main-panel, html:not([data-theme="dark"]) .main-p
 html[data-theme="dark"] .main-panel::before { background-image: radial-gradient(circle, rgb(120 130 150 / 0.22) 1px, transparent 1.4px); }
 .main-panel.is-empty-chat::before { opacity: 1; transition-duration: .4s; }
 .particle-field { transition: opacity 1.8s cubic-bezier(.4, 0, .2, 1); }
+
+/* Clearer sidebar selection: grey, background only */
+html:not([data-theme="dark"]) .sidebar .history-item.active, html:not([data-theme="dark"]) .new-chat.active, html:not([data-theme="dark"]) .new-chat.active:hover { background: #c9cbd0; }
+html[data-theme="dark"] .sidebar .history-item.active, html[data-theme="dark"] .new-chat.active, html[data-theme="dark"] .new-chat.active:hover { background: rgb(255 255 255 / 0.12); }
