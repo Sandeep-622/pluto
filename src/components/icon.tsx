@@ -2,6 +2,9 @@ import type { CSSProperties } from "react";
 
 const paths = {
   plus: "M12 5v14M5 12h14",
+  edit: "M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z",
+  pin: "M12 17v5M8.5 3h7l-1 6 3.5 3.5v1.5h-12V12.5L9.5 9l-1-6Z",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
   arrow: "M12 19V5M5 12l7-7 7 7",
   book: "M12 5c-3-2-7-2-10-1v15c3-1 7-1 10 1m0-15c3-2 7-2 10-1v15c-3-1-7-1-10 1V5Z",
   globe: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z",
@@ -28,6 +31,14 @@ const paths = {
 } as const;
 
 export function Icon({ name, size = 20, style }: { name: keyof typeof paths; size?: number; style?: CSSProperties }) {
+  if (name === "calculator") return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" style={style}>
+    <rect x="4.5" y="2.5" width="15" height="19" rx="4" stroke="currentColor" strokeWidth="1.6"/>
+    <rect x="7.5" y="5.5" width="9" height="4" rx="1.4" fill="currentColor" opacity=".9"/>
+    <circle cx="8.75" cy="13.25" r="1.05" fill="currentColor"/><circle cx="12" cy="13.25" r="1.05" fill="currentColor"/><circle cx="15.25" cy="13.25" r="1.05" fill="currentColor"/>
+    <circle cx="8.75" cy="17" r="1.05" fill="currentColor"/><circle cx="12" cy="17" r="1.05" fill="currentColor"/>
+    <rect x="14.2" y="15.95" width="2.1" height="2.1" rx=".7" fill="currentColor" opacity=".55"/>
+  </svg>;
+  if (name === "more") return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={style}><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>;
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={style}><path d={paths[name]} /></svg>;
 }
 

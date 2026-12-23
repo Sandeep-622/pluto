@@ -18,11 +18,16 @@ type RoomMembersPanelProps = {
   onRemove: (member: RoomMember) => void;
   onUnblock: (block: RoomBlock) => void;
   onLeave: () => void;
+  /** Copies the group invite link. */
+  onCopyLink?: () => void;
+  linkCopied?: boolean;
+  /** True while the bar animates out after closing. */
+  closing?: boolean;
 };
 
-export function RoomMembersPanel({ members, removed, viewerIsOwner, busyUserId, notice, error, panelRef, onRemove, onUnblock, onLeave }: RoomMembersPanelProps) {
+export function RoomMembersPanel({ members, removed, viewerIsOwner, busyUserId, notice, error, panelRef, onRemove, onUnblock, onLeave, onCopyLink, linkCopied = false, closing = false }: RoomMembersPanelProps) {
   return (
-    <div className="room-members-bar" ref={panelRef} tabIndex={-1}>
+    <div className={`room-members-bar${closing ? " closing" : ""}`} ref={panelRef} tabIndex={-1} aria-hidden={closing || undefined}>
       <div className="room-members-main">
         <ul className="room-members-list" aria-label="Study group members">
           {members.length === 0 ? <li className="muted">Loading members...</li> : members.map((member) => (
@@ -67,7 +72,10 @@ export function RoomMembersPanel({ members, removed, viewerIsOwner, busyUserId, 
         {notice ? <p className="room-members-status" role="status">{notice}</p> : null}
         {error ? <p className="room-members-error" role="alert">{error}</p> : null}
       </div>
-      <button type="button" className="room-leave-btn" onClick={onLeave}>Leave group</button>
+      <div className="room-members-actions">
+        {onCopyLink ? <button type="button" className="room-copy-link-btn" onClick={onCopyLink}>{linkCopied ? "Link copied!" : "Invite members"}</button> : null}
+        <button type="button" className="room-leave-btn" onClick={onLeave}>Leave group</button>
+      </div>
     </div>
   );
 }

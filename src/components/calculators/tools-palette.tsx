@@ -113,7 +113,7 @@ export function ToolsPalette({ onClose, onInsert }: { onClose: () => void; onIns
           {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "active" : ""} onClick={() => { setTab(id); setActive(0); if (page.step === "tool") back(); input.current?.focus(); }}>{label}</button>)}
         </div>}
       </div>
-      <div className="tools-palette-list" ref={list}>
+      <div className={`tools-palette-list${tool ? " has-tool" : ""}`} ref={list}>
         {tool ? <CalculatorView key={tool.id} tool={tool} onInsert={onInsert ? (text) => { onInsert(text); onClose(); } : undefined}/> : <>
           {rows.length === 0 && <p className="tools-palette-empty">No tools match “{query}”.</p>}
           {sections.filter((s) => s.rows.length).map((s) => <section key={s.title}>

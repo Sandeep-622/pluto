@@ -124,23 +124,6 @@ test("an empty @ lists every other member, then Medeula; arrow keys wrap, and Es
   }
 });
 
-test("the @medeula pill puts the mention first and does not open the list", async ({ browser }) => {
-  const { context, page, state } = await openGroup(browser, { viewport: DESKTOP });
-  try {
-    const composer = page.getByLabel(COMPOSER);
-    await composer.click();
-    await page.keyboard.type("what is CPAP");
-
-    await page.getByRole("button", { name: "@medeula" }).click();
-    await expect(composer).toHaveValue("@medeula what is CPAP");
-    await expect(composer).toBeFocused();
-    await expect(page.getByRole("listbox", { name: PICKER })).toHaveCount(0);
-    expect(state.sent).toEqual([]);
-  } finally {
-    await context.close();
-  }
-});
-
 test("a picked member is sent by ID and highlighted; a name typed by hand is not", async ({ browser }) => {
   const { context, page, state } = await openGroup(browser, { viewport: DESKTOP });
   try {

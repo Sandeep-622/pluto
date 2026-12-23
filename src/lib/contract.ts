@@ -334,6 +334,11 @@ export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
     message: cloudMessageSchema
   }),
   z.object({
+    type: z.literal("message.deleted"),
+    roomId: trackingIdSchema,
+    messageId: z.string().min(1).max(100)
+  }),
+  z.object({
     type: z.literal("bot.delta"),
     roomId: trackingIdSchema,
     messageId: z.string().min(1).max(100),
