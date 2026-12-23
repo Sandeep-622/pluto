@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { startTestHost } from "../api/scripts/test-runtime.mjs";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+
+const sharp = createRequire(new URL("../api/package.json", import.meta.url))("sharp");
 
 const host = await startTestHost();
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void host.stop(); });
@@ -61,7 +65,69 @@ if (process.argv.includes("--serve")) {
     assert.equal(feedbackRes.status, 200);
     assert.equal((await feedbackRes.json()).feedback, "helpful");
 
-    console.log(JSON.stringify({ host: "Core Tools v4", health: "passed", cors: "passed", invalidInput: "passed", incrementalStreaming: "passed", protectedBookAssets: "passed", feedback: "passed", disconnectAbortsGeneration: cancellationPropagated, azureCalls: 0 }));
+    const caseHeaders = { origin, authorization: "Bearer test-google-token", "content-type": "application/json" };
+    const caseRequest = async (path, body, token = "test-google-token") => {
+      const response = await fetch(`${base}/cases${path}`, {
+        method: body === undefined ? "GET" : "POST", headers: { ...caseHeaders, authorization: `Bearer ${token}` },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) })
+      });
+      assert.equal(response.status < 300, true, `Case HTTP ${response.status}: ${path}`);
+      return response.json();
+    };
+    assert.equal((await fetch(`${base}/cases`, { headers: { origin } })).status, 401);
+    const id = randomUUID();
+    await caseRequest("", { requestId: id, originalOcrConsent: true, lawfulUpload: true });
+    const image = await sharp({ create: { width: 80, height: 100, channels: 3, background: "white" } }).png().toBuffer();
+    const fileId = randomUUID();
+    const preview = await fetch(`${base}/cases/${id}/redaction/${fileId}`, { method: "PUT", headers: { ...caseHeaders, "content-type": "application/octet-stream" }, body: image });
+    assert.equal(preview.status, 200);
+    assert.equal((await preview.json()).preview.pages.length, 1);
+    assert.equal((await fetch(`${base}/cases/${id}/files/${fileId}`, { headers: caseHeaders })).status, 404);
+    const upload = await fetch(`${base}/cases/${id}/files/${fileId}?redactionConfirmed=true`, { method: "PUT", headers: { ...caseHeaders, "content-type": "application/octet-stream" }, body: image });
+    assert.equal(upload.status, 200);
+    const waitCase = async (status) => {
+      for (let i = 0; i < 120; i++) {
+        const { case: view } = await caseRequest(`/${id}`);
+        if (view.summary.status === status) return view;
+        assert.ok(!["failed", "incomplete"].includes(view.summary.status), view.summary.notice);
+        await delay(500);
+      }
+      assert.fail(`Case queue did not reach ${status}`);
+    };
+    const ocrRequestId = randomUUID();
+    await caseRequest(`/${id}/ocr`, { requestId: ocrRequestId });
+    await caseRequest(`/${id}/ocr`, { requestId: ocrRequestId });
+    const reviewed = await waitCase("review");
+    await caseRequest(`/${id}/confirm`, { requestId: randomUUID(), checkedAllPages: true, pages: reviewed.ocr.map(({ id: pageId, text }) => ({ id: pageId, text })) });
+    const planned = await waitCase("query-review");
+    assert.equal((await host.events()).filter((e) => e === "case-web").length, 0);
+    await caseRequest(`/${id}/analyze`, { requestId: randomUUID(), approved: true, query: planned.plan.webQuery, question: "" });
+    const completed = await waitCase("complete");
+    assert.equal(completed.reports.length, 1);
+    assert.equal(completed.reports[0].inputTokens, 600);
+    assert.equal(completed.reports[0].outputTokens, 450);
+    assert.equal(completed.reports[0].searches, 1);
+    assert.equal(completed.reports[0].evidence.find((item) => item.kind === "web").contentKind, "search-summary");
+    assert.equal((await fetch(`${base}/cases/${id}`, { headers: { ...caseHeaders, authorization: "Bearer case-outsider-token" } })).status, 403);
+    assert.equal((await fetch(`${base}/cases/${id}?review=true`, { headers: { ...caseHeaders, authorization: "Bearer case-reviewer-token" } })).status, 403);
+    await caseRequest(`/${id}/share`, { scope: "review", enabled: true, deidentified: true });
+    assert.equal((await caseRequest(`/${id}?review=true`, undefined, "case-reviewer-token")).case.reports.length, 1);
+    const source = await fetch(`${base}/cases/${id}/files/${fileId}`, { headers: caseHeaders });
+    assert.equal(source.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(Buffer.from(await source.arrayBuffer()), image);
+    await caseRequest(`/${id}/share`, { scope: "review", enabled: false, deidentified: true });
+    assert.equal((await fetch(`${base}/cases/${id}?review=true`, { headers: { ...caseHeaders, authorization: "Bearer case-reviewer-token" } })).status, 403);
+    assert.equal((await fetch(`${base}/cases/${id}`, { method: "DELETE", headers: caseHeaders })).status, 204);
+    assert.equal((await fetch(`${base}/cases/${id}/files/${fileId}`, { headers: caseHeaders })).status, 404);
+    const events = await host.events();
+    assert.equal(events.filter((e) => e === "case-ocr").length, 2);
+    assert.equal(events.filter((e) => e === "case-web").length, 1);
+    assert.equal(events.filter((e) => e === "case-model-plan").length, 1);
+    assert.equal(events.filter((e) => e === "case-model-report").length, 1);
+    console.log(JSON.stringify({ host: "Core Tools v4", health: "passed", cors: "passed", invalidInput: "passed", incrementalStreaming: "passed", protectedBookAssets: "passed", feedback: "passed", caseQueueBlobTableWorker: "passed", caseConsentRevocation: "passed", disconnectAbortsGeneration: cancellationPropagated, azureCalls: 0 }));
     if (!cancellationPropagated) console.warn("The local Functions transport did not propagate a client disconnect; server work remains bounded by its deadline.");
+  } catch (error) {
+    console.error(host.logs());
+    throw error;
   } finally { await host.stop(); }
 }

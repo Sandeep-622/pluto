@@ -44,6 +44,9 @@ import { Onboarding } from "./onboarding";
 import { RoomMembersPanel, canRemoveMember } from "./room-members-panel";
 import { RoomAvatar, RoomMessage, roomMessageKind } from "./room-message";
 import { ThemeToggle } from "./theme-toggle";
+import { DocumentMessage } from "./document-message";
+import { caseApiPath, caseCapabilities, caseFetch, mutateCase } from "@/lib/cases-api";
+import { caseLimits } from "@/lib/cases-contract";
 
 export function isNearBottom(
   el: Pick<HTMLElement, "scrollHeight" | "scrollTop" | "clientHeight">,
@@ -141,6 +144,21 @@ export function ChatApp() {
     if (ready) document.documentElement.removeAttribute("data-session");
   }, [ready]);
   const [question, setQuestion] = useState("");
+  const [documentFile, setDocumentFile] = useState<File | null>(null);
+  const [documentEnabled, setDocumentEnabled] = useState(false);
+  const [documentAvailability, setDocumentAvailability] = useState("Checking document processing availability.");
+  const [uploadingDocumentId, setUploadingDocumentId] = useState<string>();
+  const documentInput = useRef<HTMLInputElement>(null);
+  const documentAttached = useRef(false);
+  const [processingDocumentIds, setProcessingDocumentIds] = useState<string[]>([]);
+  const [documentStatusRefresh, setDocumentStatusRefresh] = useState(0);
+  const [stopping, setStopping] = useState(false);
+  const handleDocumentProcessingChange = useCallback((id: string, processing: boolean) => {
+    setProcessingDocumentIds((ids) => {
+      if (processing) return ids.includes(id) ? ids : [...ids, id];
+      return ids.includes(id) ? ids.filter((value) => value !== id) : ids;
+    });
+  }, []);
   // The @mention list in group rooms: the caret, the highlighted option, and the @ the user closed with Escape or a pick.
   const [caret, setCaret] = useState(0);
   const [mentionIndex, setMentionIndex] = useState(0);
@@ -150,7 +168,8 @@ export function ChatApp() {
   // Where the caret goes once a pick has put its text into the composer.
   const pendingCaret = useRef<number | null>(null);
   const [includeWeb, setIncludeWeb] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [requestBusy, setBusy] = useState(false);
+  const busy = requestBusy || processingDocumentIds.length > 0 || stopping;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   /** null = chat; "@<specialty id>" = specialty list; otherwise an open calculator id. */
   const [calcView, setCalcView] = useState<string | null>(null);
@@ -236,7 +255,7 @@ export function ChatApp() {
     setMemberNotice("");
     setMemberError("");
     setError("You no longer have access to this study group.");
-  }, []);
+  }, [setError]);
   const [inviteCopied, setInviteCopied] = useState(false);
   // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
   const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
@@ -249,6 +268,14 @@ export function ChatApp() {
   const sending = useRef(false);
   const historyWritable = useRef(true);
   const cloudLoadedIds = useRef<Set<string>>(new Set());
+  const deletedCaseIds = useRef(new Set<string>());
+  const forgetDeletedCases = useCallback((ids: string[]) => {
+    if (!ids.length) return;
+    for (const id of ids) deletedCaseIds.current.add(id);
+    setConversations((items) => items.map((item) => ({
+      ...item, messages: item.messages.filter((message) => !message.caseReference || !deletedCaseIds.current.has(message.caseReference.id))
+    })));
+  }, []);
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
   const [unseenBelowCount, setUnseenBelowCount] = useState(0);
@@ -336,6 +363,24 @@ export function ChatApp() {
   // First sign-in only: decide whether the one-time profile cards are needed. Any failure fails open.
   const authToken = auth?.token;
   const authEmail = auth?.email;
+  useEffect(() => {
+    setDocumentFile(null);
+    if (documentAttached.current) { setQuestion(""); documentAttached.current = false; }
+  }, [authToken, activeId]);
+  useEffect(() => {
+    setDocumentEnabled(false);
+    if (!authToken) return;
+    const controller = new AbortController();
+    caseCapabilities(authToken, controller.signal).then((caps) => {
+      if (!controller.signal.aborted) {
+        setDocumentEnabled(caps.enabled);
+        setDocumentAvailability(caps.enabled ? "" : "Document processing is currently paused.");
+      }
+    }).catch((failure: unknown) => {
+      if (!controller.signal.aborted) setDocumentAvailability(failure instanceof Error ? failure.message : "Document upload availability could not be checked.");
+    });
+    return () => controller.abort();
+  }, [authToken]);
   useEffect(() => {
     if (!authToken || !authEmail) return;
     if (readCachedProfile(authEmail)) { setProfileStatus("done"); return; }
@@ -451,12 +496,13 @@ export function ChatApp() {
         return;
       }
       cloudLoadedIds.current.add(activeId);
-      const loaded = page.messages.map(toLocalMessage);
+      forgetDeletedCases(page.deletedCaseIds ?? []);
+      const loaded = page.messages.map(toLocalMessage).filter((message) => !message.caseReference || !deletedCaseIds.current.has(message.caseReference.id));
       setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: loaded } : item));
       setIncludeWeb(loaded.findLast((message) => message.role === "user")?.includeWeb ?? true);
     });
     return () => { controller.abort(); };
-  }, [cloudAvailable, authToken, activeId, busy, endRoomAccess]);
+  }, [cloudAvailable, authToken, activeId, busy, endRoomAccess, forgetDeletedCases]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const conversation = conversations.find((item) => item.id === activeId);
@@ -464,6 +510,7 @@ export function ChatApp() {
   const viewerIsOwner = conversation?.role === "owner";
   const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
+  const hasCaseCards = messages.some((message) => Boolean(message.caseReference));
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
   const hasLoadingMessage = messages.some((message) => message.status === "loading");
   const lastSeqRef = useRef<string | undefined>(lastSeq);
@@ -482,18 +529,21 @@ export function ChatApp() {
     if (signal?.aborted) return;
     if (!page) {
       // A failed catch-up is either a network blip or a removal. Only the room list can tell them apart.
-      const revoked = await isRoomRevoked(authToken, roomId, signal);
-      if (revoked && !signal?.aborted) endRoomAccess(roomId);
+      if (groupRoomIds.current.has(roomId)) {
+        const revoked = await isRoomRevoked(authToken, roomId, signal);
+        if (revoked && !signal?.aborted) endRoomAccess(roomId);
+      }
       return;
     }
+    forgetDeletedCases(page.deletedCaseIds ?? []);
     if (page.messages.length === 0) return;
-    const incoming = page.messages.map(toLocalMessage);
+    const incoming = page.messages.map(toLocalMessage).filter((message) => !message.caseReference || !deletedCaseIds.current.has(message.caseReference.id));
     setConversations((items) =>
       items.map((item) =>
         item.id === roomId ? { ...item, messages: mergeRoomMessages(item.messages, incoming) } : item
       )
     );
-  }, [authToken, endRoomAccess]);
+  }, [authToken, endRoomAccess, forgetDeletedCases]);
 
   // Web PubSub WebSocket push for active group room, with one-shot catch-up on reconnect.
   useEffect(() => {
@@ -512,10 +562,13 @@ export function ChatApp() {
           if (event.roomId !== activeId) return;
           if (event.type === "message.deleted") {
             setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: item.messages.filter((message) => message.id !== event.messageId) } : item));
+          } else if (event.type === "case.deleted") {
+            forgetDeletedCases([event.caseId]);
           } else if (event.type === "message.updated") {
             const incoming = toLocalMessage(event.message);
             setConversations((items) => items.map((item) => item.id === activeId ? { ...item, messages: item.messages.map((message) => message.id === incoming.id ? keepOwnCalcRevision(message, incoming, viewerIdRef.current) : message) } : item));
           } else if (event.type === "message.created") {
+            if (event.message.caseReference && deletedCaseIds.current.has(event.message.caseReference.id)) return;
             const incoming = toLocalMessage(event.message);
             setConversations((items) =>
               items.map((item) =>
@@ -571,11 +624,11 @@ export function ChatApp() {
       controller.abort();
       disconnect?.();
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess, catchUpRoomMessages]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, endRoomAccess, catchUpRoomMessages, forgetDeletedCases]);
 
-  // One-shot catch-up for group rooms when returning to a visible tab (no periodic polling).
+  // One-shot catch-up for groups and direct case cards when returning to a visible tab.
   useEffect(() => {
-    if (!cloudAvailable || !authToken || !activeId || !isGroupRoom || busy) return;
+    if (!cloudAvailable || !authToken || !activeId || (!isGroupRoom && !hasCaseCards) || busy) return;
     const controller = new AbortController();
     const onVisible = () => {
       if (document.visibilityState === "visible") void catchUpRoomMessages(activeId, controller.signal);
@@ -585,7 +638,7 @@ export function ChatApp() {
       controller.abort();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [cloudAvailable, authToken, activeId, isGroupRoom, busy, catchUpRoomMessages]);
+  }, [cloudAvailable, authToken, activeId, isGroupRoom, hasCaseCards, busy, catchUpRoomMessages]);
 
   // Mark active study group as read and persist seen timestamps for unread indicators.
   const activeUpdatedAt = conversation?.updatedAt;
@@ -974,6 +1027,7 @@ export function ChatApp() {
     try { localStorage.removeItem(viewerIdStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
     cloudLoadedIds.current.clear();
+    deletedCaseIds.current.clear();
     setCloudAvailable(false);
     setViewerId(null);
     setPendingImport([]);
@@ -1113,9 +1167,61 @@ export function ChatApp() {
     membersPanel.current?.focus();
   }
 
+  async function sendDocument(text: string) {
+    if (!documentFile || !documentEnabled || !cloudAvailable || isGroupRoom || !isAuthSessionValid(auth)) {
+      setError("Attach a document in New case while document processing is available.");
+      return;
+    }
+    const file = documentFile, token = auth.token;
+    const id = activeId ?? crypto.randomUUID(), caseId = crypto.randomUUID();
+    const controller = new AbortController();
+    sending.current = true; abort.current = controller;
+    setBusy(true); setError(""); setUploadingDocumentId(caseId);
+    setQuestion(""); setDocumentFile(null); documentAttached.current = false;
+    try {
+      await mutateCase(token, "chat", "", {
+        requestId: caseId, conversationId: id, question: text,
+        processingConsent: true, lawfulUpload: true, includeWeb: useWeb
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      const neutral: Message = { id: caseId, role: "user", text: "Document question", includeWeb: useWeb, sections: [], status: "complete", caseReference: { id: caseId, extractedTextOnly: true } };
+      cloudLoadedIds.current.add(id);
+      setConversations((items) => {
+        const existing = items.find((item) => item.id === id);
+        const updated: Conversation = { ...existing, id, type: "direct", title: existing?.title ?? "Document conversation", updatedAt: Date.now(), messages: [...(existing?.messages ?? []), neutral] };
+        return [updated, ...items.filter((item) => item.id !== id)].slice(0, 30);
+      });
+      setActiveId(id); syncChatUrl(id);
+      await caseFetch(token, caseApiPath(caseId, `extract/${crypto.randomUUID()}`), {
+        method: "PUT", headers: { "Content-Type": "application/octet-stream" }, body: file, signal: controller.signal
+      });
+      if (!controller.signal.aborted) handleDocumentProcessingChange(caseId, true);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Document processing could not start. Reload the saved status before authorizing a new attempt.");
+    } finally {
+      sending.current = false; abort.current = null;
+      setBusy(false); setUploadingDocumentId(undefined);
+      textarea.current?.focus();
+    }
+  }
+  async function stopResponse() {
+    if (stopping) return;
+    const caseId = uploadingDocumentId ?? processingDocumentIds.at(-1);
+    abort.current?.abort();
+    if (caseId && auth?.token) {
+      setStopping(true); setError("");
+      try {
+        await mutateCase(auth.token, caseId, "cancel", {});
+        handleDocumentProcessingChange(caseId, false);
+        setDocumentStatusRefresh((value) => value + 1);
+      }
+      catch (failure) { setError(failure instanceof Error ? failure.message : "The server could not confirm document cancellation. Check its saved status."); }
+      finally { setStopping(false); }
+    }
+  }
   async function send(text = question) {
     const trimmed = text.trim();
-    if (!trimmed || trimmed.length > 2000 || sending.current || !ready) return;
+    if (!trimmed || trimmed.length > 2000 || sending.current || busy || !ready) return;
     if (!isAuthSessionValid(auth)) {
       try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
       setAuth(null);
@@ -1123,6 +1229,7 @@ export function ChatApp() {
       return;
     }
     if ((conversation?.messages.length ?? 0) >= 98) { setError("This chat has reached the demo limit. Start a new chat to continue."); return; }
+    if (documentFile) { await sendDocument(trimmed); return; }
     sending.current = true;
     shouldAutoScrollRef.current = true;
     setUnseenBelowCount(0);
@@ -1466,6 +1573,14 @@ export function ChatApp() {
           </div> : <div className="welcome greeting-container">
             <h1 className="greeting"><span className="greeting-first-line">Hey Doc,</span><br/><span className="greeting-second-line">What&apos;s on your clinical <em>radar?</em></span></h1>
           </div>) : <div className="message-list">{calcItems.filter((i) => i.afterId === null).map(renderCalc)}{messages.map((message) => <Fragment key={message.id}>{(() => {
+            if (message.caseReference?.extractedTextOnly && !isGroupRoom && !message.caseReference.groupId) return <DocumentMessage
+              key={message.id} token={auth.token} caseId={message.caseReference.id}
+              includeWeb={message.includeWeb} uploading={uploadingDocumentId === message.caseReference.id} onDeleted={forgetDeletedCases}
+              statusRefresh={documentStatusRefresh} onProcessingChange={handleDocumentProcessingChange} />;
+            if (message.caseReference) return <div className="user-message" key={message.id}>
+              <p>Case analysis. Current permission is required; deleted, expired or withdrawn cases are unavailable.</p>
+              <a href={`/cases/?caseId=${encodeURIComponent(message.caseReference.id)}${message.caseReference.groupId ? `&groupId=${encodeURIComponent(message.caseReference.groupId)}` : ""}`}>Open case</a>
+            </div>;
             if (isGroupRoom) {
               const kind = roomMessageKind(message, viewerId);
               // Medeula's answers keep their byline and sources. The wrapper only adds the group styling.
@@ -1491,6 +1606,9 @@ export function ChatApp() {
 
       <div className="composer-area">
         {error && <div className="request-error" role="alert">{error}<button aria-label="Dismiss message" onClick={() => setError("")}><Icon name="close" size={14}/></button></div>}
+        {documentFile && !isGroupRoom && <div className="document-attachment">
+          <div><Icon name="paperclip" size={14}/><span>{documentFile.name}</span><button type="button" aria-label="Remove document" onClick={() => { setDocumentFile(null); documentAttached.current = false; }}><Icon name="close" size={14}/></button></div>
+        </div>}
         <form className="composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
           {mentionOpen && <ul className="mention-list" id="mention-list" role="listbox" aria-label="Mention a member">
             {mentionCandidates.map((option, index) => <li key={option.kind === "medeula" ? "medeula" : option.userId} id={`mention-option-${index}`} role="option" aria-selected={index === activeMention} className={`mention-option ${index === activeMention ? "active" : ""}`} onMouseDown={(event) => event.preventDefault()} onClick={() => pickMention(option)}>
@@ -1502,10 +1620,19 @@ export function ChatApp() {
             </li>)}
           </ul>}
           <label className="sr-only" htmlFor="question">Your medical book question</label>
+          {!isGroupRoom && <input ref={documentInput} className="sr-only" type="file" aria-label="Attach PDF or image" accept="image/jpeg,image/png,application/pdf" disabled={busy || !documentEnabled || !cloudAvailable} onChange={(event) => {
+            const file = event.target.files?.[0]; event.target.value = "";
+            setDocumentFile(null); documentAttached.current = false;
+            if (!file) return;
+            if (file.size === 0 || file.size > caseLimits.bytes || !["image/jpeg", "image/png", "application/pdf"].includes(file.type)) {
+              setError("Choose one non-empty PDF or JPEG/PNG up to 25 MB. Convert HEIC first."); return;
+            }
+            setError(""); setDocumentFile(file); documentAttached.current = true;
+          }} />}
           <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={1} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
-          <div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" onClick={() => { track("query_stopped"); abort.current?.abort(); }}><Icon name="stop" size={17}/></button> : question.trim() ? <button className="send-button send-appear" type="submit" disabled={!ready} aria-label="Send question"><Icon name="arrow" size={20}/></button> : null}</div>
+          <div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" disabled={stopping} onClick={() => { track("query_stopped"); void stopResponse(); }}><Icon name="stop" size={17}/></button> : question.trim() ? <button className="send-button send-appear" type="submit" disabled={!ready} aria-label="Send question"><Icon name="arrow" size={20}/></button> : null}</div>
         </form>
-        <div className="composer-below"><div className="composer-tools"><ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><label className={`web-toggle ${!useWeb ? "enabled" : ""}`} title={!webAvailable ? "Web search is disabled by the administrator." : useWeb ? "Books and web are included. Web search may cost extra and sends your question to a public-web service. Do not include patient details." : "Only indexed books are used."}><input type="checkbox" checked={!useWeb} disabled={busy || !webAvailable} onChange={(event) => { const web = !event.target.checked; track("web_toggled", web ? "on" : "off", web); setIncludeWeb(web); }}/><span className="toggle-track"/><span>Only books</span></label></div></div>
+        <div className="composer-below"><div className="composer-tools">{!isGroupRoom && <><button type="button" className="tools-pill document-upload" aria-label="Attach document" title={documentEnabled && cloudAvailable ? "Attach one PDF or photo to your question" : documentAvailability || "Conversation storage is unavailable."} disabled={busy || !documentEnabled || !cloudAvailable} onClick={() => documentInput.current?.click()}><Icon name="paperclip" size={14}/>Attach</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><label className={`web-toggle ${!useWeb ? "enabled" : ""}`} title={!webAvailable ? "Web search is disabled by the administrator." : useWeb ? "Books and web are included. Web search may cost extra and sends your question to a public-web service. Do not include patient details." : "Only indexed books are used."}><input type="checkbox" checked={!useWeb} disabled={busy || !webAvailable} onChange={(event) => { const web = !event.target.checked; track("web_toggled", web ? "on" : "off", web); setIncludeWeb(web); }}/><span className="toggle-track"/><span>Only books</span></label></div></div>
       </div></>}
     </main>
   </div>;

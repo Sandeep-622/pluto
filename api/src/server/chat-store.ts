@@ -3,6 +3,7 @@ import { BlobServiceClient, type ContainerClient } from "@azure/storage-blob";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   roomCalcSchema,
+  caseReferenceSchema,
   maxMentionsPerMessage,
   type RoomCalc,
   type AnswerSection,
@@ -46,6 +47,7 @@ export type AppendMessageInput = {
   mentions?: string[];
   /** Study group calculators: the tool and its shared inputs. */
   calc?: RoomCalc;
+  caseReference?: CloudMessage["caseReference"];
   createdAt?: number;
 };
 
@@ -74,7 +76,8 @@ export interface ChatStore {
     userId: string,
     conversationId: string,
     options?: ListMessagesOptions
-  ): Promise<{ messages: CloudMessage[]; nextCursor?: string } | undefined>;
+  ): Promise<{ messages: CloudMessage[]; nextCursor?: string; deletedCaseIds?: string[] } | undefined>;
+  deleteCaseReferences?(conversationId: string, caseId: string): Promise<void>;
   appendMessage(
     user: StoreUser,
     conversationId: string,
@@ -211,6 +214,7 @@ type MessageRow = {
   blobRef?: string;
   mentionsJson?: string;
   calcJson?: string;
+  caseReferenceJson?: string;
   status: CloudMessage["status"];
   feedback?: FeedbackValue;
   feedbackReason?: FeedbackReason;
@@ -233,6 +237,7 @@ const TABLES = {
 
 const BLOB_CONTAINER = "pluto-chat-blobs";
 const META_ROW_KEY = "meta";
+const CASE_GUARD_PREFIX = "case:";
 const INVITE_ROW_KEY = "invite";
 const INLINE_BYTE_LIMIT = 30_000;
 const MAX_ROOM_MEMBERS = 25;
@@ -266,6 +271,7 @@ export interface TableLike {
   createEntity?(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>): Promise<unknown>;
   upsertEntity(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace"): Promise<unknown>;
   updateEntity?(entity: { partitionKey: string; rowKey: string } & Record<string, unknown>, mode?: "Merge" | "Replace", options?: { etag?: string }): Promise<unknown>;
+  submitTransaction?(actions: Parameters<TableClient["submitTransaction"]>[0]): Promise<unknown>;
   deleteEntity(partitionKey: string, rowKey: string): Promise<unknown>;
   listEntities<T extends object>(options?: { queryOptions?: { filter?: string } }): AsyncIterable<T>;
 }
@@ -458,6 +464,32 @@ export function createAzureStorageChatStore(
 ): ChatStore {
   const ttlMs = resolveChatTtlMs(options.ttlMs);
   const getNow = options.now ?? (() => Date.now());
+  type CaseGuard = { partitionKey: string; rowKey: string; deleted: boolean; etag?: string };
+  async function caseGuard(table: TableLike, conversationId: string, caseId: string, deleted: boolean): Promise<CaseGuard> {
+    if (!table.createEntity || !table.updateEntity || !table.submitTransaction) throw new Error("Atomic case-card storage is unavailable.");
+    const key = { partitionKey: safeKey(conversationId), rowKey: `${CASE_GUARD_PREFIX}${caseId}` };
+    try { await table.createEntity({ ...key, deleted }); }
+    catch (error) { if (statusOf(error) !== 409) throw error; }
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const current = await findEntity<CaseGuard>(table, key.partitionKey, key.rowKey);
+      if (!current?.etag) throw new Error("Case-card storage did not provide concurrency protection.");
+      if (!deleted || current.deleted) return current;
+      try {
+        await table.updateEntity({ ...key, deleted: true }, "Replace", { etag: current.etag });
+        return { ...current, deleted: true };
+      } catch (error) { if (statusOf(error) !== 412) throw error; }
+    }
+    throw new Error("Case-card deletion is waiting for concurrent writes.");
+  }
+  async function saveCaseCard(table: TableLike, row: MessageRow, caseId: string) {
+    const guard = await caseGuard(table, row.partitionKey, caseId, false);
+    if (guard.deleted) throw new Error("This case card has been deleted.");
+    // The guard update and message write must commit together, or a late writer could undo deletion.
+    await table.submitTransaction!([
+      ["update", { partitionKey: guard.partitionKey, rowKey: guard.rowKey, deleted: false }, "Replace", { etag: guard.etag }],
+      ["upsert", row, "Replace"]
+    ]);
+  }
   async function encodePayload(
     conversationId: string,
     seq: string,
@@ -514,6 +546,7 @@ export function createAzureStorageChatStore(
       feedbackReason: row.feedbackReason,
       mentions: parseMentions(row.mentionsJson),
       calc: parseCalc(row.calcJson),
+      ...(row.caseReferenceJson ? { caseReference: caseReferenceSchema.parse(JSON.parse(row.caseReferenceJson)) } : {}),
       createdAt: Number(row.createdAt) || 0
     };
   }
@@ -549,6 +582,8 @@ export function createAzureStorageChatStore(
     if (msgTable) {
       const filter = `PartitionKey eq '${escapeOData(pk)}'`;
       for await (const row of msgTable.listEntities<MessageRow>({ queryOptions: { filter } })) {
+        // Content-free fences survive chat cleanup so a delayed case-card writer cannot resurrect one.
+        if (row.rowKey.startsWith(CASE_GUARD_PREFIX)) continue;
         if (row.blobRef && blobs) {
           await blobs.deleteBlob(row.blobRef).catch(() => undefined);
         }
@@ -749,7 +784,7 @@ export function createAzureStorageChatStore(
       userId: string,
       conversationId: string,
       options: ListMessagesOptions = {}
-    ): Promise<{ messages: CloudMessage[]; nextCursor?: string } | undefined> {
+    ): Promise<{ messages: CloudMessage[]; nextCursor?: string; deletedCaseIds?: string[] } | undefined> {
       const member = await this.assertMember(userId, conversationId);
       if (!member) return undefined;
       const msgTable = await provider.openTable(TABLES.messages);
@@ -764,7 +799,12 @@ export function createAzureStorageChatStore(
       const currentNow = getNow();
       const rows: MessageRow[] = [];
       const expiredRows: MessageRow[] = [];
+      const deletedCaseIds: string[] = [];
       for await (const entity of msgTable.listEntities<MessageRow>({ queryOptions: { filter } })) {
+        if (entity.rowKey.startsWith(CASE_GUARD_PREFIX)) {
+          if ("deleted" in entity && entity.deleted === true) deletedCaseIds.push(entity.rowKey.slice(CASE_GUARD_PREFIX.length));
+          continue;
+        }
         if (isExpired(entity.createdAt, currentNow, ttlMs)) {
           expiredRows.push(entity);
           continue;
@@ -796,7 +836,24 @@ export function createAzureStorageChatStore(
       }
 
       const messages = await Promise.all(sliced.map((row) => decodeMessage(row)));
-      return { messages, nextCursor };
+      return { messages: messages.filter((message) => !message.caseReference || !deletedCaseIds.includes(message.caseReference.id)),
+        nextCursor, ...(deletedCaseIds.length ? { deletedCaseIds } : {}) };
+    },
+
+    async deleteCaseReferences(conversationId, caseId) {
+      const table = await provider.openTable(TABLES.messages);
+      if (!table) throw new Error("Case-card deletion storage is unavailable.");
+      await caseGuard(table, conversationId, caseId, true);
+      const pk = safeKey(conversationId);
+      for await (const row of table.listEntities<MessageRow>({ queryOptions: { filter: `PartitionKey eq '${escapeOData(pk)}'` } })) {
+        if (!row.caseReferenceJson || caseReferenceSchema.parse(JSON.parse(row.caseReferenceJson)).id !== caseId) continue;
+        if (row.blobRef) {
+          const blobs = await provider.openBlobContainer();
+          if (!blobs) throw new Error("Case-card payload deletion storage is unavailable.");
+          await blobs.deleteBlob(row.blobRef);
+        }
+        await table.deleteEntity(pk, row.rowKey).catch(ignoreMissing);
+      }
     },
 
     async appendMessage(
@@ -832,12 +889,14 @@ export function createAzureStorageChatStore(
           blobRef: encoded.blobRef,
           mentionsJson: message.mentions?.length ? JSON.stringify(message.mentions) : undefined,
           calcJson: message.calc ? JSON.stringify(message.calc) : undefined,
+          caseReferenceJson: message.caseReference ? JSON.stringify(caseReferenceSchema.parse(message.caseReference)) : undefined,
           status: message.status,
           feedback: message.feedback,
           feedbackReason: message.feedbackReason,
           createdAt
         });
-        await msgTable.upsertEntity(row, "Replace");
+        if (message.caseReference) await saveCaseCard(msgTable, row, message.caseReference.id);
+        else await msgTable.upsertEntity(row, "Replace");
       }
 
       const preview = previewText(message.text, message.sections);
@@ -894,6 +953,7 @@ export function createAzureStorageChatStore(
         feedbackReason: message.feedbackReason,
         mentions: message.mentions?.length ? message.mentions : undefined,
         calc: message.calc,
+        caseReference: message.caseReference,
         createdAt
       };
     },
@@ -918,7 +978,8 @@ export function createAzureStorageChatStore(
         feedback: patch.feedback ?? current.feedback,
         feedbackReason: patch.feedbackReason ?? current.feedbackReason
       });
-      await msgTable.upsertEntity(updated, "Replace");
+      if (current.caseReference) await saveCaseCard(msgTable, updated, current.caseReference.id);
+      else await msgTable.upsertEntity(updated, "Replace");
     },
 
     async updateRoomCalc(conversationId: string, seq: string, messageId: string, calc: Pick<RoomCalc, "state" | "result" | "updatedBy">): Promise<CloudMessage | null> {
@@ -959,15 +1020,15 @@ export function createAzureStorageChatStore(
       const pk = safeKey(conversationId);
       const filter = `PartitionKey eq '${escapeOData(pk)}' and id eq '${escapeOData(messageId)}'`;
       for await (const row of msgTable.listEntities<MessageRow>({ queryOptions: { filter } })) {
-        await msgTable.upsertEntity(
-          clean({
+        if (row.caseReferenceJson) {
+          await saveCaseCard(msgTable, clean({ ...row, feedback, feedbackReason: reason }),
+            caseReferenceSchema.parse(JSON.parse(row.caseReferenceJson)).id);
+        } else await msgTable.upsertEntity(clean({
             partitionKey: pk,
             rowKey: row.rowKey,
             feedback,
             feedbackReason: reason
-          }),
-          "Merge"
-        );
+          }), "Merge");
         return true;
       }
       return false;
@@ -1488,6 +1549,7 @@ export function createAzureStorageChatStore(
           const blobs = await provider.openBlobContainer();
           const expiredMsgs: MessageRow[] = [];
           for await (const row of msgTable.listEntities<MessageRow>()) {
+            if (row.rowKey.startsWith(CASE_GUARD_PREFIX)) continue;
             if (isExpired(row.createdAt, now, ttlMs)) {
               expiredMsgs.push(row);
             }

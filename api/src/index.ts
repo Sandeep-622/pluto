@@ -1,9 +1,24 @@
 import { app } from "@azure/functions";
 import { createHandlers } from "./http";
 import { defaultChatStore } from "./server/chat-store";
+import { createCaseHandler, defaultCaseService } from "./cases-http";
+import { caseStorageNames } from "./server/case-config";
+import { z } from "zod";
+import { caseIdSchema } from "../../src/lib/cases-contract";
 
 app.setup({ enableHttpStream: true });
 const handlers = createHandlers();
+app.http("cases", { route: "cases/{id?}/{action?}/{fileId?}", methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: createCaseHandler() });
+if (process.env.CASE_STORAGE_CONNECTION_STRING) {
+  app.storageQueue("caseJobs", {
+    queueName: caseStorageNames.queue, connection: "CASE_STORAGE_CONNECTION_STRING",
+    handler: async (message: unknown) => {
+      const job = z.object({ caseId: caseIdSchema, jobId: caseIdSchema }).strict().parse(message);
+      await defaultCaseService().work(job.caseId, job.jobId);
+    }
+  });
+  app.timer("maintainCases", { schedule: "0 * * * * *", handler: async () => { await defaultCaseService().maintenance(); } });
+}
 app.http("chat", { route: "chat", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.chat });
 app.http("health", { route: "health", methods: ["GET", "OPTIONS"], authLevel: "anonymous", handler: handlers.health });
 app.http("bookAssets", { route: "book-assets/{releaseId}/{id}/{variant}", methods: ["GET", "OPTIONS"], authLevel: "anonymous", handler: handlers.bookAssets });

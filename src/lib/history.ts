@@ -1,7 +1,7 @@
 import { config, z } from "zod";
 
 config({ jitless: true }); // Same CSP-friendly zod setting as src/lib/auth.ts.
-import { answerHistoryTurn, feedbackReasonSchema, roomCalcSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "./contract";
+import { answerHistoryTurn, caseReferenceSchema, feedbackReasonSchema, roomCalcSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "./contract";
 
 export const messageSchema = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(100000),
@@ -15,7 +15,8 @@ export const messageSchema = z.object({
   // Study group messages only. Kept so a reload still highlights the mentions.
   mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
   // Study group messages only: a calculator every member sees and can fill in.
-  calc: roomCalcSchema.optional()
+  calc: roomCalcSchema.optional(),
+  caseReference: caseReferenceSchema.optional()
 });
 export type Message = z.infer<typeof messageSchema>;
 const conversationSchema = z.object({
@@ -45,6 +46,7 @@ export function restoreHistory(value: string, now = Date.now()): Conversation[] 
 }
 
 export function requestHistory(messages: Message[]): ChatRequest["history"] {
+  messages = messages.filter((message) => !message.caseReference);
   const start = messages.map((message, index) => message.role === "user" ? index : -1).filter((index) => index >= 0).slice(-3)[0];
   if (start === undefined) return [];
   const turns = messages.slice(start).flatMap((message): ChatRequest["history"] => {

@@ -16,7 +16,7 @@ test("the mobile group header retains its title and actions", async ({ page }) =
   await page.getByRole("button", { name: ROOM_TITLE, exact: true }).click();
   await expect(page.locator(".topbar").getByRole("heading", { name: ROOM_TITLE })).toBeVisible();
   await page.getByRole("button", { name: "Group actions" }).click();
-  await page.getByRole("button", { name: "Members (2)" }).click();
+  await page.locator("#room-actions-panel").getByRole("button", { name: "Members (2)" }).click();
   await expect(page.getByRole("button", { name: "Remove Priya from this study group" })).toBeVisible();
 });
 

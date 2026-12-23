@@ -1,0 +1,11 @@
+{
+  "directoryListing": false,
+  "rewrites": [
+    { "source": "/cases", "destination": "/cases/index.html" },
+    { "source": "/cases/", "destination": "/cases/index.html" },
+    { "source": "/review", "destination": "/review/index.html" },
+    { "source": "/review/", "destination": "/review/index.html" },
+    { "source": "/chat/**", "destination": "/index.html" },
+    { "source": "/join", "destination": "/index.html" }
+  ]
+}

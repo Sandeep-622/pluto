@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { spawn } from "node:child_process";
-import { mkdir, readFile, writeFile, copyFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile, copyFile, rm } from "node:fs/promises";
 import { dirname, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
@@ -21,10 +21,11 @@ export async function startTestHost() {
   await writeFile(join(folder, "package.json"), JSON.stringify({ type: "module", main: "index.js" }));
   await writeFile(join(folder, "events.jsonl"), "");
   await copyFile(join(api, "host.json"), join(folder, "host.json"));
-  await build({ entryPoints: [join(api, "..", "tests", "fixtures", "functions.ts")], outfile: join(folder, "index.js"), bundle: true, packages: "external", platform: "node", target: "node24", format: "esm" });
+  await build({ entryPoints: { index: join(api, "..", "tests", "fixtures", "functions.ts"), "case-file-worker": join(api, "src", "case-file-worker.ts") }, outdir: folder, bundle: true, packages: "external", platform: "node", target: "node24", format: "esm" });
   const env = Object.fromEntries(["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "COMSPEC", "PROCESSOR_ARCHITECTURE"].filter((key) => process.env[key]).map((key) => [key, process.env[key]]));
-  const storage = await startLocalStorage(join(folder, "storage"));
-  Object.assign(env, { PATH: `${dirname(process.execPath)}${delimiter}${env.PATH}`, FUNCTIONS_WORKER_RUNTIME: "node", AzureWebJobsSecretStorageType: "files", AzureWebJobsStorage: storage.connectionString, FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT: "1", ALLOWED_ORIGINS: "http://localhost:3201,http://127.0.0.1:3201,http://127.0.0.1:3100" });
+  const storageFolder = await mkdtemp(join(folder, "storage-"));
+  const storage = await startLocalStorage(storageFolder);
+  Object.assign(env, { PATH: `${dirname(process.execPath)}${delimiter}${env.PATH}`, FUNCTIONS_WORKER_RUNTIME: "node", AzureWebJobsSecretStorageType: "files", AzureWebJobsStorage: storage.connectionString, CASE_STORAGE_CONNECTION_STRING: storage.connectionString, FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT: "1", ALLOWED_ORIGINS: "http://localhost:3201,http://127.0.0.1:3201,http://127.0.0.1:3100" });
   const child = spawn(join(api, "node_modules", "azure-functions-core-tools", "bin", `func${process.platform === "win32" ? ".exe" : ""}`), ["start", "--port", "7071"], { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
   let logs = "";
   child.stdout.on("data", (value) => { logs = (logs + value).slice(-12000); });
@@ -32,7 +33,7 @@ export async function startTestHost() {
   let failure;
   child.on("error", (error) => { failure = error; });
   let stopping;
-  const stop = () => stopping ??= Promise.all([stopChild(child), storage.stop()]);
+  const stop = () => stopping ??= Promise.all([stopChild(child), storage.stop()]).then(() => rm(storageFolder, { recursive: true, force: true }));
   void storage.exited.then(() => { if (!stopping) { failure = new Error("Local test storage exited unexpectedly."); void stop().catch((error) => { console.error(error.message); process.exitCode = 1; }); } });
   try {
     let ready = false;
@@ -48,6 +49,6 @@ export async function startTestHost() {
     }
     if (!ready) throw new Error(`Functions test host did not become ready: ${logs}`);
     console.log("Local Functions test host ready; external provider calls are blocked.");
-    return { stop, events: async () => (await readFile(join(folder, "events.jsonl"), "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).event), exited: new Promise((resolve) => child.once("exit", resolve)) };
+    return { stop, logs: () => logs, events: async () => (await readFile(join(folder, "events.jsonl"), "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).event), exited: new Promise((resolve) => child.once("exit", resolve)) };
   } catch (error) { await stop(); throw error; }
 }

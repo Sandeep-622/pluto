@@ -409,6 +409,10 @@ describe("Functions request boundary", () => {
     expect(savedAnswer.sections[0].bookVisuals).toEqual(bookVisuals);
     expect(JSON.stringify(savedAnswer)).not.toMatch(/blob:|Bearer /);
     const savedMessages = vi.mocked(mockStore.appendMessage).mock.calls.map((call, index) => ({ ...call[2], seq: `0000000001000_000${index}_m`, createdAt: 1000 }));
+    savedMessages.push({
+      ...savedMessages[0], id: "case-ref-0001", text: "Case analysis. Current permission is required.", sections: [],
+      caseReference: { id: "11111111-1111-4111-8111-111111111111" }, seq: "0000000001001_0000_m"
+    });
     vi.mocked(mockStore.listMessages).mockResolvedValue({ messages: savedMessages, nextCursor: undefined });
 
     // Forbidden conversation ID returns 403
@@ -458,6 +462,7 @@ describe("Functions request boundary", () => {
     await new HttpResponse(askRes).text();
     expect(model.mock.calls.at(-1)?.[0]).toMatchObject({ answerFormat: "combined", includeWeb: true });
     expect(model.mock.calls.at(-1)?.[0].history).toContainEqual({ role: "assistant", content: "Grounded answer. [B1] [W1]", includeWeb: true });
+    expect(JSON.stringify(model.mock.calls.at(-1)?.[0].history)).not.toContain("Case analysis.");
     expect(mockStore.updateMessage).toHaveBeenCalledTimes(1);
     expect(vi.mocked(mockStore.updateMessage).mock.calls[0][2].sections?.[0].bookVisuals).toEqual(bookVisuals);
     expect(mockStore.releaseBotLock).toHaveBeenCalledWith("room-12345678", "lock-1");

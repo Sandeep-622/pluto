@@ -196,6 +196,10 @@ export type SenderType = z.infer<typeof senderTypeSchema>;
 /** A member's user ID, as stored on a message's mentions. The server checks each one against the group's current members. */
 export const mentionIdSchema = z.string().min(1).max(100);
 export const maxMentionsPerMessage = 25;
+export const caseReferenceSchema = z.object({
+  id: z.string().uuid(), groupId: z.string().uuid().optional(),
+  extractedTextOnly: z.literal(true).optional()
+}).strict();
 
 /** A calculator open in a study group: every member sees it and can fill it in. */
 export const roomCalcSchema = z.object({
@@ -222,6 +226,7 @@ export const cloudMessageSchema = z.object({
   feedbackReason: feedbackReasonSchema.optional(),
   mentions: z.array(mentionIdSchema).max(maxMentionsPerMessage).optional(),
   calc: roomCalcSchema.optional(),
+  caseReference: caseReferenceSchema.optional(),
   createdAt: z.number()
 });
 export type CloudMessage = z.infer<typeof cloudMessageSchema>;
@@ -323,6 +328,11 @@ export const realtimeNegotiateRequestSchema = z.object({
 export type RealtimeNegotiateRequest = z.infer<typeof realtimeNegotiateRequestSchema>;
 
 export const roomRealtimeEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("case.deleted"),
+    roomId: trackingIdSchema,
+    caseId: z.string().uuid()
+  }),
   z.object({
     type: z.literal("message.created"),
     roomId: trackingIdSchema,

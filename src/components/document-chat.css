@@ -1,0 +1,5 @@
+.document-attachment { margin: 8px 16px; font-size: 11px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.document-attachment > div { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.document-attachment > div > span { flex: 1; min-width: 0; }
+.document-attachment button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink); }
+.document-upload:disabled { opacity: .5; cursor: not-allowed; }
