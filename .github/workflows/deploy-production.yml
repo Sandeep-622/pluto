@@ -48,6 +48,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'API build failed.' }
           npm run build
           if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
+          npm run test:artifacts
+          if ($LASTEXITCODE -ne 0) { throw 'Release artifact check failed.' }
       - name: Package release
         run: |
           $stage = Join-Path $env:RUNNER_TEMP 'pluto-api-stage'
