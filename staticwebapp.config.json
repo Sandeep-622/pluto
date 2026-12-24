@@ -10,8 +10,6 @@
     { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } },
     { "route": "/cases", "rewrite": "/cases/index.html", "headers": { "Cache-Control": "no-store" } },
     { "route": "/review", "rewrite": "/review/index.html", "headers": { "Cache-Control": "no-store" } },
-    { "route": "/cases/", "rewrite": "/cases/index.html", "headers": { "Cache-Control": "no-store" } },
-    { "route": "/review/", "rewrite": "/review/index.html", "headers": { "Cache-Control": "no-store" } },
     { "route": "/_next/static/*", "headers": { "Cache-Control": "public, max-age=31536000, immutable" } }
   ],
   "navigationFallback": {

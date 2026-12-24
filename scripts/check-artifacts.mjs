@@ -22,7 +22,14 @@ async function files(folder) {
 }
 const publicFiles = await files("out");
 const routing = JSON.parse(await readFile("out/staticwebapp.config.json", "utf8"));
-for (const route of ["/cases", "/cases/", "/review", "/review/"]) {
+// Static Web Apps matches routes regardless of a trailing slash and rejects the whole deployment on duplicates.
+const routeKey = (route) => route.toLowerCase().replace(/(.)\/+$/, "$1");
+const seenRoutes = new Set();
+for (const { route } of routing.routes) {
+  if (seenRoutes.has(routeKey(route))) throw new Error(`Duplicate Static Web Apps route: ${route}`);
+  seenRoutes.add(routeKey(route));
+}
+for (const route of ["/cases", "/review"]) {
   const entry = routing.routes.find((candidate) => candidate.route === route);
   if (!entry || !publicFiles.includes(join("out", entry.rewrite.slice(1)))) throw new Error(`Missing exported case route: ${route}`);
 }
