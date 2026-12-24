@@ -50,7 +50,11 @@ describe("bounded OCR and trusted medical-web adapters", () => {
     expect(result.usage.searches).toBe(5);
     expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({ max_tool_calls: 5, input: JSON.stringify({ query: "anemia evaluation" }) });
     fixture.raw.tool_usage.web_search.num_requests = 6;
-    await expect(researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 })).rejects.toMatchObject({ usage: { searches: 6 } });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const overrun = await researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 });
+    warn.mockRestore();
+    expect(overrun.usage.searches).toBe(6);
+    expect(overrun.evidence[0].webSources?.length).toBeGreaterThan(0);
     fixture.raw.tool_usage.web_search.num_requests = 5;
     fixture.raw.output[0] = { ...fixture.call, action: { ...fixture.call.action, sources: [{ type: "url", url: "https://attacker.test/" }] } };
     const salvaged = await researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, searchLimit: 5 });
@@ -147,14 +151,13 @@ describe("bounded OCR and trusted medical-web adapters", () => {
     await expect(researchCaseWeb("anemia evaluation", fixtureCaseProviders, AbortSignal.timeout(1000), { ...webBudget, outputRemaining: 3000 })).rejects.toThrow("complete report");
     expect(fetch).not.toHaveBeenCalled();
   });
-  it.each(["missing-search-usage", "missing-token-usage", "partial-token-usage", "extra-searches", "over-context", "over-output", "incomplete", "off-domain", "invented-citation", "invalid-offset", "no-search", "extra-tool"] as const)(
+  it.each(["missing-search-usage", "missing-token-usage", "partial-token-usage", "over-context", "over-output", "incomplete", "off-domain", "invented-citation", "invalid-offset", "no-search", "extra-tool"] as const)(
     "fails visibly without retry and retains available receipts for %s", async (failure) => {
       const fixture = webResponse();
       let raw: unknown = fixture.raw;
       if (failure === "missing-search-usage") raw = { ...fixture.raw, tool_usage: undefined };
       if (failure === "missing-token-usage") raw = { ...fixture.raw, usage: undefined };
       if (failure === "partial-token-usage") raw = { ...fixture.raw, usage: { input_tokens: 200 } };
-      if (failure === "extra-searches") fixture.raw.tool_usage.web_search.num_requests = 2;
       if (failure === "over-context") fixture.raw.usage.input_tokens = 32000;
       if (failure === "over-output") fixture.raw.usage.output_tokens = 1800;
       if (failure === "incomplete") fixture.raw.status = "incomplete";
@@ -168,7 +171,7 @@ describe("bounded OCR and trusted medical-web adapters", () => {
       expect(error).toMatchObject({ name: "CaseError", status: 502, usage: {
         ...(failure === "missing-token-usage" ? {} : { inputTokens: failure === "over-context" ? 32000 : 200 }),
         ...(["missing-token-usage", "partial-token-usage"].includes(failure) ? {} : { outputTokens: failure === "over-output" ? 1800 : 150 }),
-        ...(failure === "missing-search-usage" ? {} : { searches: failure === "extra-searches" ? 2 : 1 })
+        ...(failure === "missing-search-usage" ? {} : { searches: 1 })
       } });
       if (failure === "partial-token-usage") expect(error).not.toHaveProperty("usage.outputTokens");
       expect(fetch).toHaveBeenCalledTimes(1);

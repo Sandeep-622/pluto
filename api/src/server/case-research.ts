@@ -86,8 +86,10 @@ export async function researchCaseWeb(query: string, config: CaseProviders, sign
     if (searches.success) usage.searches = searches.data.tool_usage.web_search.num_requests;
     requireCase(response.ok, 502, "web-failed", "Trusted web research was unavailable. Reconcile this attempted operation; no automatic retry was made.");
     requireCase(input.success && output.success && searches.success, 502, "web-usage", "Web research had no complete token/search usage receipt. Reconcile the attempt before a paid rerun; no report was generated.");
-    requireCase(searches.data.tool_usage.web_search.num_requests <= params.max_tool_calls, 502, "web-search-budget",
-      "The provider reported more billable searches than the reserved estimate. The extra search may already be billed. Usage was retained and report generation was stopped; no automatic retry was made.");
+    // Searches the provider already ran are billed either way, so use their results and record the actual count.
+    if (searches.data.tool_usage.web_search.num_requests > params.max_tool_calls) console.warn("Case web research exceeded its requested search count", {
+      requested: params.max_tool_calls, reported: searches.data.tool_usage.web_search.num_requests
+    });
     requireCase(input.data.usage.input_tokens <= budget.inputRemaining && output.data.usage.output_tokens <= params.max_output_tokens,
       502, "web-token-budget", "Web research exceeded the remaining token allowance. Usage was retained and report generation was stopped.");
     const result = z.object({

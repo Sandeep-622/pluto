@@ -532,9 +532,7 @@ export class CaseService {
         "Neither books nor web returned usable evidence. No supported answer could be generated, and no paid search was repeated.");
       const sourceWarnings = [
         ...(books.status === "rejected" ? ["Book retrieval was unavailable. This is a partial answer using the available web evidence only."] : []),
-        ...(web.status === "rejected" ? [searches > budget.searchLimit
-          ? "Web research exceeded its search allowance. No more web calls were made; this partial answer uses book evidence only."
-          : "Web research was unavailable or invalid. No web retry was made; this partial answer uses book evidence only."] : [])
+        ...(web.status === "rejected" ? ["Web research was unavailable or invalid. No web retry was made; this partial answer uses book evidence only."] : [])
       ];
       const key = `${record.id}/evidence/${job.id}.json`;
       await this.store.saveJson(record.id, key, evidence);
