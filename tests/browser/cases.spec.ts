@@ -116,7 +116,7 @@ test("main chat automatically answers a PDF question inline with text-only reten
   expect(groupResponse.status()).toBe(201);
   const { conversation: group } = await groupResponse.json() as { conversation: { id: string } };
   await page.goto(`/chat/${group.id}`);
-  await expect(page.getByLabel("Your medical book question")).toHaveAttribute("placeholder", /Message the group/);
+  await expect(page.getByLabel("Your medical book question")).toHaveAttribute("placeholder", /Text the group/);
   await expect(page.getByRole("button", { name: "Attach document", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Attach PDF or image")).toHaveCount(0);
 });

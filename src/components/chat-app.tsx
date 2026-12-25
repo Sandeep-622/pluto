@@ -210,6 +210,67 @@ export function ChatApp() {
       return next;
     });
   }
+  // Phones: long-press a case to select it; then taps toggle selection and the top bar offers Pin / Delete.
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectMenuOpen, setSelectMenuOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  function commitRename() { const id = renamingId; setRenamingId(null); if (!id) return; const title = renameDraft.trim(); if (title && title !== conversations.find((c) => c.id === id)?.title) renameCase(id, title); }
+  const [selectKind, setSelectKind] = useState<"group" | "case">("case");
+  const selecting = selectedIds.length > 0;
+  const pressTimer = useRef<number | undefined>(undefined);
+  const pressFired = useRef(false);
+  function toggleSelected(id: string, kind: "group" | "case") { if (kind !== selectKind) return; setSelectedIds((prev) => prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id]); }
+  // Leaving keeps the marks mounted briefly so they can animate out.
+  const [selectionLeaving, setSelectionLeaving] = useState(false);
+  const leaveTimer = useRef<number | undefined>(undefined);
+  function exitSelection() { setSelectMenuOpen(false); setSelectionLeaving(true); window.clearTimeout(leaveTimer.current); leaveTimer.current = window.setTimeout(() => { setSelectedIds([]); setSelectionLeaving(false); }, 200); }
+  function cancelPress() { window.clearTimeout(pressTimer.current); }
+  function longPressHandlers(id: string, kind: "group" | "case") {
+    return {
+      onTouchStart: () => { pressFired.current = false; cancelPress(); pressTimer.current = window.setTimeout(() => { if (selecting && !selectionLeaving && kind !== selectKind) return; if (selectionLeaving) { window.clearTimeout(leaveTimer.current); setSelectionLeaving(false); setSelectedIds([]); } pressFired.current = true; navigator.vibrate?.(10); setSelectKind(kind); setSelectedIds((prev) => prev.includes(id) ? prev : [...prev, id]); }, 500); },
+      onTouchMove: cancelPress,
+      onTouchEnd: cancelPress,
+      onTouchCancel: cancelPress,
+      onContextMenu: (event: React.MouseEvent) => { if (window.matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)").matches) event.preventDefault(); },
+    };
+  }
+  useEffect(() => { if (!sidebarOpen) void Promise.resolve().then(exitSelection); }, [sidebarOpen]);
+  // After a top-bar popup closes, its button drops focus and ignores hover until the pointer leaves it.
+  const [hoverMuted, setHoverMuted] = useState<"group" | "members" | null>(null);
+  const groupWasOpen = useRef(false);
+  useEffect(() => {
+    if (groupWasOpen.current && !groupPanelOpen) { blurActive(); void Promise.resolve().then(() => setHoverMuted("group")); }
+    groupWasOpen.current = groupPanelOpen;
+  }, [groupPanelOpen]);
+  const membersWereOpen = useRef(false);
+  useEffect(() => {
+    if (membersWereOpen.current && !membersOpen) { blurActive(); void Promise.resolve().then(() => setHoverMuted("members")); }
+    membersWereOpen.current = membersOpen;
+  }, [membersOpen]);
+  // Create Group popover: a tap/click anywhere outside it (or Escape) closes it.
+  const groupPopoverWrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!groupPanelOpen) return;
+    const onDown = (event: PointerEvent) => { if (!groupPopoverWrap.current?.contains(event.target as Node)) setGroupPanelOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setGroupPanelOpen(false); };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [groupPanelOpen]);
+  // Publishes the composer's height so the Tools used panel can stop just above it.
+  const composerArea = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = composerArea.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const update = () => root.style.setProperty("--composer-h", `${Math.ceil(window.innerHeight - el.getBoundingClientRect().top)}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    window.addEventListener("resize", update);
+    update();
+    return () => { observer.disconnect(); window.removeEventListener("resize", update); };
+  }, [calcView]);
   // Keeps the members bar mounted briefly after it closes so it can animate out.
   const [membersClosing, setMembersClosing] = useState(false);
   const membersWasOpen = useRef(false);
@@ -258,9 +319,6 @@ export function ChatApp() {
   }, [setError]);
   const [inviteCopied, setInviteCopied] = useState(false);
   // Stores the room whose ⋯ menu is open, so the menu closes on its own when the user switches rooms.
-  const [roomMenuOpenFor, setRoomMenuOpenFor] = useState<string | null>(null);
-  const roomMenu = useRef<HTMLDivElement>(null);
-  const roomMenuButton = useRef<HTMLButtonElement>(null);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(null);
   const [seenRooms, setSeenRooms] = useState<Record<string, number>>({});
   const { sessionId, track, endSession } = useSessionTracking(auth?.token);
@@ -508,7 +566,6 @@ export function ChatApp() {
   const conversation = conversations.find((item) => item.id === activeId);
   const isGroupRoom = conversation?.type === "group";
   const viewerIsOwner = conversation?.role === "owner";
-  const roomMenuOpen = isGroupRoom && activeId !== null && roomMenuOpenFor === activeId;
   const messages = conversation?.messages ?? [];
   const hasCaseCards = messages.some((message) => Boolean(message.caseReference));
   const lastSeq = messages.findLast((message) => Boolean(message.seq))?.seq;
@@ -825,25 +882,6 @@ export function ChatApp() {
     });
   }
 
-  // While the room ⋯ menu is open, a tap outside it or Escape closes it.
-  useEffect(() => {
-    if (!roomMenuOpen) return;
-    const close = () => setRoomMenuOpenFor(null);
-    const onPointerDown = (event: PointerEvent) => {
-      if (!roomMenu.current?.contains(event.target as Node)) close();
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      roomMenuButton.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [roomMenuOpen]);
 
   function newChat() {
     if (sending.current) return;
@@ -1396,6 +1434,10 @@ export function ChatApp() {
   const pinFirst = (list: Conversation[]) => [...list.filter((item) => pinnedIds.includes(item.id)), ...list.filter((item) => !pinnedIds.includes(item.id))];
   const groupConversations = pinFirst(conversations.filter((item) => item.type === "group"));
   const directConversations = pinFirst(conversations.filter((item) => item.type !== "group"));
+  const soleId = selectedIds.length === 1 ? selectedIds[0] : null;
+  const soleGroup = soleId === null ? undefined : groupConversations.find((g) => g.id === soleId);
+  const soleCase = soleId === null ? undefined : directConversations.find((c) => c.id === soleId);
+  const soleUnread = !!soleGroup && soleGroup.id !== activeId && soleGroup.updatedAt > (seenRooms[soleGroup.id] ?? 0);
 
   function renderAnswer(message: Message) {
     return <Answer key={message.id} sections={message.sections} authToken={auth?.token} includeWeb={message.includeWeb} loading={message.status === "loading"} feedback={message.feedback} reason={message.feedbackReason} onFeedback={(value) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, value); }} onReason={(reason) => { if (activeId) void submitFeedback(activeId, message.id, message.includeWeb, "not_helpful", reason); }} onCitationClick={() => track("citation_clicked", message.includeWeb ? "web" : "books", message.includeWeb)}/>;
@@ -1452,9 +1494,36 @@ export function ChatApp() {
   }
 
   return <div className="app-shell">
-    {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />}
-    <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}`}>
-      <div className="sidebar-head"><button type="button" className="head-mark" aria-label="Expand sidebar" title="Expand sidebar (⌘B / Ctrl+B)" tabIndex={sidebarCollapsed ? 0 : -1} aria-hidden={!sidebarCollapsed || undefined} onClick={toggleSidebarCollapsed}><MedeulaMark /><Icon name="panelLeft" size={18}/></button><a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><span>medeula<span className="brand-dot">.</span></span></a><button type="button" className="sidebar-toggle icon-button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button></div>
+    {sidebarOpen && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => { if (selectMenuOpen) setSelectMenuOpen(false); else setSidebarOpen(false); }} />}
+    <aside className={`sidebar ${sidebarOpen ? "open" : ""} ${sidebarCollapsed ? "collapsed" : ""}${selectMenuOpen ? " menu-locked" : ""}`}>
+      {selectMenuOpen && <button type="button" className="select-menu-scrim" aria-label="Close menu" onClick={() => setSelectMenuOpen(false)}/>}
+      {selecting ? <div className="sidebar-head select-bar">
+        <strong>{selectedIds.length} selected</strong>
+        <div className="select-bar-actions">
+          <div className={`case-menu${selectMenuOpen ? " open" : ""}`}>
+            <button type="button" className="select-bar-btn" aria-label="Options for selected chats" aria-expanded={selectMenuOpen} onClick={() => setSelectMenuOpen((v) => !v)}><Icon name="more" size={18}/></button>
+            {selectMenuOpen && <div className="case-menu-pop">
+              {soleId !== null ? (soleGroup ? <>
+                <button type="button" onClick={() => { void handleCopyInvite(soleId); exitSelection(); }}><Icon name="link" size={14}/>Invite members</button>
+                <button type="button" onClick={() => { togglePin(soleId); exitSelection(); }}><Icon name="pin" size={14}/>{pinnedIds.includes(soleId) ? "Unpin" : "Pin"}</button>
+                <button type="button" disabled={soleUnread} onClick={() => { markGroupUnread(soleId); exitSelection(); }}><Icon name="chat" size={14}/>Mark as unread</button>
+              </> : <>
+                <button type="button" onClick={() => { togglePin(soleId); exitSelection(); }}><Icon name="pin" size={14}/>{pinnedIds.includes(soleId) ? "Unpin" : "Pin"}</button>
+                <button type="button" onClick={() => { setRenameDraft(soleCase?.title ?? ""); setRenamingId(soleId); exitSelection(); }}><Icon name="edit" size={14}/>Rename</button>
+                <button type="button" className="danger" onClick={() => { if (!window.confirm("Delete this chat?")) return; deleteCase(soleId); exitSelection(); }}><Icon name="trash" size={14}/>Delete</button>
+              </>) : <>
+              <button type="button" onClick={() => { const allPinned = selectedIds.every((id) => pinnedIds.includes(id)); for (const id of selectedIds) if (allPinned || !pinnedIds.includes(id)) togglePin(id); exitSelection(); }}><Icon name="pin" size={14}/>{selectedIds.every((id) => pinnedIds.includes(id)) ? "Unpin" : "Pin"}</button>
+              {selectedIds.every((id) => groupConversations.some((g) => g.id === id)) && <>
+                {selectedIds.length === 1 && <button type="button" onClick={() => { void handleCopyInvite(selectedIds[0]); exitSelection(); }}><Icon name="link" size={14}/>Copy invite link</button>}
+                <button type="button" onClick={() => { for (const id of selectedIds) markGroupUnread(id); exitSelection(); }}><Icon name="chat" size={14}/>Mark as unread</button>
+              </>}
+              {selectedIds.every((id) => directConversations.some((c) => c.id === id)) && <button type="button" className="danger" onClick={() => { if (!window.confirm(`Delete ${selectedIds.length === 1 ? "this chat" : `${selectedIds.length} chats`}?`)) return; for (const id of selectedIds) deleteCase(id); exitSelection(); }}><Icon name="trash" size={14}/>Delete</button>}
+              </>}
+            </div>}
+          </div>
+          <button type="button" className="select-bar-btn done" aria-label="Done selecting" onClick={exitSelection}><Icon name="check" size={18}/></button>
+        </div>
+      </div> : <div className="sidebar-head"><button type="button" className="head-mark" aria-label="Expand sidebar" title="Expand sidebar (⌘B / Ctrl+B)" tabIndex={sidebarCollapsed ? 0 : -1} aria-hidden={!sidebarCollapsed || undefined} onClick={toggleSidebarCollapsed}><MedeulaMark /><Icon name="panelLeft" size={18}/></button><a className="brand" href="#" onClick={(event) => { event.preventDefault(); newChat(); }}><span>medeula<span className="brand-dot">.</span></span></a><button type="button" className="sidebar-toggle icon-button" aria-label="Collapse sidebar" aria-expanded="true" title="Collapse sidebar (⌘B / Ctrl+B)" onClick={toggleSidebarCollapsed}><Icon name="panelLeft" size={16}/></button></div>}
       <button className={`new-chat${activeId === null && calcView === null ? " active" : ""}`} aria-current={activeId === null && calcView === null ? "page" : undefined} onClick={newChat} disabled={busy}><Icon name="plus" size={17} /><span>New case</span></button>
       <SidebarCalculate active={calcView !== null && !isGroupRoom} onInsert={(text) => { insertToolText(text); setSidebarOpen(false); }}/>
       <button type="button" className="new-chat collapsed-cases" aria-label="Your cases" title="Your cases" tabIndex={sidebarCollapsed ? 0 : -1} aria-hidden={!sidebarCollapsed || undefined} onClick={() => { setCasesCollapsed(false); toggleSidebarCollapsed(); }}><Icon name="chat" size={17}/><span>Your cases</span></button>
@@ -1471,22 +1540,25 @@ export function ChatApp() {
               <button type="submit" disabled={groupBusy || !newGroupName.trim()}>Create</button>
             </form>
           </div>}
-          {!groupsCollapsed && <nav className="history-list" aria-label="Study groups">
+          {!groupsCollapsed && <nav className={`history-list${selecting && selectKind === "group" && !selectionLeaving ? " is-selecting" : ""}`} aria-label="Study groups">
             {groupConversations.map((item) => {
               const hasUnread = item.id !== activeId && item.updatedAt > (seenRooms[item.id] ?? 0);
               return <div className={`history-item ${item.id === activeId && (calcView === null || isGroupRoom) ? "active" : ""}`} key={item.id}>
-                <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}</button>
-                <GroupMenu title={item.title} disabled={busy} unread={hasUnread} onMarkUnread={() => markGroupUnread(item.id)} onCopyLink={() => handleCopyInvite(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>
+                <button disabled={busy} {...longPressHandlers(item.id, "group")} aria-pressed={selecting ? selectedIds.includes(item.id) : undefined} onClick={() => { if (pressFired.current) { pressFired.current = false; return; } if (selecting && !selectionLeaving) { toggleSelected(item.id, "group"); return; } track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}>{selecting && selectKind === "group" && <span className={`select-mark${selectedIds.includes(item.id) ? " on" : ""}${selectionLeaving ? " out" : ""}`} aria-hidden="true">{selectedIds.includes(item.id) && <svg viewBox="0 0 20 20" width="20" height="20" fill="none" aria-hidden="true"><path d="M6.1 10.2l2.7 2.7 5.2-5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>}<span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}{hasUnread && <span className="group-unread-dot" aria-label="Unread messages"/>}</button>
+                {!selecting && <GroupMenu title={item.title} disabled={busy} unread={hasUnread} onMarkUnread={() => markGroupUnread(item.id)} onCopyLink={() => handleCopyInvite(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>}
               </div>;
             })}
           </nav>}
         </div>}
         <div className="sidebar-section">
           <div className="history-heading"><button type="button" className="history-toggle" aria-expanded={!casesCollapsed} onClick={() => setCasesCollapsed((v) => !v)}>Your cases<Icon name="chevron" size={11}/></button><span className="history-heading-end"><HistoryMenu disabled={busy || (!conversations.length && !storageError)} onClear={clearHistory} onNewCase={newChat}/></span></div>
-          {!casesCollapsed && <nav className="history-list" aria-label="Saved conversations">
+          {!casesCollapsed && <nav className={`history-list${selecting && selectKind === "case" && !selectionLeaving ? " is-selecting" : ""}`} aria-label="Saved conversations">
             {directConversations.map((item) => <div className={`history-item ${item.id === activeId && calcView === null ? "active" : ""}`} key={item.id}>
-              <button disabled={busy} onClick={() => { track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}><span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}</button>
-              <CaseMenu title={item.title} disabled={busy} onRename={(title) => renameCase(item.id, title)} onDelete={() => deleteCase(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>
+              <button disabled={busy} {...longPressHandlers(item.id, "case")} aria-pressed={selecting ? selectedIds.includes(item.id) : undefined} onClick={() => { if (pressFired.current) { pressFired.current = false; return; } if (selecting && !selectionLeaving) { toggleSelected(item.id, "case"); return; } track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}>{selecting && selectKind === "case" && <span className={`select-mark${selectedIds.includes(item.id) ? " on" : ""}${selectionLeaving ? " out" : ""}`} aria-hidden="true">{selectedIds.includes(item.id) && <svg viewBox="0 0 20 20" width="20" height="20" fill="none" aria-hidden="true"><path d="M6.1 10.2l2.7 2.7 5.2-5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>}<span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}</button>
+              {renamingId === item.id && <form className="case-rename select-rename" onSubmit={(event) => { event.preventDefault(); commitRename(); }}>
+                <input autoFocus aria-label="Case name" value={renameDraft} maxLength={120} onChange={(event) => setRenameDraft(event.target.value)} onBlur={commitRename} onKeyDown={(event) => { if (event.key === "Escape") setRenamingId(null); }}/>
+              </form>}
+              {!selecting && <CaseMenu title={item.title} disabled={busy} onRename={(title) => renameCase(item.id, title)} onDelete={() => deleteCase(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>}
             </div>)}
           </nav>}
         </div>
@@ -1497,7 +1569,7 @@ export function ChatApp() {
       </div>
     </aside>
 
-    <main className={`main-panel${calcView === null && !messages.length && !calcItems.length ? " is-empty-chat" : ""}`}>
+    <main className={`main-panel${calcView === null && !messages.length && !calcItems.length ? " is-empty-chat" : ""}${isGroupRoom ? " is-group" : ""}`}>
       <ParticleField active={calcView === null && !messages.length && !calcItems.length}/>
       <header className={`topbar${isGroupRoom ? " topbar-room" : ""}`}>
         <div className="topbar-left">
@@ -1512,18 +1584,10 @@ export function ChatApp() {
         </div>
         <div className="topbar-actions">
           {isGroupRoom && <>
-            <div className="room-menu-wrap" ref={roomMenu}>
-              <button ref={roomMenuButton} type="button" className="room-action-btn room-menu-btn" aria-label="Group actions" aria-expanded={roomMenuOpen} aria-controls="room-actions-panel" onClick={() => setRoomMenuOpenFor((current) => (current === activeId ? null : activeId))}><Icon name="more" size={18}/></button>
-              <div className="room-menu-panel" id="room-actions-panel" hidden={!roomMenuOpen}>
-                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); void handleCopyInvite(); }}>{inviteCopied ? "Link copied!" : "Copy invite link"}</button>
-                <button type="button" className="room-menu-item" onClick={() => { setRoomMenuOpenFor(null); setMembersOpen((open) => !open); }}>Members ({conversation?.memberCount ?? 1})</button>
-              </div>
-            </div>
-            
-            <button type="button" className="room-action-btn room-action-desktop topbar-text-btn peers-toggle" aria-label={`Members (${conversation?.memberCount ?? 1})`} title={`Members (${conversation?.memberCount ?? 1})`} aria-expanded={membersOpen} onClick={() => setMembersOpen((open) => !open)}><Icon name="users" size={17}/>Members</button>
+            <button type="button" className={`room-action-btn room-action-desktop topbar-text-btn peers-toggle${hoverMuted === "members" ? " no-hover" : ""}`} onPointerLeave={() => setHoverMuted(null)} aria-label={`Members (${conversation?.memberCount ?? 1})`} title={`Members (${conversation?.memberCount ?? 1})`} aria-expanded={membersOpen} onClick={() => setMembersOpen((open) => !open)}><Icon name="users" size={17}/><span className="btn-label">Members</span></button>
           </>}
-          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap">
-            <button type="button" className={`room-action-btn group-trigger-btn topbar-text-btn ${groupPanelOpen ? "active" : ""}`} aria-label="Create study group" title="Create study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="users" size={17}/>Create Group</button>
+          {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap" ref={groupPopoverWrap}>
+            <button type="button" className={`room-action-btn group-trigger-btn topbar-text-btn ${groupPanelOpen ? "active" : ""}${hoverMuted === "group" ? " no-hover" : ""}`} onPointerLeave={() => setHoverMuted(null)} aria-label="Create study group" title="Create study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="users" size={17}/>Create Group</button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>
@@ -1604,7 +1668,7 @@ export function ChatApp() {
         </div>}
       </div>
 
-      <div className="composer-area">
+      <div className="composer-area" ref={composerArea}>
         {error && <div className="request-error" role="alert">{error}<button aria-label="Dismiss message" onClick={() => setError("")}><Icon name="close" size={14}/></button></div>}
         {documentFile && !isGroupRoom && <div className="document-attachment">
           <div><Icon name="paperclip" size={14}/><span>{documentFile.name}</span><button type="button" aria-label="Remove document" onClick={() => { setDocumentFile(null); documentAttached.current = false; }}><Icon name="close" size={14}/></button></div>
@@ -1629,7 +1693,7 @@ export function ChatApp() {
             }
             setError(""); setDocumentFile(file); documentAttached.current = true;
           }} />}
-          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Message the group... type @medeula to ask the AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={1} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
+          <textarea ref={textarea} id="question" placeholder={isGroupRoom ? "Text the group... type @medeula to ask AI" : "What would you like to understand?"} value={question} onChange={handleComposerChange} onSelect={(event) => setCaret(event.currentTarget.selectionStart)} maxLength={2000} rows={1} disabled={busy} aria-autocomplete={isGroupRoom ? "list" : undefined} aria-controls={mentionOpen ? "mention-list" : undefined} aria-activedescendant={mentionOpen ? `mention-option-${activeMention}` : undefined} onKeyDown={handleComposerKeyDown}/>
           <div className="send-controls"><span className="character-count">{question.length > 1600 ? `${question.length}/2000` : ""}</span>{busy ? <button className="send-button stop-button" type="button" aria-label="Stop response" disabled={stopping} onClick={() => { track("query_stopped"); void stopResponse(); }}><Icon name="stop" size={17}/></button> : question.trim() ? <button className="send-button send-appear" type="submit" disabled={!ready} aria-label="Send question"><Icon name="arrow" size={20}/></button> : null}</div>
         </form>
         <div className="composer-below"><div className="composer-tools">{!isGroupRoom && <><button type="button" className="tools-pill document-upload" aria-label="Attach document" title={documentEnabled && cloudAvailable ? "Attach one PDF or photo to your question" : documentAvailability || "Conversation storage is unavailable."} disabled={busy || !documentEnabled || !cloudAvailable} onClick={() => documentInput.current?.click()}><Icon name="paperclip" size={14}/>Attach</button><span className="tool-separator"/></>}<ToolsMenu disabled={busy} onOpenTool={openChatCalc}/><span className="tool-separator"/><label className={`web-toggle ${!useWeb ? "enabled" : ""}`} title={!webAvailable ? "Web search is disabled by the administrator." : useWeb ? "Books and web are included. Web search may cost extra and sends your question to a public-web service. Do not include patient details." : "Only indexed books are used."}><input type="checkbox" checked={!useWeb} disabled={busy || !webAvailable} onChange={(event) => { const web = !event.target.checked; track("web_toggled", web ? "on" : "off", web); setIncludeWeb(web); }}/><span className="toggle-track"/><span>Only books</span></label></div></div>
@@ -1652,7 +1716,7 @@ function AccountMenu({ name, disabled, onSignOut }: { name: string; email?: stri
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
   return <div className="account-card" ref={ref}>
     {open && <div className="account-menu">
-      <button className="sign-out" type="button" disabled={disabled} onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" size={14}/>Sign out</button>
+      <button className="sign-out" type="button" disabled={disabled} onClick={() => { setOpen(false); blurActive(); onSignOut(); }}><Icon name="logout" size={14}/>Sign out</button>
     </div>}
     <button className="account-trigger" type="button" aria-expanded={open} aria-label={`Account menu for ${name}`} onClick={() => setOpen((value) => !value)}>
       <span className="account-avatar" aria-hidden="true">{initials}</span>
@@ -1675,8 +1739,8 @@ function HistoryMenu({ disabled, onClear, onNewCase }: { disabled: boolean; onCl
   return <span className={`history-menu${open ? " open" : ""}`} ref={ref}>
     <button type="button" className="history-menu-trigger" aria-label="Case options" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Icon name="more" size={16}/></button>
     {open && <div className="history-menu-pop">
-      <button className="clear-history" type="button" onClick={() => { setOpen(false); onNewCase(); }}><Icon name="plus" size={14}/>New case</button>
-      <button className="clear-history" type="button" disabled={disabled} onClick={() => { setOpen(false); onClear(); }}><Icon name="trash" size={14}/>Clear history</button>
+      <button className="clear-history" type="button" onClick={() => { setOpen(false); blurActive(); onNewCase(); }}><Icon name="plus" size={14}/>New case</button>
+      <button className="clear-history" type="button" disabled={disabled} onClick={() => { setOpen(false); blurActive(); onClear(); }}><Icon name="trash" size={14}/>Clear history</button>
     </div>}
   </span>;
 }
@@ -1702,9 +1766,9 @@ function CaseMenu({ title, disabled, onRename, onDelete, label, pinned, onToggle
     <div className={`case-menu${open ? " open" : ""}`} ref={ref}>
       <button type="button" className="case-menu-trigger" aria-label={label ?? `Options for ${title}`} aria-expanded={open} disabled={disabled} onClick={() => setOpen((value) => !value)}><Icon name="more" size={16}/></button>
       {open && <div className="case-menu-pop">
-        <button type="button" onClick={() => { setOpen(false); onTogglePin(); }}><Icon name="pin" size={14}/>{pinned ? "Unpin" : "Pin"}</button>
-        <button type="button" onClick={() => { setOpen(false); setDraft(title); setEditing(true); }}><Icon name="edit" size={14}/>Rename</button>
-        <button type="button" className="danger" aria-label={label ? "Delete this case" : `Delete ${title}`} onClick={() => { setOpen(false); onDelete(); }}><Icon name="trash" size={14}/>Delete</button>
+        <button type="button" onClick={() => { setOpen(false); blurActive(); onTogglePin(); }}><Icon name="pin" size={14}/>{pinned ? "Unpin" : "Pin"}</button>
+        <button type="button" onClick={() => { setOpen(false); blurActive(); setDraft(title); setEditing(true); }}><Icon name="edit" size={14}/>Rename</button>
+        <button type="button" className="danger" aria-label={label ? "Delete this case" : `Delete ${title}`} onClick={() => { setOpen(false); blurActive(); onDelete(); }}><Icon name="trash" size={14}/>Delete</button>
       </div>}
     </div>
   </>;
@@ -1725,10 +1789,10 @@ function GroupMenu({ title, disabled, unread, onMarkUnread, onLeave, onCopyLink,
   return <div className={`case-menu${open ? " open" : ""}`} ref={ref}>
     <button type="button" className="case-menu-trigger" aria-label={label ?? `Options for ${title}`} aria-expanded={open} disabled={disabled} onClick={() => setOpen((value) => !value)}><Icon name="more" size={16}/></button>
     {open && <div className="case-menu-pop">
-      <button type="button" onClick={async () => { if (await onCopyLink()) { setCopied(true); window.setTimeout(() => { setCopied(false); setOpen(false); }, 1500); } else setOpen(false); }}><Icon name={copied ? "check" : "link"} size={14}/>{copied ? "Link copied!" : "Invite members"}</button>
-      <button type="button" onClick={() => { setOpen(false); onTogglePin(); }}><Icon name="pin" size={14}/>{pinned ? "Unpin" : "Pin"}</button>
-      <button type="button" disabled={unread} onClick={() => { setOpen(false); onMarkUnread(); }}><Icon name="chat" size={14}/>Mark as unread</button>
-      {onLeave && <button type="button" className="danger" onClick={() => { setOpen(false); onLeave(); }}><Icon name="logout" size={14}/>Leave group</button>}
+      <button type="button" onClick={async () => { if (await onCopyLink()) { setCopied(true); window.setTimeout(() => { setCopied(false); setOpen(false); }, 1500); } else { setOpen(false); blurActive(); } }}><Icon name={copied ? "check" : "link"} size={14}/>{copied ? "Link copied!" : "Invite members"}</button>
+      <button type="button" onClick={() => { setOpen(false); blurActive(); onTogglePin(); }}><Icon name="pin" size={14}/>{pinned ? "Unpin" : "Pin"}</button>
+      <button type="button" disabled={unread} onClick={() => { setOpen(false); blurActive(); onMarkUnread(); }}><Icon name="chat" size={14}/>Mark as unread</button>
+      {onLeave && <button type="button" className="danger" onClick={() => { setOpen(false); blurActive(); onLeave(); }}><Icon name="logout" size={14}/>Leave group</button>}
     </div>}
   </div>;
 }
@@ -1747,7 +1811,10 @@ function GroupsSectionMenu({ disabled, onNewGroup }: { disabled: boolean; onNewG
   return <span className={`history-menu${open ? " open" : ""}`} ref={ref}>
     <button type="button" className="history-menu-trigger" aria-label="Group options" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Icon name="more" size={16}/></button>
     {open && <div className="history-menu-pop case-menu-pop">
-      <button type="button" disabled={disabled} onClick={() => { setOpen(false); onNewGroup(); }}><Icon name="plus" size={14}/>New group</button>
+      <button type="button" disabled={disabled} onClick={() => { setOpen(false); blurActive(); onNewGroup(); }}><Icon name="plus" size={14}/>New group</button>
     </div>}
   </span>;
 }
+
+/** Drops focus from the menu so its ⋯ trigger doesn't stay highlighted after an action. */
+function blurActive() { (document.activeElement as HTMLElement | null)?.blur?.(); }

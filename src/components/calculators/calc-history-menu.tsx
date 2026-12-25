@@ -21,7 +21,7 @@ export function CalcHistoryMenu({ items, onOpen, open, setOpen }: { items: CalcI
 
   return <div className="calc-history" ref={root}>
     <button type="button" className="room-action-btn calc-history-btn" aria-label={`Tools used (${done.length})`} title={`Tools used (${done.length})`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-      <Icon name="chevron" size={14}/><span>Tools used</span><small className="calc-history-count">{done.length}</small>
+      <Icon name="chevron" size={14}/><span className="calc-history-icon" aria-hidden="true"><Icon name="calculator" size={16}/></span><span className="calc-history-label">Tools used</span><small className="calc-history-count">{done.length}</small>
     </button>
     {open && <div className="calc-history-panel" role="dialog" aria-label="Tools used in this conversation">
       <div className="calc-history-head"><span>Tools used in this chat</span><button type="button" className="calc-history-close" aria-label="Close tools used" onClick={() => setOpen(false)}><Icon name="close" size={16}/></button></div>

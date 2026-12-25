@@ -40,7 +40,7 @@ async function openGroup(browser: Browser, options: { viewport: { width: number;
   await serveRoomApi(page, state);
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByLabel(COMPOSER)).toHaveAttribute("placeholder", /Message the group/);
+  await expect(page.getByLabel(COMPOSER)).toHaveAttribute("placeholder", /Text the group/);
   return { context, page, state };
 }
 

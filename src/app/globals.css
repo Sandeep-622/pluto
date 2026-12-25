@@ -506,7 +506,7 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions { d
   .room-menu-item { min-height: 44px; font-size: 14px; }
   .room-action-icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; padding: 0; }
   .age-field select, .group-form input { font-size: 16px; }
-  .group-popover { position: fixed; top: auto; right: 12px; bottom: 12px; left: 12px; width: auto; }
+  .group-popover { position: fixed; top: 68px; right: 12px; bottom: auto; left: 12px; width: auto; }
   .age-field select, .onboarding-submit, .clear-history, .history-list button { min-height: 44px; }
   .room-members-bar { padding: 10px 16px; }
   .room-members-main { flex-basis: 100%; }
@@ -1269,6 +1269,10 @@ html:not([data-theme="dark"]) .sidebar-scroll::-webkit-scrollbar-thumb { backgro
 }
 /* Top bar (and its menus) above the chat area so menu items are clickable */
 .main-panel > .topbar.topbar, .main-panel > header.topbar:not(.particle-field) { position: relative; z-index: 50; }
+/* Phones: the open drawer and its backdrop cover the top bar */
+@media (max-width: 760px) { .sidebar, .sidebar.collapsed { z-index: 61; } .sidebar-overlay { z-index: 60; } }
+/* Phones: drawer header matches the 60px top bar so the brand sits on the same line */
+@media (max-width: 760px) { .sidebar, .sidebar.collapsed { padding-top: 0; } .sidebar-head { height: 60px; margin-bottom: 12px; } .sidebar-head .brand { line-height: 1; } }
 .history-heading-end { gap: 2px; }
 /* Reserve the scrollbar space so icons don't shift when the list grows (e.g. create-group card opens) */
 .sidebar-scroll { scrollbar-gutter: stable; }
@@ -1278,6 +1282,11 @@ html:not([data-theme="dark"]) .sidebar-scroll::-webkit-scrollbar-thumb { backgro
 .greeting-first-line { display: inline-block; margin-bottom: .18em; }
 .greeting-second-line { white-space: nowrap; }
 .greeting { font-size: clamp(20px, 5.2cqi, 46px); }
+/* Phones: slightly larger greeting, sitting closer to the composer */
+@media (max-width: 760px) {
+  .greeting { font-size: clamp(24px, 6.6cqi, 46px); }
+  .is-empty-chat .composer-area { margin-top: 10px; }
+}
 /* Your cases icon: fade only (no scale), fixed square geometry in both states so it never shifts */
 @media (min-width: 761px) { .sidebar > .collapsed-cases, .sidebar.collapsed > .collapsed-cases { transform: none !important; width: 40px; height: 40px; padding: 0; justify-content: center; gap: 0; left: 7.5px; top: 158px; margin: 0; border-radius: 12px; } .sidebar > .collapsed-cases > span { display: none; } }
 
@@ -1352,3 +1361,125 @@ html[data-theme="dark"] .main-panel::before { background-image: radial-gradient(
 /* Clearer sidebar selection: grey, background only */
 html:not([data-theme="dark"]) .sidebar .history-item.active, html:not([data-theme="dark"]) .new-chat.active, html:not([data-theme="dark"]) .new-chat.active:hover { background: #c9cbd0; }
 html[data-theme="dark"] .sidebar .history-item.active, html[data-theme="dark"] .new-chat.active, html[data-theme="dark"] .new-chat.active:hover { background: rgb(255 255 255 / 0.12); }
+/* Phones: no per-chat ⋯ button in the sidebar lists (cases use long-press selection instead) */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) { .sidebar .history-item > .case-menu { display: none; } }
+/* Phones: selection mode animates with transform/opacity only (no layout work per frame) */
+.history-item > button:first-child { position: relative; }
+.history-item > button:first-child > span:not(.select-mark) { transition: transform .28s cubic-bezier(.22,1,.36,1); will-change: transform; }
+.history-list.is-selecting .history-item > button:first-child > span:not(.select-mark) { transform: translateX(28px); }
+.history-list.is-selecting .history-item > button:first-child { overflow: hidden; }
+.select-mark { position: absolute; left: 8px; top: 50%; margin: -10px 0 0 0; box-sizing: border-box; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 999px; display: flex; align-items: center; justify-content: center; color: #fff; background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 28%, transparent); transition: background-color .2s ease, box-shadow .2s ease; animation: select-mark-in .28s cubic-bezier(.22,1,.36,1) both; will-change: transform, opacity; }
+.select-mark.on { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent), 0 1px 2px rgb(0 0 0 / .35), inset 0 1px 0 rgb(255 255 255 / .22); }
+.select-mark svg { display: block; width: 20px; height: 20px; flex: 0 0 20px; }
+.select-mark.on svg { animation: select-check-in .24s cubic-bezier(.2,.9,.3,1.25) both; }
+.select-mark.out { animation: select-mark-out .2s cubic-bezier(.4,0,.2,1) both; }
+@keyframes select-mark-in { from { opacity: 0; transform: translateX(-6px) scale(.6); } to { opacity: 1; transform: none; } }
+@keyframes select-mark-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-6px) scale(.6); } }
+@keyframes select-check-in { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes select-bar-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (max-width: 760px), (hover: none) and (pointer: coarse) { .sidebar-head.select-bar, .sidebar-head:not(.select-bar) { animation: select-bar-in .22s ease-out both; } }
+.sidebar-head.select-bar { justify-content: space-between; }
+.select-bar strong { font-size: 17px; font-weight: 600; color: var(--ink); }
+.select-bar-actions { display: flex; align-items: center; gap: 10px; }
+.select-bar-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 999px; background: var(--surface-select); color: var(--ink); transition: transform .12s ease, background-color .15s ease; }
+.select-bar-btn.done { background: var(--ink); color: var(--paper); }
+.select-bar-btn:active { transform: scale(.92); }
+.select-bar .case-menu-pop { top: calc(100% + 6px); }
+.history-item button { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.history-item > button:first-child { transition: background-color .2s ease; }
+.history-item > button[aria-pressed="true"] { background: var(--surface-select); }
+@media (prefers-reduced-motion: reduce) { .select-mark, .select-mark.on svg, .select-mark.out, .sidebar-head.select-bar, .sidebar-head:not(.select-bar), .history-item > button:first-child > span:not(.select-mark) { animation: none; transition: none; } .select-mark.out { opacity: 0; } }
+/* Phones: drawer covers ~89% of the screen, like the reference */
+@media (max-width: 760px) { .sidebar, .sidebar.collapsed { width: min(82vw, 380px); } }
+/* Selection tick: flat iOS-style blue disc with a white tick; thin grey ring when unselected */
+.select-mark { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink) 45%, transparent); }
+.select-mark.on { background: #0a84ff; box-shadow: none; }
+/* Phones: Members stays in the group top bar as an icon (the old ⋯ room menu is gone) */
+@media (max-width: 760px) { .topbar-actions .peers-toggle.room-action-desktop { display: inline-flex; width: 44px; min-height: 44px; padding: 0; justify-content: center; } }
+/* Selection ⋯ menu: an invisible layer behind it swallows taps and closes it */
+.select-menu-scrim { position: fixed; inset: 0; z-index: 29; padding: 0; border: 0; background: transparent; cursor: default; -webkit-tap-highlight-color: transparent; }
+.select-bar .case-menu-pop { z-index: 30; }
+/* Phones: hide scrollbars everywhere (scrolling still works) */
+@media (max-width: 760px) {
+  * { scrollbar-width: none; -ms-overflow-style: none; }
+  *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .sidebar-scroll, .tools-palette-list.has-tool { scrollbar-gutter: auto; }
+}
+/* Phones: rename field opened from the selection menu spans the whole row */
+.case-rename.select-rename { inset: 3px; }
+/* Selection menu: scrim covers the whole drawer; the selection bar (with its menu) sits above it */
+.sidebar > .select-menu-scrim { position: absolute; inset: 0; z-index: 80; }
+/* Only the popup sits above the scrim; the bar itself (✓, ⋯, title) is covered too */
+.sidebar-head.select-bar { position: relative; z-index: auto; }
+.sidebar-head.select-bar .case-menu-pop { z-index: 82; }
+.sidebar.menu-locked > :not(.select-menu-scrim):not(.select-bar), .sidebar.menu-locked .select-bar > strong, .sidebar.menu-locked .select-bar-btn { pointer-events: none; }
+/* Phones: drawer slides like a sheet — iOS-style easing, edge shadow, backdrop fades in */
+@media (max-width: 760px) {
+  .sidebar, .sidebar.collapsed { transition: transform .42s cubic-bezier(.32, .72, 0, 1), box-shadow .42s ease; will-change: transform; }
+  .sidebar.open { box-shadow: 12px 0 40px rgb(0 0 0 / .35); }
+  .sidebar-overlay { animation: drawer-scrim-in .32s ease-out both; }
+}
+@keyframes drawer-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar.collapsed { transition: none; } .sidebar-overlay { animation: none; } }
+/* Empty chat (cases and groups): the composer sits at one fixed spot (centre of the panel);
+   the welcome text stacks upward from it, however long it is. Equal flexible space above and below. */
+.main-panel.is-empty-chat > .chat-area { flex: 1 1 0; min-height: 0; margin-top: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.main-panel.is-empty-chat > .chat-area > .chat-scroll { flex: 0 0 auto; }
+.main-panel.is-empty-chat > .composer-area { margin-bottom: 0; }
+.main-panel.is-empty-chat::after { content: ""; flex: 1 1 0; min-height: 0; }
+/* Phones: push the empty-chat composer (and the text above it) lower, within thumb reach */
+@media (max-width: 760px) {
+  .main-panel.is-empty-chat > .chat-area { flex-grow: 2.2; }
+  .main-panel.is-empty-chat::after { flex-grow: 1; }
+}
+/* Groups: composer shows the same soft blue glow as a focused new-case composer, by default */
+.main-panel.is-group .composer-area .composer { border-color: rgb(61 119 255 / 0.45); box-shadow: 0 0 0 1px rgb(61 119 255 / 0.12), 0 0 18px 2px rgb(61 119 255 / 0.14), 0 0 42px 6px rgb(61 119 255 / 0.08), 0 18px 40px -24px rgb(47 107 255 / 0.35); }
+/* Touch screens: no sticky hover in the top bar — a button is highlighted only while its popup/panel is open */
+@media (hover: none) {
+  .topbar .room-action-btn:hover:not([aria-expanded="true"]):not(.active), .topbar .theme-toggle:hover, .topbar .icon-button:hover:not([aria-expanded="true"]) { background: transparent !important; color: var(--ink-soft); }
+  .topbar .topbar-actions .topbar-text-btn:hover:not([aria-expanded="true"]):not(.active) { color: var(--ink-soft); }
+}
+/* Phones: "Tools used" tab shrinks to an icon + count; its panel drops down right below the tab */
+.calc-history-icon { display: none; }
+@media (max-width: 760px) {
+  .tools-used-row .calc-history-btn > svg, .tools-used-row .calc-history-btn .calc-history-label { display: none; }
+  .tools-used-row .calc-history-btn .calc-history-icon { display: inline-flex; }
+  .tools-used-row .calc-history-btn .calc-history-icon svg { transform: none; }
+  .tools-used-row .calc-history-btn { gap: 6px; padding: 0 10px 0 12px; min-height: 40px; }
+  .tools-used-row .calc-history .calc-history-panel { position: absolute; top: calc(100% + 8px); right: 8px; left: auto; bottom: auto; width: min(300px, calc(100vw - 32px)); height: auto; max-height: min(60vh, 420px); border-radius: 14px; transform-origin: top right; }
+}
+@media (max-width: 760px) { .tools-used-row .calc-history .calc-history-panel { animation: calc-drop-in .22s cubic-bezier(.2,.8,.2,1) both; } }
+@keyframes calc-drop-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tools-used-row .calc-history .calc-history-panel { animation: none; } }
+/* Light mode: group messages from members sit in a soft gray bubble */
+html:not([data-theme="dark"]) .room-message-member .room-message-bubble { background: #eef0f3; }
+/* Light mode, phones: drawer uses the same gray as the desktop sidebar */
+@media (max-width: 760px) { html:not([data-theme="dark"]) .sidebar, html:not([data-theme="dark"]) .sidebar.collapsed, html:not([data-theme="dark"]) .sidebar.open { background: #e1e2e4; } }
+/* iPad widths: one-row top bar — title sits on the same line as the actions, just above the divider */
+@media (min-width: 761px) and (max-width: 980px) {
+  .topbar, .topbar.topbar-room { height: 56px; min-height: 0; flex-wrap: nowrap; row-gap: 0; padding: 0 16px; }
+  .topbar-left, .topbar-room .topbar-left { flex: 1 1 auto; min-width: 0; }
+  .topbar-actions, .topbar-room .topbar-actions { width: auto; flex: 0 0 auto; flex-wrap: nowrap; }
+  .topbar-chat-title { min-width: 0; }
+  .topbar .topbar-chat-title .topbar-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* Tablets/touch laptops: sidebar sits beside the chat, so the menu scrim covers the whole screen */
+@media (min-width: 761px) { .sidebar > .select-menu-scrim { position: fixed; inset: 0; } }
+/* Tools used panel: never overlaps the prompt box — it ends 12px above it (--composer-h = space the composer takes from the bottom) */
+.tools-used-row .calc-history-panel { bottom: auto; height: auto; max-height: calc(100dvh - 122px - var(--composer-h, 160px) - 12px); }
+@media (max-width: 760px) { .tools-used-row .calc-history .calc-history-panel { max-height: calc(100dvh - 120px - var(--composer-h, 160px) - 12px); } }
+/* One column width for chat and prompt box at every size: same side padding (--col-pad), same 760px cap,
+   and the chat scroller reserves its scrollbar on both sides so both columns share the same centre. */
+.main-panel { --col-pad: 28px; }
+@media (max-width: 760px) { .main-panel { --col-pad: 20px; } }
+.main-panel .chat-scroll { padding-inline: var(--col-pad); scrollbar-gutter: stable both-edges; }
+.main-panel .composer-area { max-width: none; padding-left: var(--col-pad); padding-right: var(--col-pad); }
+.main-panel .message-list, .main-panel .composer-area > * { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; }
+.main-panel .chat-tool-card { width: 100%; min-width: 0; }
+@media (max-width: 760px) { .main-panel .chat-scroll { scrollbar-gutter: auto; } }
+/* Touch screens: ⋯ triggers are highlighted only while their menu is open (no sticky hover after a tap) */
+@media (hover: none) {
+  .case-menu-trigger:hover:not([aria-expanded="true"]), .history-menu-trigger:hover:not([aria-expanded="true"]) { background: transparent; }
+}
+/* Top-bar button whose popup just closed: no highlight until the pointer leaves it */
+.topbar .topbar-actions .room-action-btn.no-hover:not([aria-expanded="true"]):not(.active) { background: transparent !important; color: var(--muted); }
