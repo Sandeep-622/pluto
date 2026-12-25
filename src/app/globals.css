@@ -1483,3 +1483,10 @@ html:not([data-theme="dark"]) .room-message-member .room-message-bubble { backgr
 }
 /* Top-bar button whose popup just closed: no highlight until the pointer leaves it */
 .topbar .topbar-actions .room-action-btn.no-hover:not([aria-expanded="true"]):not(.active) { background: transparent !important; color: var(--muted); }
+/* Stop button: same footprint as Send, neutral (no blue under-glow), solid centred rounded square */
+.composer-area .composer .send-button.stop-button { background: var(--ink); color: var(--paper); box-shadow: none; border: 0; }
+.composer-area .composer .send-button.stop-button svg { display: block; width: 20px; height: 20px; transform: none; }
+.composer-area .composer .send-button.stop-button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 85%, var(--paper)); transform: none; }
+.composer-area .composer .send-button.stop-button:hover:not(:disabled) svg { transform: none; }
+.composer-area .composer .send-button.stop-button:active:not(:disabled) { transform: scale(.94); }
+.composer-area .composer .send-button.stop-button:disabled { background: var(--surface-select); color: var(--muted); }

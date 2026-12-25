@@ -52,7 +52,8 @@ describe("RoomMessage", () => {
     expect(html).toContain('class="room-message room-message-mine"');
     expect(html).not.toContain("room-avatar");
     expect(html).toContain("YOU");
-    expect(html).toContain("Books + web");
+    expect(html).not.toContain("Books + web");
+    expect(html).not.toContain(">Books<");
     expect(html).toContain("My question");
   });
 
@@ -62,7 +63,7 @@ describe("RoomMessage", () => {
     expect(html).toContain('class="room-message room-message-member"');
     expect(html).toContain('class="room-avatar" aria-hidden="true">PS</span>');
     expect(html).toContain("PRIYA SHARMA");
-    expect(html).toContain("Book only");
+    expect(html).toContain(">Books<");
   });
 
   it("uses the member's picture when there is one, without sending a referrer", () => {

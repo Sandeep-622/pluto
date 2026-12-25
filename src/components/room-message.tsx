@@ -38,7 +38,7 @@ export function RoomMessage({ kind, name, picture, includeWeb, text, mentionLabe
     <div className="room-message-body">
     {!own && <div className="room-message-sender">{name}</div>}
     <div className="room-message-bubble">
-      <div className="user-label">{own ? "YOU" : name.toUpperCase()}<span>{includeWeb ? "Books + web" : "Book only"}</span></div>
+      <div className="user-label">{own ? "YOU" : name.toUpperCase()}{!includeWeb && <span>Books</span>}</div>
       <p>{splitMentions(text, mentionLabels).map((segment, index) => segment.mention
         ? <span className="mention-highlight" key={index}>{segment.text}</span>
         : <span key={index}>{segment.text}</span>)}</p>

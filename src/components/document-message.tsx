@@ -63,11 +63,11 @@ export function DocumentMessage({ token, caseId, includeWeb, uploading, statusRe
   const processing = uploading || activeStatuses.has(view.summary.status);
   return <>
     <div className="user-message">
-      <div className="user-label">YOU<span>{includeWeb ? "Books + web" : "Book only"}</span></div>
+      <div className="user-label">YOU{!includeWeb && <span>Books</span>}</div>
       <p>{view.question ?? report?.question}</p>
     </div>
     {section ? <Answer sections={[section]} includeWeb={includeWeb} loading={false} /> : <div className="assistant-answer">
-      <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
+      <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong>{!includeWeb && <span className="mode-badge">Books</span>}</div>
       <p className={processing ? "thinking" : "section-notice"} role="status">{processing
           ? uploading || view.summary.status === "ocr" ? "Reading your document..." : "Finding supporting sources..."
           : view.summary.status === "draft" ? "The upload has not completed. No automatic retry will be made."

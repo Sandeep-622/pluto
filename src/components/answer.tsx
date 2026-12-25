@@ -31,7 +31,7 @@ export function Answer({
   onCitationClick?: () => void;
 }) {
   return <div className="assistant-answer">
-    <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong><span className="mode-badge">{includeWeb ? "Books + web" : "Book only"}</span></div>
+    <div className="answer-byline"><MedeulaMark small /><strong>Medeula</strong>{!includeWeb && <span className="mode-badge">Books</span>}</div>
     {sections.length === 0 && loading && <p className="thinking" role="status">Finding supporting sources<span className="dots">...</span></p>}
     {boundedVisualSections(sections).map((section) => <Section key={section.kind} section={section} authToken={authToken} includeWeb={includeWeb} onCitationClick={onCitationClick} />)}
     {!loading && sections.length > 0 && onFeedback && <div className="feedback-bar" aria-label="Answer feedback">
@@ -71,7 +71,7 @@ function Section({ section, includeWeb, authToken, onCitationClick }: { section:
   const combined = section.kind === "combined";
   return <section className="answer-section" aria-label={combined ? "Answer" : section.kind === "web" ? "Web findings" : "From the books"}>
     {!combined && ((includeWeb || section.kind === "web") ? <h2 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h2> : <h2 className="sr-only">From the books</h2>)}
-    {!section.text && section.status === "loading" && <p className="thinking" role="status">{combined ? "Researching book and web sources" : section.kind === "web" ? "Searching the web" : "Reading relevant passages"}<span className="dots">...</span></p>}
+    {!section.text && section.status === "loading" && <p className="thinking" role="status">{section.kind === "web" ? "Searching the web" : includeWeb ? "Exploring my clinical insights" : "Researching from your books"}<span className="dots">...</span></p>}
     {combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
     <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown remarkPlugins={[citationPlugin]} components={{
       a: ({ href, children }) => {
