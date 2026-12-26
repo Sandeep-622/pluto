@@ -48,9 +48,7 @@ jobs:
         run: bun run test:host
 
   browser:
-    name: Browser tests (manual)
-    # Run on demand until the known browser failures on main are fixed.
-    if: github.event_name == 'workflow_dispatch'
+    name: Browser tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
