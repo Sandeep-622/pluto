@@ -9,8 +9,10 @@ export type AuthenticatedUser = {
 
 const client = new OAuth2Client();
 
-export async function verifyGoogleToken(token: string, clientId: string): Promise<AuthenticatedUser> {
-  const ticket = await client.verifyIdToken({ idToken: token, audience: clientId });
+// `audiences` is a comma-separated list of the Web, Android, and iOS client IDs; a token for any of them is accepted.
+export async function verifyGoogleToken(token: string, audiences: string): Promise<AuthenticatedUser> {
+  const audience = audiences.split(",").map((id) => id.trim()).filter(Boolean);
+  const ticket = await client.verifyIdToken({ idToken: token, audience });
   const payload = ticket.getPayload();
   if (!payload?.sub || !payload.email || payload.email_verified !== true) {
     throw new Error("Invalid Google account token.");

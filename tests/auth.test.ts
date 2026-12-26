@@ -47,7 +47,7 @@ describe("backend Google token verifier", () => {
       name: "Any User",
       picture: undefined
     });
-    expect(spy).toHaveBeenCalledWith({ idToken: "tok", audience: "client-id" });
+    expect(spy).toHaveBeenCalledWith({ idToken: "tok", audience: ["client-id"] });
 
     spy.mockResolvedValueOnce({
       getPayload: () => ({ sub: "sub-2", email: "user@gmail.com", email_verified: false })

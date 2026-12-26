@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { googleAudiences } from "./google-audiences";
 
 const subjects = z.string().default("").transform((s) => s.split(",").map((v) => v.trim()).filter(Boolean));
 const httpsEndpoint = z.string().url().refine((s) => {
@@ -9,13 +10,17 @@ const settingsSchema = z.object({
   ENABLE_CASE_ANALYSIS: z.enum(["true", "false"]).default("false"),
   ENABLE_CASE_REVIEW: z.enum(["true", "false"]).default("false"),
   CASE_REVIEWER_SUBJECTS: subjects,
-  GOOGLE_CLIENT_ID: z.string().min(10),
+  GOOGLE_CLIENT_IDS: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional(),
   CASE_STORAGE_CONNECTION_STRING: z.string().min(1).optional()
+}).superRefine((value, context) => {
+  const audiences = googleAudiences(value);
+  if (audiences.length === 0 || audiences.some((id) => id.length < 10)) context.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_IDS"], message: "Google client IDs are not configured." });
 });
 export function getCaseSettings() {
   const value = settingsSchema.safeParse(process.env);
   if (!value.success) throw new Error("Case feature configuration is invalid.");
-  return value.data;
+  return { ...value.data, GOOGLE_CLIENT_ID: googleAudiences(value.data).join(",") };
 }
 export type CaseSettings = ReturnType<typeof getCaseSettings>;
 

@@ -4,7 +4,7 @@
 
 `reviewed PDF metadata -> indexer parent-field transforms -> metadata on every child chunk -> structured LLM query plan -> ONE filtered/boosted hybrid Search request -> grounded streamed answer`
 
-The source-controlled [catalogue](../api/src/server/book-catalog.ts) supplies stable book IDs, exact filenames, multiple specialties/keywords, source type, broad population coverage, verification notes and public bibliographic references. The migration CLI writes these labels to Azure Blob metadata and existing Search chunks. Runtime retrieval uses the **indexed fields**, not a filename guess or a second recovery search. Normal book mode makes one planning-model call, one Search request (with existing query vectorization), and one answer-model call when evidence exists.
+The source-controlled [catalogue](../apps/api/src/server/book-catalog.ts) supplies stable book IDs, exact filenames, multiple specialties/keywords, source type, broad population coverage, verification notes and public bibliographic references. The migration CLI writes these labels to Azure Blob metadata and existing Search chunks. Runtime retrieval uses the **indexed fields**, not a filename guess or a second recovery search. Normal book mode makes one planning-model call, one Search request (with existing query vectorization), and one answer-model call when evidence exists.
 
 No additional Azure service, agent framework, model deployment or database is required. The planner uses the existing chat deployment. Strict structured-output compatibility with that deployment must be checked manually after application deployment; automatic verification mocks providers and does not establish live model support or clinical retrieval quality. A refusal, unsupported format, timeout, malformed plan or Search failure is an explicit book-section error, never a silent broad-search/general-knowledge fallback.
 
@@ -86,15 +86,15 @@ $env:AZURE_STORAGE_ACCOUNT_KEY = az storage account keys list --account-name plu
 if ($LASTEXITCODE -ne 0) { throw 'Storage authorization failed.' }
 $backup = Join-Path $env:USERPROFILE 'pluto-backups\rag-metadata-v1.json'
 try {
-  npm --prefix api run search:metadata -- --dry-run --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks
+  bun run --cwd apps/api search:metadata -- --dry-run --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks
   # Apply only after reviewing the dry-run; never overwrite a prior migration backup.
-  npm --prefix api run search:metadata -- --apply --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks --backup $backup
+  bun run --cwd apps/api search:metadata -- --apply --indexer rag-1795508603194-indexer --account plutostorageaccount0 --container medicinebooks --backup $backup
 } finally {
   Remove-Item Env:\AZURE_STORAGE_ACCOUNT_KEY
 }
 ```
 
-`api\.env` supplies the existing Search settings and OpenAI credential needed to preserve redacted vectorizer/embedding authentication during definition updates. No inference is performed to read those settings. Keep the backup and adjacent `.state.json` outside the repository and deployment artifacts. They preserve original definitions (credential values redacted), blob metadata/ETags, chunk IDs/old metadata and sampled content/vector hashes; no book passages or vectors are written to the backup.
+`apps\api\.env` supplies the existing Search settings and OpenAI credential needed to preserve redacted vectorizer/embedding authentication during definition updates. No inference is performed to read those settings. Keep the backup and adjacent `.state.json` outside the repository and deployment artifacts. They preserve original definitions (credential values redacted), blob metadata/ETags, chunk IDs/old metadata and sampled content/vector hashes; no book passages or vectors are written to the backup.
 
 The default is dry-run. `--apply` creates a new backup, adds compatible fields/scoring, updates indexer field mappings and child projections, merges reviewed labels into blobs without replacing unrelated metadata, and sends metadata-only `merge` operations for **exact existing chunk IDs**. It never uses `mergeOrUpload`, uploads empty text/vectors, changes ACL fields, deletes the index or resets ingestion. ETags protect definitions/blobs, dependent indexer ETags are refreshed, document-level batch errors stop execution, and checkpoints permit recovery.
 

@@ -49,36 +49,36 @@ Privacy: fact tables hold only `userId` (a salted SHA-256 of the Google subject)
 
 ## Viewing Analytics with Evidence.dev
 
-Dashboards live in `analytics/` using [Evidence.dev](https://evidence.dev/) + DuckDB:
-- `analytics/pages/index.md` — Total Users, DAU/WAU/MAU, Profile Completion, Helpful Rate, No-Evidence Rate, daily trends.
-- `analytics/pages/retention.md` — D1/D7/D30 retention cohorts, sessions, avg active minutes, role/age/device segments, UI events.
-- `analytics/pages/quality-latency.md` — Book vs. Web share, error/abort rates, median & P95 duration/TTFT, feedback reasons, latency vs. rating correlation, token usage.
+Dashboards live in `apps/analytics/` using [Evidence.dev](https://evidence.dev/) + DuckDB:
+- `apps/analytics/pages/index.md` — Total Users, DAU/WAU/MAU, Profile Completion, Helpful Rate, No-Evidence Rate, daily trends.
+- `apps/analytics/pages/retention.md` — D1/D7/D30 retention cohorts, sessions, avg active minutes, role/age/device segments, UI events.
+- `apps/analytics/pages/quality-latency.md` — Book vs. Web share, error/abort rates, median & P95 duration/TTFT, feedback reasons, latency vs. rating correlation, token usage.
 
 ### Setup & Running Locally
 
 1. Install Evidence dependencies once:
    ```bash
-   npm --prefix analytics install
+   bun install --cwd apps/analytics
    ```
-2. Set `ANALYTICS_STORAGE_CONNECTION_STRING` (or `AzureWebJobsStorage`) in `api/.env`. To pre-create all six tables on a new Storage Account:
+2. Set `ANALYTICS_STORAGE_CONNECTION_STRING` (or `AzureWebJobsStorage`) in `apps/api/.env`. To pre-create all six tables on a new Storage Account:
    ```bash
-   npm --prefix api run analytics:init
+   bun run --cwd apps/api analytics:init
    ```
-3. Sync rows into `analytics/data/` and start the dashboard:
+3. Sync rows into `apps/analytics/data/` and start the dashboard:
    ```bash
-   npm run analytics:sync
-   npm run analytics:dev
+   bun run analytics:sync
+   bun run analytics:dev
    ```
-   Or build the static site into `analytics/build/` (ready for scheduled CI/static hosting):
+   Or build the static site into `apps/analytics/build/` (ready for scheduled CI/static hosting):
    ```bash
-   npm run analytics:build
+   bun run analytics:build
    ```
 
 ### Long-Term PostgreSQL Migration
 
 All dashboard pages query standard SQL (`medeula.plutousers`, `medeula.plutosessions`, `medeula.plutoactivity`, `medeula.plutoanalytics`, `medeula.plutofeedback`, `medeula.plutoevents`). When migrating analytics storage from Azure Table Storage to PostgreSQL:
-1. Update `api/src/server/analytics.ts` to write into PostgreSQL tables with the same names and columns.
-2. Replace `analytics/sources/medeula/connection.yaml` (`type: duckdb`) with `type: postgres` and remove the `read_csv` SQL files—the dashboard pages in `analytics/pages/` continue working without rewriting metrics.
+1. Update `apps/api/src/server/analytics.ts` to write into PostgreSQL tables with the same names and columns.
+2. Replace `apps/analytics/sources/medeula/connection.yaml` (`type: duckdb`) with `type: postgres` and remove the `read_csv` SQL files—the dashboard pages in `apps/analytics/pages/` continue working without rewriting metrics.
 
 ## Not yet captured
 

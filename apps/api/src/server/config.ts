@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { bookReleaseRegistrySchema } from "./book-releases";
 import { captionRelevanceMethod } from "./book-visual-relevance";
+import { googleAudiences } from "./google-audiences";
 
 const configSchema = z.object({
   AZURE_OPENAI_ENDPOINT: z.string().url().refine((value) => new URL(value).protocol === "https:"),
@@ -35,8 +36,11 @@ const configSchema = z.object({
   BOOK_ASSET_CONNECTION_STRING: z.string().min(1).optional(),
   BOOK_ASSET_CONTAINER: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/).refine((value) => value !== "pluto-chat-blobs", "Use a separate book container.").optional(),
   AZURE_OPENAI_EMBEDDING_DEPLOYMENT: z.string().min(1).optional(),
-  GOOGLE_CLIENT_ID: z.string().min(10)
+  GOOGLE_CLIENT_IDS: z.string().optional(),
+  GOOGLE_CLIENT_ID: z.string().optional()
 }).superRefine((config, context) => {
+  const audiences = googleAudiences(config);
+  if (audiences.length === 0 || audiences.some((id) => id.length < 10)) context.addIssue({ code: "custom", path: ["GOOGLE_CLIENT_IDS"], message: "Set GOOGLE_CLIENT_IDS or GOOGLE_CLIENT_ID to Google client IDs of at least 10 characters." });
   const required = config.ENABLE_BOOK_VISUALS === "true" || config.ENABLE_BOOK_OCR_EVIDENCE === "true"
     ? ["BOOK_SUPPLEMENT_INDEX", "AZURE_OPENAI_EMBEDDING_DEPLOYMENT"] as const : [];
   for (const field of required) if (!config[field]) context.addIssue({ code: "custom", path: [field], message: "Required for enabled supplements." });
@@ -78,5 +82,5 @@ export function getConfig() {
     console.error("Invalid server configuration fields:", fields.join(", "));
     throw new Error("The server is not configured. Contact the demo administrator.");
   }
-  return parsed.data;
+  return { ...parsed.data, GOOGLE_CLIENT_ID: googleAudiences(parsed.data).join(",") };
 }
