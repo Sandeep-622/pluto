@@ -20,6 +20,7 @@
     "lint": "eslint .",
     "typecheck": "bun run --filter @pluto/web typecheck && bun run --cwd apps/api typecheck && tsc --project tsconfig.tests.json",
     "test": "vitest run",
+    "test:conformance": "node scripts/test-conformance.mjs",
     "test:e2e": "playwright test",
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
