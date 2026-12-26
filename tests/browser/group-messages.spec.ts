@@ -14,7 +14,7 @@ const PRIYA_PICTURE = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http
 
 // Computed colours from the theme tokens in globals.css.
 const colors = {
-  light: { own: "color(srgb 0.820549 0.872314 1)", ownText: "rgb(11, 13, 18)", member: "rgb(255, 255, 255)" },
+  light: { own: "color(srgb 0.820549 0.872314 1)", ownText: "rgb(11, 13, 18)", member: "rgb(238, 240, 243)" },
   dark: { own: "color(srgb 0.135216 0.194431 0.333176)", ownText: "rgb(232, 234, 239)", member: "rgb(27, 30, 37)" }
 } as const;
 

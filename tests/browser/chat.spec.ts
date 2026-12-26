@@ -224,7 +224,7 @@ test("the completed tools menu opens from the chat's tools row", async ({ page }
   const button = page.getByRole("button", { name: "Tools used (1)" });
   await expect(button).toContainText("Tools used");
   await expect(page.locator(".tools-used-row").getByRole("button", { name: "Tools used (1)" })).toBeVisible();
-  await expect(button.locator("svg")).toHaveCount(1);
+  await expect(button.locator("svg").filter({ visible: true })).toHaveCount(1);
   await button.click();
   const menu = page.getByRole("dialog", { name: "Tools used in this conversation" });
   await expect(menu).toBeVisible();
@@ -419,6 +419,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     await signIn(page);
     await page.getByLabel("Your medical book question").fill("Explain a topic");
     await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByRole("button", { name: "Stop response" })).toHaveCount(0);
     for (const reload of [false, true]) {
       if (reload) await page.reload();
       const book = page.getByRole("button", { name: "Reference B1: Synthetic Book.pdf" });
@@ -523,8 +524,9 @@ test("saved conversation titles remain usable without chat icons on mobile", asy
   await page.getByRole("button", { name: "Open navigation" }).click();
   const savedChat = page.getByLabel("Saved conversations").getByRole("button", { name: "What causes headache?", exact: true });
   await expect(savedChat.locator("svg")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Options for What causes headache?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Options for What causes headache?" })).toBeHidden();
   await savedChat.click();
+  await expect(page.getByRole("button", { name: "Chat options" })).toBeVisible();
   await expect(page.getByText("This is a supported book explanation", { exact: false })).toBeVisible();
 });
 

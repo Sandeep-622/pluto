@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { OAuth2Client } from "google-auth-library";
 import { googleClientId, isAuthSessionValid, parseGoogleCredential, restoreAuthSession } from "@/lib/auth";
-import { verifyGoogleToken } from "@api/server/auth";
+import { resolveGoogleCertsUrl, verifyGoogleToken } from "@api/server/auth";
 
 function makeJwt(payload: Record<string, unknown>) {
   const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
@@ -53,5 +53,29 @@ describe("backend Google token verifier", () => {
       getPayload: () => ({ sub: "sub-2", email: "user@gmail.com", email_verified: false })
     } as never);
     await expect(verifyGoogleToken("tok", "client-id")).rejects.toThrow("Invalid Google account token");
+  });
+
+  it("allows GOOGLE_CERTS_URL only for http:// loopback hosts and rejects non-loopback URLs", async () => {
+    expect(resolveGoogleCertsUrl(undefined)).toBeUndefined();
+    expect(resolveGoogleCertsUrl("   ")).toBeUndefined();
+    expect(resolveGoogleCertsUrl("http://127.0.0.1:41234/certs")).toBe("http://127.0.0.1:41234/certs");
+    expect(resolveGoogleCertsUrl("http://localhost:41234/certs")).toBe("http://localhost:41234/certs");
+    expect(resolveGoogleCertsUrl("http://[::1]:41234/certs")).toBe("http://[::1]:41234/certs");
+
+    for (const invalid of [
+      "https://evil.example/certs",
+      "http://evil.example/certs",
+      "https://127.0.0.1:41234/certs",
+      "http://192.168.1.10/certs",
+      "http://127.0.0.1.evil.example/certs",
+      "http://localhost.evil.example/certs",
+      "http://user:pass@127.0.0.1:41234/certs",
+      "not-a-url"
+    ]) {
+      expect(() => resolveGoogleCertsUrl(invalid)).toThrow(/GOOGLE_CERTS_URL/);
+    }
+
+    vi.stubEnv("GOOGLE_CERTS_URL", "https://evil.example/certs");
+    await expect(verifyGoogleToken("tok", "client-id")).rejects.toThrow(/GOOGLE_CERTS_URL/);
   });
 });

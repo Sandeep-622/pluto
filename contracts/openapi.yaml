@@ -1,0 +1,2981 @@
+openapi: 3.1.0
+info:
+  title: Medeula (Pluto) API
+  version: 0.1.0
+  description: >
+    HTTP and NDJSON streaming contract for the Medeula (Pluto) API hosted on Azure Functions
+    under the `/api` prefix. Covers all 16 registered HTTP routes and the 7 NDJSON chat stream
+    events (`start`, `delta`, `sources`, `notice`, `section-done`, `error`, `done`).
+servers:
+  - url: /api
+    description: Default Azure Functions API prefix
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Health
+  - name: Auth & Profile
+  - name: Chat
+  - name: Conversations
+  - name: Study Rooms
+  - name: Realtime
+  - name: Analytics & Feedback
+  - name: Cases
+  - name: Book Assets
+
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [Health]
+      summary: Check API availability and feature flags
+      security: []
+      responses:
+        "200":
+          description: Service is configured and reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          description: Service or allowed origins are not configured
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/HealthResponse"
+                  - $ref: "#/components/schemas/ErrorResponse"
+
+  /profile:
+    get:
+      operationId: getProfile
+      tags: [Auth & Profile]
+      summary: Fetch the authenticated user's profile
+      responses:
+        "200":
+          description: User profile state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      operationId: saveProfile
+      tags: [Auth & Profile]
+      summary: Save the authenticated user's role and age range
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProfileRequest"
+      responses:
+        "200":
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /chat:
+    post:
+      operationId: postChat
+      tags: [Chat]
+      summary: Stream a 1:1 medical answer as newline-delimited JSON (NDJSON)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+      responses:
+        "200":
+          description: >
+            NDJSON stream (`application/x-ndjson; charset=utf-8`) where each line is a JSON-encoded
+            `ChatEvent` (`start`, `delta`, `sources`, `notice`, `section-done`, `error`, `done`).
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/ChatEvent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /feedback:
+    post:
+      operationId: postFeedback
+      tags: [Analytics & Feedback]
+      summary: Submit thumbs up/down feedback on an assistant answer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedbackRequest"
+      responses:
+        "200":
+          description: Feedback recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, feedback]
+                properties:
+                  ok:
+                    const: true
+                  feedback:
+                    $ref: "#/components/schemas/FeedbackValue"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /track:
+    post:
+      operationId: postTrack
+      tags: [Analytics & Feedback]
+      summary: Record session lifecycle or UI telemetry event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrackRequest"
+      responses:
+        "204":
+          description: Event recorded
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /book-assets/{releaseId}/{id}/{variant}:
+    get:
+      operationId: getBookAsset
+      tags: [Book Assets]
+      summary: Fetch an approved book visual image (JPEG)
+      parameters:
+        - name: releaseId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Sha256Hex"
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Sha256Hex"
+        - name: variant
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [thumbnail, display]
+      responses:
+        "200":
+          description: "JPEG image binary (`Cache-Control: private, no-store`)"
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                contentMediaType: image/jpeg
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [Conversations]
+      summary: List direct and group conversations for the authenticated user
+      responses:
+        "200":
+          description: Conversation list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations, available]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ConversationSummary"
+                  available:
+                    type: boolean
+                  viewerId:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      operationId: importConversations
+      tags: [Conversations]
+      summary: Import local conversations into cloud storage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportConversationsRequest"
+      responses:
+        "200":
+          description: Import summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [imported]
+                properties:
+                  imported:
+                    type: integer
+                    minimum: 0
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /conversations/{id}:
+    patch:
+      operationId: renameConversation
+      tags: [Conversations]
+      summary: Rename a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateConversationRequest"
+      responses:
+        "200":
+          description: Updated conversation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversation]
+                properties:
+                  conversation:
+                    $ref: "#/components/schemas/ConversationSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      operationId: deleteConversation
+      tags: [Conversations]
+      summary: Delete a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      responses:
+        "200":
+          description: Conversation deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /conversations/{id}/messages:
+    get:
+      operationId: listConversationMessages
+      tags: [Conversations]
+      summary: List paginated messages in a conversation or study room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+        - name: before
+          in: query
+          schema:
+            type: string
+        - name: after
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Page of messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms:
+    post:
+      operationId: createRoom
+      tags: [Study Rooms]
+      summary: Create a new study group room
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoomRequest"
+      responses:
+        "201":
+          description: Created study group room
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversation]
+                properties:
+                  conversation:
+                    $ref: "#/components/schemas/ConversationSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/join:
+    post:
+      operationId: joinRoom
+      tags: [Study Rooms]
+      summary: Join a study group room using an invite code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinRoomRequest"
+      responses:
+        "200":
+          description: Joined study group room
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversation, alreadyMember]
+                properties:
+                  conversation:
+                    $ref: "#/components/schemas/ConversationSummary"
+                  alreadyMember:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/invites:
+    post:
+      operationId: createRoomInvite
+      tags: [Study Rooms]
+      summary: Create an invite code for a study group room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      responses:
+        "200":
+          description: Invite code and expiry timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoomInviteResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/members:
+    get:
+      operationId: listRoomMembers
+      tags: [Study Rooms]
+      summary: List current members of a study group room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      responses:
+        "200":
+          description: Member roster
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoomMember"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/members/{memberId}:
+    delete:
+      operationId: removeRoomMember
+      tags: [Study Rooms]
+      summary: Leave a room (`memberId = "me"`) or remove a member as room owner
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+        - name: memberId
+          in: path
+          required: true
+          description: Member user ID or `"me"` to leave the room
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Member removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/blocks:
+    get:
+      operationId: listRoomBlocks
+      tags: [Study Rooms]
+      summary: List blocked users for a study group room (owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      responses:
+        "200":
+          description: Blocked users
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocks]
+                properties:
+                  blocks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoomBlock"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/blocks/{blockedId}:
+    delete:
+      operationId: unblockRoomMember
+      tags: [Study Rooms]
+      summary: Unblock a previously removed member (owner only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+        - name: blockedId
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      responses:
+        "200":
+          description: Member unblocked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/messages:
+    post:
+      operationId: postRoomMessage
+      tags: [Study Rooms]
+      summary: Post a member message or open a shared calculator in a study room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomMessageRequest"
+      responses:
+        "200":
+          description: Persisted message and whether `@medeula` was mentioned
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, shouldInvokeBot]
+                properties:
+                  message:
+                    $ref: "#/components/schemas/CloudMessage"
+                  shouldInvokeBot:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/messages/{messageId}:
+    patch:
+      operationId: updateRoomCalculator
+      tags: [Study Rooms]
+      summary: Update shared calculator inputs and result in a study room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomCalcUpdateRequest"
+      responses:
+        "200":
+          description: Updated calculator message
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    $ref: "#/components/schemas/CloudMessage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      operationId: deleteRoomCalculator
+      tags: [Study Rooms]
+      summary: Delete a shared calculator message in a study room
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: seq
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^\\d{1,20}$"
+      responses:
+        "200":
+          description: Calculator message deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    const: true
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /rooms/{id}/ask:
+    post:
+      operationId: askRoomBot
+      tags: [Study Rooms]
+      summary: Stream a `@medeula` assistant answer in a study room as NDJSON
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/TrackingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoomAskRequest"
+      responses:
+        "200":
+          description: NDJSON stream of `ChatEvent` objects
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/ChatEvent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Another `@medeula` answer is already running in this room
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /realtime/negotiate:
+    post:
+      operationId: negotiateRealtime
+      tags: [Realtime]
+      summary: Negotiate an Azure Web PubSub client URL for a study room
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RealtimeNegotiateRequest"
+      responses:
+        "200":
+          description: "Web PubSub connection details or `{ enabled: false }`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NegotiateResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/capabilities:
+    get:
+      operationId: getCaseCapabilities
+      tags: [Cases]
+      summary: Check whether case analysis and developer review are enabled for the caller
+      responses:
+        "200":
+          description: Case capabilities
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, reviewer, retentionDays]
+                properties:
+                  enabled:
+                    type: boolean
+                  reviewer:
+                    type: boolean
+                  retentionDays:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases:
+    get:
+      operationId: listCases
+      tags: [Cases]
+      summary: List private, group-shared, or review-shared cases
+      parameters:
+        - name: groupId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: review
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Case summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cases]
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CaseSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    post:
+      operationId: createCase
+      tags: [Cases]
+      summary: Create a new clinical case draft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseCreateRequest"
+      responses:
+        "201":
+          description: Created case
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/chat:
+    post:
+      operationId: createDocumentChatCase
+      tags: [Cases]
+      summary: Create an automatic document-chat case linked to a direct conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentChatCreateRequest"
+      responses:
+        "201":
+          description: Created document-chat case
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}:
+    get:
+      operationId: getCase
+      tags: [Cases]
+      summary: Fetch full case state, OCR pages, revisions, reports, and review notes
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+        - name: groupId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: review
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    delete:
+      operationId: deleteCase
+      tags: [Cases]
+      summary: Delete a case and its stored files
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      responses:
+        "204":
+          description: Case deleted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/files/{fileId}:
+    get:
+      operationId: getCaseFile
+      tags: [Cases]
+      summary: Download an uploaded case source file
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+        - $ref: "#/components/parameters/FileId"
+        - name: groupId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: review
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      responses:
+        "200":
+          description: Source image or PDF binary
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                contentMediaType: image/jpeg
+            image/png:
+              schema:
+                type: string
+                contentMediaType: image/png
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+    put:
+      operationId: uploadCaseFile
+      tags: [Cases]
+      summary: Upload a JPEG, PNG, or PDF file to a case (max 25 MB)
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+        - $ref: "#/components/parameters/FileId"
+        - name: redactionConfirmed
+          in: query
+          schema:
+            type: string
+            enum: ["true", "false"]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: File exceeds 25 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "422":
+          description: Case file count, page, or size limits exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/redaction/{fileId}:
+    put:
+      operationId: previewCaseRedaction
+      tags: [Cases]
+      summary: Run OCR preview for client-side redaction before saving a case file
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+        - $ref: "#/components/parameters/FileId"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Redaction preview metadata and OCR pages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview]
+                properties:
+                  preview:
+                    $ref: "#/components/schemas/CaseRedactionPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: File exceeds 25 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "422":
+          description: Case file limits exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/extract/{fileId}:
+    put:
+      operationId: extractDocumentChatFile
+      tags: [Cases]
+      summary: Extract text from a document-chat upload without retaining the original file
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+        - $ref: "#/components/parameters/FileId"
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentMediaType: application/octet-stream
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "413":
+          description: File exceeds 25 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "422":
+          description: Case file limits exceeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseErrorResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/ocr:
+    post:
+      operationId: startCaseOcr
+      tags: [Cases]
+      summary: Enqueue OCR processing for uploaded case files
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId]
+              additionalProperties: false
+              properties:
+                requestId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/confirm:
+    post:
+      operationId: confirmCaseOcr
+      tags: [Cases]
+      summary: Confirm edited OCR text and enqueue research planning
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseConfirmRequest"
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/analyze:
+    post:
+      operationId: analyzeCase
+      tags: [Cases]
+      summary: Approve the research query and enqueue report generation
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseAnalyzeRequest"
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/share:
+    post:
+      operationId: shareCase
+      tags: [Cases]
+      summary: Grant or revoke group or developer-review sharing on a case
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseShareRequest"
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/notes:
+    post:
+      operationId: addCaseReviewNote
+      tags: [Cases]
+      summary: Add a developer review note to a review-shared case
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseReviewInput"
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/reference:
+    post:
+      operationId: referenceCaseInConversation
+      tags: [Cases]
+      summary: Link a case into a conversation or study room
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conversationId, requestId]
+              additionalProperties: false
+              properties:
+                conversationId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /cases/{id}/cancel:
+    post:
+      operationId: cancelCase
+      tags: [Cases]
+      summary: Cancel an in-progress case job
+      parameters:
+        - $ref: "#/components/parameters/CaseId"
+      responses:
+        "200":
+          description: Updated case view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseViewEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Google OAuth2 ID token verified against `GOOGLE_CLIENT_IDS` (or fallback `GOOGLE_CLIENT_ID`).
+
+  parameters:
+    CaseId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters or JSON payload
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Unauthorized:
+      description: Missing, expired, or invalid Google ID token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    Forbidden:
+      description: Disallowed Origin or caller lacks access to the resource
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: Requested resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    UnsupportedMediaType:
+      description: Missing `application/json` Content-Type header
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit or concurrency quota exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: Service paused, unconfigured, or backing storage unavailable
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+
+  schemas:
+    TrackingId:
+      type: string
+      minLength: 8
+      maxLength: 100
+      pattern: "^[A-Za-z0-9_-]+$"
+
+    Sha256Hex:
+      type: string
+      pattern: "^[a-f0-9]{64}$"
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    CaseErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        code:
+          type: string
+
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          const: true
+
+    HealthResponse:
+      type: object
+      required: [status, webAvailable]
+      properties:
+        status:
+          type: string
+          enum: [ok, paused, unconfigured]
+        webAvailable:
+          type: boolean
+
+    SectionKind:
+      type: string
+      enum: [web, books, combined]
+
+    BookSource:
+      type: object
+      required: [kind, id, title]
+      properties:
+        kind:
+          const: books
+        id:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+          maxLength: 600
+        physicalPage:
+          type: integer
+          minimum: 1
+        sourceSha256:
+          $ref: "#/components/schemas/Sha256Hex"
+
+    WebSource:
+      type: object
+      required: [kind, id, title, url]
+      properties:
+        kind:
+          const: web
+        id:
+          type: string
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+
+    Source:
+      oneOf:
+        - $ref: "#/components/schemas/BookSource"
+        - $ref: "#/components/schemas/WebSource"
+      discriminator:
+        propertyName: kind
+        mapping:
+          books: "#/components/schemas/BookSource"
+          web: "#/components/schemas/WebSource"
+
+    WebImage:
+      type: object
+      required: [url, sourceUrl]
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 4096
+        sourceUrl:
+          type: string
+          format: uri
+          maxLength: 4096
+        thumbnailUrl:
+          type: string
+          format: uri
+          maxLength: 4096
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    BookVisual:
+      type: object
+      additionalProperties: false
+      required:
+        - assetId
+        - releaseId
+        - sourceSha256
+        - sourceId
+        - bookId
+        - title
+        - edition
+        - physicalPage
+        - kind
+        - caption
+      properties:
+        assetId:
+          $ref: "#/components/schemas/Sha256Hex"
+        releaseId:
+          $ref: "#/components/schemas/Sha256Hex"
+        sourceSha256:
+          $ref: "#/components/schemas/Sha256Hex"
+        sourceId:
+          type: string
+          pattern: "^B[1-9]\\d*$"
+        bookId:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]+$"
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        edition:
+          type: string
+          minLength: 1
+          maxLength: 100
+        physicalPage:
+          type: integer
+          minimum: 1
+        kind:
+          type: string
+          enum: [figure, table, flowchart, diagram, clinical-photo]
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    AnswerSection:
+      type: object
+      required: [kind, text, sources, status]
+      properties:
+        kind:
+          $ref: "#/components/schemas/SectionKind"
+        text:
+          type: string
+        sources:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/Source"
+        status:
+          type: string
+          enum: [loading, complete, error, stopped]
+        notice:
+          type: string
+        images:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/WebImage"
+        imageNotice:
+          type: string
+          maxLength: 300
+        bookVisuals:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/BookVisual"
+        bookVisualNotice:
+          type: string
+          maxLength: 300
+
+    # --- 7 NDJSON Stream Events ---
+    ChatEventStart:
+      type: object
+      required: [type, section]
+      properties:
+        type:
+          const: start
+        section:
+          $ref: "#/components/schemas/SectionKind"
+
+    ChatEventDelta:
+      type: object
+      required: [type, section, text]
+      properties:
+        type:
+          const: delta
+        section:
+          $ref: "#/components/schemas/SectionKind"
+        text:
+          type: string
+
+    ChatEventSources:
+      type: object
+      required: [type, section, sources]
+      properties:
+        type:
+          const: sources
+        section:
+          $ref: "#/components/schemas/SectionKind"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+        images:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/WebImage"
+        imageNotice:
+          type: string
+          maxLength: 300
+        bookVisuals:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/BookVisual"
+        bookVisualNotice:
+          type: string
+          maxLength: 300
+
+    ChatEventNotice:
+      type: object
+      required: [type, section, message]
+      properties:
+        type:
+          const: notice
+        section:
+          $ref: "#/components/schemas/SectionKind"
+        message:
+          type: string
+
+    ChatEventSectionDone:
+      type: object
+      required: [type, section]
+      properties:
+        type:
+          const: section-done
+        section:
+          $ref: "#/components/schemas/SectionKind"
+
+    ChatEventError:
+      type: object
+      required: [type, section, message]
+      properties:
+        type:
+          const: error
+        section:
+          $ref: "#/components/schemas/SectionKind"
+        message:
+          type: string
+
+    ChatEventDone:
+      type: object
+      required: [type]
+      properties:
+        type:
+          const: done
+
+    ChatEvent:
+      description: One of the 7 NDJSON stream events emitted by `POST /api/chat` and `POST /api/rooms/{id}/ask`.
+      oneOf:
+        - $ref: "#/components/schemas/ChatEventStart"
+        - $ref: "#/components/schemas/ChatEventDelta"
+        - $ref: "#/components/schemas/ChatEventSources"
+        - $ref: "#/components/schemas/ChatEventNotice"
+        - $ref: "#/components/schemas/ChatEventSectionDone"
+        - $ref: "#/components/schemas/ChatEventError"
+        - $ref: "#/components/schemas/ChatEventDone"
+      discriminator:
+        propertyName: type
+        mapping:
+          start: "#/components/schemas/ChatEventStart"
+          delta: "#/components/schemas/ChatEventDelta"
+          sources: "#/components/schemas/ChatEventSources"
+          notice: "#/components/schemas/ChatEventNotice"
+          section-done: "#/components/schemas/ChatEventSectionDone"
+          error: "#/components/schemas/ChatEventError"
+          done: "#/components/schemas/ChatEventDone"
+
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        includeWeb:
+          type: boolean
+          default: false
+        answerFormat:
+          const: combined
+        history:
+          type: array
+          maxItems: 6
+          default: []
+          items:
+            type: object
+            additionalProperties: false
+            required: [role, content]
+            properties:
+              role:
+                type: string
+                enum: [user, assistant]
+              content:
+                type: string
+                maxLength: 8000
+              includeWeb:
+                type: boolean
+                default: false
+        userMessageId:
+          $ref: "#/components/schemas/TrackingId"
+        messageId:
+          $ref: "#/components/schemas/TrackingId"
+        sessionId:
+          $ref: "#/components/schemas/TrackingId"
+        conversationId:
+          $ref: "#/components/schemas/TrackingId"
+
+    FeedbackValue:
+      type: string
+      enum: [helpful, not_helpful]
+
+    FeedbackReason:
+      type: string
+      enum: [inaccurate, not_relevant, incomplete, bad_sources, other]
+
+    FeedbackRequest:
+      type: object
+      additionalProperties: false
+      required: [messageId, feedback]
+      properties:
+        messageId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        feedback:
+          $ref: "#/components/schemas/FeedbackValue"
+        includeWeb:
+          type: boolean
+          default: false
+        reason:
+          $ref: "#/components/schemas/FeedbackReason"
+        sessionId:
+          $ref: "#/components/schemas/TrackingId"
+        conversationId:
+          $ref: "#/components/schemas/TrackingId"
+
+    Role:
+      type: string
+      enum: [doctor, resident, mbbs_student, phd_researcher, nursing_allied, pharmacy, other]
+
+    AgeBand:
+      type: string
+      enum: [under_18, 18_24, 25_34, 35_44, 45_54, 55_plus, prefer_not_to_say]
+
+    ProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [role, ageBand]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+        ageBand:
+          $ref: "#/components/schemas/AgeBand"
+
+    ProfileResponse:
+      type: object
+      required: [completed]
+      properties:
+        completed:
+          type: boolean
+        role:
+          $ref: "#/components/schemas/Role"
+        ageBand:
+          $ref: "#/components/schemas/AgeBand"
+
+    TrackRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, sessionId, device]
+          properties:
+            type:
+              const: session_start
+            sessionId:
+              $ref: "#/components/schemas/TrackingId"
+            device:
+              type: string
+              enum: [mobile, tablet, desktop]
+            locale:
+              type: string
+              maxLength: 20
+            timeZone:
+              type: string
+              maxLength: 64
+        - type: object
+          additionalProperties: false
+          required: [type, sessionId, activeSeconds]
+          properties:
+            type:
+              const: session_heartbeat
+            sessionId:
+              $ref: "#/components/schemas/TrackingId"
+            activeSeconds:
+              type: integer
+              minimum: 0
+              maximum: 86400
+        - type: object
+          additionalProperties: false
+          required: [type, sessionId, activeSeconds]
+          properties:
+            type:
+              const: session_end
+            sessionId:
+              $ref: "#/components/schemas/TrackingId"
+            activeSeconds:
+              type: integer
+              minimum: 0
+              maximum: 86400
+        - type: object
+          additionalProperties: false
+          required: [type, sessionId, name]
+          properties:
+            type:
+              const: ui
+            sessionId:
+              $ref: "#/components/schemas/TrackingId"
+            name:
+              type: string
+              enum:
+                - suggestion_clicked
+                - web_toggled
+                - new_chat
+                - conversation_opened
+                - conversation_deleted
+                - history_cleared
+                - citation_clicked
+                - query_stopped
+                - feedback_reason_shown
+                - sign_out
+            detail:
+              type: string
+              maxLength: 60
+            includeWeb:
+              type: boolean
+
+    RoomCalc:
+      type: object
+      additionalProperties: false
+      required: [toolId, state, result]
+      properties:
+        toolId:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[a-z0-9-]+$"
+        state:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        result:
+          type: [string, "null"]
+          maxLength: 1000
+        updatedBy:
+          type: string
+          maxLength: 100
+        updatedAt:
+          type: number
+
+    CaseReference:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        groupId:
+          type: string
+          format: uuid
+        extractedTextOnly:
+          const: true
+
+    CloudMessage:
+      type: object
+      required: [id, seq, role, senderType, senderId, text, includeWeb, sections, status, createdAt]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+        seq:
+          type: string
+          minLength: 1
+          maxLength: 120
+        role:
+          type: string
+          enum: [user, assistant]
+        senderType:
+          type: string
+          enum: [user, assistant, system]
+        senderId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        senderName:
+          type: string
+          maxLength: 120
+        text:
+          type: string
+          maxLength: 100000
+        includeWeb:
+          type: boolean
+        sections:
+          type: array
+          maxItems: 2
+          items:
+            $ref: "#/components/schemas/AnswerSection"
+        status:
+          type: string
+          enum: [loading, complete, error, stopped]
+        feedback:
+          $ref: "#/components/schemas/FeedbackValue"
+        feedbackReason:
+          $ref: "#/components/schemas/FeedbackReason"
+        mentions:
+          type: array
+          maxItems: 25
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        calc:
+          $ref: "#/components/schemas/RoomCalc"
+        caseReference:
+          $ref: "#/components/schemas/CaseReference"
+        createdAt:
+          type: number
+
+    MessagePage:
+      type: object
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/CloudMessage"
+        nextCursor:
+          type: string
+        deletedCaseIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+
+    ConversationSummary:
+      type: object
+      required: [id, type, title, role, createdAt, updatedAt, memberCount]
+      properties:
+        id:
+          $ref: "#/components/schemas/TrackingId"
+        type:
+          type: string
+          enum: [direct, group]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        role:
+          type: string
+          enum: [owner, member]
+        createdAt:
+          type: number
+        updatedAt:
+          type: number
+        lastPreview:
+          type: string
+          maxLength: 200
+        memberCount:
+          type: integer
+          minimum: 1
+
+    UpdateConversationRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    ImportConversationsRequest:
+      type: object
+      additionalProperties: false
+      required: [conversations]
+      properties:
+        conversations:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            required: [id, title, updatedAt, messages]
+            properties:
+              id:
+                $ref: "#/components/schemas/TrackingId"
+              title:
+                type: string
+                minLength: 1
+                maxLength: 100
+              updatedAt:
+                type: number
+              messages:
+                type: array
+                maxItems: 100
+                items:
+                  type: object
+                  required: [id, role, text, includeWeb, sections, status]
+                  properties:
+                    id:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    role:
+                      type: string
+                      enum: [user, assistant]
+                    text:
+                      type: string
+                      maxLength: 100000
+                    includeWeb:
+                      type: boolean
+                    sections:
+                      type: array
+                      maxItems: 2
+                      items:
+                        $ref: "#/components/schemas/AnswerSection"
+                    status:
+                      type: string
+                      enum: [loading, complete, error, stopped]
+                    feedback:
+                      $ref: "#/components/schemas/FeedbackValue"
+                    feedbackReason:
+                      $ref: "#/components/schemas/FeedbackReason"
+
+    CreateRoomRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+
+    JoinRoomRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 8
+          maxLength: 120
+
+    RoomInviteResponse:
+      type: object
+      required: [code, expiresAt]
+      properties:
+        code:
+          type: string
+        expiresAt:
+          type: number
+
+    RoomMember:
+      type: object
+      required: [userId, displayName, role, joinedAt]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        picture:
+          type: string
+          format: uri
+          maxLength: 2048
+        role:
+          type: string
+          enum: [owner, member]
+        joinedAt:
+          type: number
+
+    RoomBlock:
+      type: object
+      required: [userId, displayName, blockedAt]
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 100
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        blockedAt:
+          type: number
+
+    RoomMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        includeWeb:
+          type: boolean
+          default: true
+        clientMessageId:
+          $ref: "#/components/schemas/TrackingId"
+        mentions:
+          type: array
+          maxItems: 25
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        calc:
+          type: object
+          additionalProperties: false
+          required: [toolId]
+          properties:
+            toolId:
+              type: string
+              minLength: 1
+              maxLength: 100
+              pattern: "^[a-z0-9-]+$"
+
+    RoomCalcUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [seq, state, result]
+      properties:
+        seq:
+          type: string
+          minLength: 1
+          maxLength: 120
+        state:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 200
+        result:
+          type: [string, "null"]
+          maxLength: 1000
+
+    RoomAskRequest:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        includeWeb:
+          type: boolean
+          default: true
+        answerFormat:
+          const: combined
+        messageId:
+          $ref: "#/components/schemas/TrackingId"
+        sessionId:
+          $ref: "#/components/schemas/TrackingId"
+
+    RealtimeNegotiateRequest:
+      type: object
+      additionalProperties: false
+      required: [conversationId]
+      properties:
+        conversationId:
+          $ref: "#/components/schemas/TrackingId"
+
+    NegotiateResult:
+      oneOf:
+        - type: object
+          required: [enabled, url, group, expiresAt]
+          properties:
+            enabled:
+              const: true
+            url:
+              type: string
+              format: uri
+            group:
+              type: string
+            expiresAt:
+              type: number
+        - type: object
+          required: [enabled]
+          properties:
+            enabled:
+              const: false
+
+    CaseStatus:
+      type: string
+      enum:
+        - draft
+        - ocr
+        - review
+        - planning
+        - query-review
+        - research
+        - complete
+        - incomplete
+        - failed
+        - cancelled
+        - deleting
+
+    CaseFile:
+      type: object
+      additionalProperties: false
+      required: [id, kind, mime, bytes, pages, sha256]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [photo, pdf]
+        mime:
+          type: string
+          enum: [image/jpeg, image/png, application/pdf]
+        bytes:
+          type: integer
+          minimum: 1
+        uploadedBytes:
+          type: integer
+          minimum: 1
+        inputSha256:
+          $ref: "#/components/schemas/Sha256Hex"
+        pages:
+          type: integer
+          minimum: 1
+          maximum: 10
+        sha256:
+          $ref: "#/components/schemas/Sha256Hex"
+
+    OcrPage:
+      type: object
+      additionalProperties: false
+      required: [id, fileId, page, text, handwritten, words]
+      properties:
+        id:
+          type: string
+          maxLength: 80
+        fileId:
+          type: string
+          format: uuid
+        page:
+          type: integer
+          minimum: 1
+        text:
+          type: string
+          maxLength: 40000
+        handwritten:
+          type: boolean
+        words:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [start, length, confidence]
+            properties:
+              start:
+                type: integer
+                minimum: 0
+              length:
+                type: integer
+                minimum: 1
+              confidence:
+                type: number
+                minimum: 0
+                maximum: 1
+              bounds:
+                type: object
+                additionalProperties: false
+                required: [x, y, width, height]
+                properties:
+                  x:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  y:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  width:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+                  height:
+                    type: number
+                    minimum: 0
+                    maximum: 1
+
+    CaseSpan:
+      type: object
+      additionalProperties: false
+      required: [id, pageId, text]
+      properties:
+        id:
+          type: string
+          pattern: "^C[1-9]\\d*$"
+        pageId:
+          type: string
+          maxLength: 80
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    CaseRevision:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, pages, spans, confirmed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: number
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/OcrPage"
+        spans:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/CaseSpan"
+        confirmed:
+          type: boolean
+
+    CasePlan:
+      type: object
+      additionalProperties: false
+      required: [factRefs, bookQueries, webQuery, missingInformation]
+      properties:
+        factRefs:
+          type: array
+          minItems: 1
+          maxItems: 60
+          items:
+            type: string
+            pattern: "^C[1-9]\\d*$"
+        bookQueries:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            type: string
+            minLength: 3
+            maxLength: 300
+        webQuery:
+          type: string
+          minLength: 3
+          maxLength: 300
+        missingInformation:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 250
+
+    CaseEvidence:
+      type: object
+      additionalProperties: false
+      required: [id, kind, title, text]
+      properties:
+        id:
+          type: string
+          pattern: "^[BW][1-9]\\d*$"
+        kind:
+          type: string
+          enum: [book, web]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+        populationScope:
+          type: string
+          maxLength: 80
+        updatedAt:
+          type: string
+          maxLength: 100
+        physicalPage:
+          type: integer
+          minimum: 1
+        bookId:
+          type: string
+          maxLength: 150
+        sourceSha256:
+          $ref: "#/components/schemas/Sha256Hex"
+        crawledAt:
+          type: string
+          maxLength: 100
+        contentKind:
+          const: search-summary
+        webSources:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [title, url]
+            properties:
+              title:
+                type: string
+                minLength: 1
+                maxLength: 500
+              url:
+                type: string
+                format: uri
+                maxLength: 2048
+
+    CaseClaim:
+      type: object
+      additionalProperties: false
+      required: [text, caseRefs, evidenceRefs]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1200
+        caseRefs:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            pattern: "^C[1-9]\\d*$"
+        evidenceRefs:
+          type: array
+          maxItems: 8
+          items:
+            type: string
+            pattern: "^[BW][1-9]\\d*$"
+
+    CaseReport:
+      type: object
+      additionalProperties: false
+      required: [observations, differential, urgentConsiderations, nextAssessment, limitations]
+      properties:
+        observations:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/CaseClaim"
+        differential:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            additionalProperties: false
+            required: [possibility, supporting, opposingOrMissing]
+            properties:
+              possibility:
+                type: string
+                minLength: 1
+                maxLength: 200
+              supporting:
+                type: array
+                minItems: 1
+                maxItems: 6
+                items:
+                  $ref: "#/components/schemas/CaseClaim"
+              opposingOrMissing:
+                type: array
+                maxItems: 6
+                items:
+                  $ref: "#/components/schemas/CaseClaim"
+        urgentConsiderations:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/CaseClaim"
+        nextAssessment:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/CaseClaim"
+        limitations:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+
+    DocumentAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer, limitations]
+      properties:
+        answer:
+          type: array
+          minItems: 1
+          maxItems: 12
+          items:
+            $ref: "#/components/schemas/CaseClaim"
+        limitations:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+
+    SavedCaseReport:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - revisionId
+        - createdAt
+        - question
+        - report
+        - evidence
+        - model
+        - promptVersion
+        - inputTokens
+        - outputTokens
+        - complete
+      properties:
+        id:
+          type: string
+          format: uuid
+        revisionId:
+          type: string
+          format: uuid
+        createdAt:
+          type: number
+        question:
+          type: string
+          maxLength: 2000
+        report:
+          oneOf:
+            - $ref: "#/components/schemas/CaseReport"
+            - $ref: "#/components/schemas/DocumentAnswer"
+        evidence:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CaseEvidence"
+        model:
+          type: string
+          maxLength: 150
+        promptVersion:
+          type: string
+          maxLength: 50
+        inputTokens:
+          type: number
+          minimum: 0
+        outputTokens:
+          type: number
+          minimum: 0
+        searches:
+          type: integer
+          minimum: 0
+        sourceWarnings:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            minLength: 1
+            maxLength: 500
+        estimatedInr:
+          type: number
+          minimum: 0
+        budgetEnforced:
+          type: boolean
+        complete:
+          type: boolean
+
+    CaseSummary:
+      type: object
+      additionalProperties: false
+      required: [id, isOwner, status, createdAt, expiresAt, fileCount, groupIds, reviewShared, reportCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        isOwner:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/CaseStatus"
+        createdAt:
+          type: number
+        expiresAt:
+          type: number
+        fileCount:
+          type: integer
+        groupIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            maxLength: 100
+        reviewShared:
+          type: boolean
+        reportCount:
+          type: integer
+          minimum: 0
+        notice:
+          type: string
+          maxLength: 500
+        estimatedInr:
+          type: number
+          minimum: 0
+        requiresRedaction:
+          type: boolean
+        extractedTextOnly:
+          type: boolean
+
+    CaseReviewNote:
+      type: object
+      additionalProperties: false
+      required: [id, reportId, createdAt, label, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reportId:
+          type: string
+          format: uuid
+        createdAt:
+          type: number
+        label:
+          type: string
+          enum: [useful, ocr-issue, unsupported, unsafe, incomplete]
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    CaseReviewInput:
+      type: object
+      additionalProperties: false
+      required: [reportId, label, note]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        label:
+          type: string
+          enum: [useful, ocr-issue, unsupported, unsafe, incomplete]
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    CaseView:
+      type: object
+      additionalProperties: false
+      required: [summary, files, ocr, revisions, reports, notes]
+      properties:
+        summary:
+          $ref: "#/components/schemas/CaseSummary"
+        files:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/CaseFile"
+        ocr:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/OcrPage"
+        revision:
+          $ref: "#/components/schemas/CaseRevision"
+        plan:
+          $ref: "#/components/schemas/CasePlan"
+        revisions:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/CaseRevision"
+        reports:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/SavedCaseReport"
+        notes:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/CaseReviewNote"
+        question:
+          type: string
+          maxLength: 2000
+
+    CaseViewEnvelope:
+      type: object
+      required: [case]
+      properties:
+        case:
+          $ref: "#/components/schemas/CaseView"
+
+    CaseCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [originalOcrConsent, lawfulUpload, requestId]
+      properties:
+        originalOcrConsent:
+          const: true
+        lawfulUpload:
+          const: true
+        requestId:
+          type: string
+          format: uuid
+
+    DocumentChatCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, conversationId, question, processingConsent, lawfulUpload, includeWeb]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        processingConsent:
+          const: true
+        lawfulUpload:
+          const: true
+        includeWeb:
+          type: boolean
+
+    CaseRedactionPreview:
+      type: object
+      additionalProperties: false
+      required: [file, pages]
+      properties:
+        file:
+          $ref: "#/components/schemas/CaseFile"
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/OcrPage"
+
+    CaseConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [pages, checkedAllPages, requestId]
+      properties:
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, text]
+            properties:
+              id:
+                type: string
+                maxLength: 80
+              text:
+                type: string
+                minLength: 1
+                maxLength: 40000
+        checkedAllPages:
+          const: true
+        requestId:
+          type: string
+          format: uuid
+
+    CaseAnalyzeRequest:
+      type: object
+      additionalProperties: false
+      required: [query, approved, requestId]
+      properties:
+        query:
+          type: string
+          minLength: 3
+          maxLength: 300
+        approved:
+          const: true
+        question:
+          type: string
+          maxLength: 1500
+          default: ""
+        requestId:
+          type: string
+          format: uuid
+
+    CaseShareRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [scope, groupId, enabled, futureMembersAcknowledged]
+          properties:
+            scope:
+              const: group
+            groupId:
+              type: string
+              minLength: 8
+              maxLength: 100
+            enabled:
+              type: boolean
+            futureMembersAcknowledged:
+              const: true
+        - type: object
+          additionalProperties: false
+          required: [scope, enabled, deidentified]
+          properties:
+            scope:
+              const: review
+            enabled:
+              type: boolean
+            deidentified:
+              const: true
