@@ -46,6 +46,8 @@ jobs:
         run: bun run test:artifacts
       - name: Functions host tests
         run: bun run test:host
+      - name: Conformance tests
+        run: bun run test:conformance
 
   browser:
     name: Browser tests
