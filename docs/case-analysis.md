@@ -389,7 +389,7 @@ Use backend Function App settings/approved secret storage, never frontend
 | `CASE_DAILY_ALLOWANCE_INR` | Only when enforcement is enabled: explicit application-wide daily reservation ceiling, 5–10,000 |
 | `CASE_USER_DAILY_ALLOWANCE_INR` | Only when enforcement is enabled: explicit per-user daily reservation ceiling, 5–1,000 |
 | `CASE_RATE_SNAPSHOT` | Required/current only when monetary enforcement is enabled; never invent zero-cost rates |
-| `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS` | Existing Google token audience and exact frontend origins |
+| `GOOGLE_CLIENT_IDS` (or `GOOGLE_CLIENT_ID`), `ALLOWED_ORIGINS` | Google token audiences (Web, Android, iOS) and exact frontend origins |
 
 `CASE_RATE_SNAPSHOT` requires `version`, an ISO `validUntil`,
 `inputPerMillionUsd`, `outputPerMillionUsd`, `ocrPerThousandUsd`,

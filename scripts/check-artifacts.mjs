@@ -48,8 +48,8 @@ for (const path of all) {
   if (publicFiles.includes(path) && /AZURE_OPENAI_API_KEY|AZURE_SEARCH_API_KEY|api\/src\/server/.test(content)) throw new Error(`Backend configuration entered the frontend: ${path}`);
   if (backendFiles.includes(path) && /Local mock book|External provider calls are forbidden/.test(content)) throw new Error(`Test fixtures entered the backend: ${path}`);
 }
-const ignored = execFileSync("git", ["check-ignore", "apps/api/.env", ".env.local"], { encoding: "utf8" }).trim().split(/\r?\n/);
-if (ignored.length !== 2) throw new Error("Local configuration is not fully ignored.");
+const ignored = execFileSync("git", ["check-ignore", "apps/api/.env", ".env.local", "apps/frontend/web/.env.local"], { encoding: "utf8" }).trim().split(/\r?\n/);
+if (ignored.length !== 3) throw new Error("Local configuration is not fully ignored.");
 const exclusions = await readFile("apps/api/.funcignore", "utf8");
 for (const required of [".env", ".env.*", "local.settings.json", ".test-host/", ".local-storage/", "scripts/", "node_modules/azurite/"]) {
   if (!exclusions.split(/\r?\n/).includes(required)) throw new Error(`Missing backend packaging exclusion: ${required}`);

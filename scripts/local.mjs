@@ -7,9 +7,10 @@ import net from "node:net";
 import { stopChild } from "../apps/api/scripts/process.mjs";
 
 if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Use Node.js 24 for the frontend and Functions host.");
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const root = fileURLToPath(new URL("..", import.meta.url));
 const web = join(root, "apps", "frontend", "web");
+// Existing environment variables win over files, so the frontend's own .env.local (the documented location) loads first.
+for (const file of [join(web, ".env.local"), join(root, ".env.local")]) if (existsSync(file)) process.loadEnvFile(file);
 const packageDir = (from, name) => dirname(createRequire(from).resolve(`${name}/package.json`));
 for (const port of [3201, 7071]) {
   await new Promise((resolve, reject) => {

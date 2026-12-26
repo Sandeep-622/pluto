@@ -4,13 +4,13 @@ import { resolve } from "node:path";
 import { TableClient } from "@azure/data-tables";
 import { ANALYTICS_TABLES } from "./analytics-tables.mjs";
 
-// Exports Azure Table Storage analytics tables to CSV files in analytics/data/
+// Exports Azure Table Storage analytics tables to CSV files in apps/analytics/data/
 // for Evidence.dev + DuckDB ingestion.
-// Usage: npm --prefix api run analytics:export
+// Usage: bun run --cwd apps/api analytics:export
 if (existsSync(".env")) process.loadEnvFile(".env");
 const connection = process.env.ANALYTICS_STORAGE_CONNECTION_STRING?.trim() || process.env.AzureWebJobsStorage?.trim();
 if (!connection) {
-  throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING (or AzureWebJobsStorage) in api/.env first.");
+  throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING (or AzureWebJobsStorage) in apps/api/.env first.");
 }
 
 const allowInsecureConnection = connection.includes("http://") || connection.includes("DefaultEndpointsProtocol=http");
@@ -42,4 +42,4 @@ for (const [tableName, specs] of Object.entries(ANALYTICS_TABLES)) {
   counts[tableName] = rows.length;
 }
 
-console.log(JSON.stringify({ exportedRows: counts, dataDir: "analytics/data" }));
+console.log(JSON.stringify({ exportedRows: counts, dataDir: "apps/analytics/data" }));

@@ -3,11 +3,11 @@ import { TableServiceClient } from "@azure/data-tables";
 import { ANALYTICS_TABLES } from "./analytics-tables.mjs";
 
 // Pre-creates all six analytics tables in Azure Table Storage.
-// Usage: npm --prefix api run analytics:init
+// Usage: bun run --cwd apps/api analytics:init
 if (existsSync(".env")) process.loadEnvFile(".env");
 const connection = process.env.ANALYTICS_STORAGE_CONNECTION_STRING?.trim() || process.env.AzureWebJobsStorage?.trim();
 if (!connection) {
-  throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING (or AzureWebJobsStorage) in api/.env first.");
+  throw new Error("Set ANALYTICS_STORAGE_CONNECTION_STRING (or AzureWebJobsStorage) in apps/api/.env first.");
 }
 
 const tables = Object.keys(ANALYTICS_TABLES);

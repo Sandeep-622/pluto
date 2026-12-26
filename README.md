@@ -61,7 +61,8 @@ Configure these server-only settings in `apps\api\.env`:
 | `AZURE_SEARCH_SEMANTIC_CONFIGURATION` | Optional semantic configuration name; absent by default. Verify availability/billing before enabling |
 | `ENABLE_WEB_SEARCH` | Server capability switch; new chats default to web when enabled, otherwise the UI sends book-only requests |
 | `CHAT_ENABLED` | Set `false` to pause chat |
-| `GOOGLE_CLIENT_ID` | Google web client ID; must match the frontend's client ID |
+| `GOOGLE_CLIENT_IDS` | Comma-separated Google OAuth client IDs for Web, Android, and iOS. Takes precedence over `GOOGLE_CLIENT_ID`; the Web ID must match the frontend's client ID |
+| `GOOGLE_CLIENT_ID` | Single Google client ID, used only when `GOOGLE_CLIENT_IDS` is not set |
 | `ALLOWED_ORIGINS` | Comma-separated exact frontend origins, without trailing slashes |
 
 The local API launcher defaults allowed origins to `http://localhost:3201,http://127.0.0.1:3201`. The production handler requires explicit configuration and verifies Google ID tokens before running chat. CORS is not authentication. Never expose a Function key or Azure resource key in frontend code. Add the frontend origins you use to the Google client's Authorized JavaScript origins.

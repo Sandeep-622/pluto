@@ -7,7 +7,7 @@ import { BlobServiceClient } from "@azure/storage-blob";
 import { build } from "esbuild";
 
 const hashPattern = /^[a-f0-9]{64}$/;
-const root = fileURLToPath(new URL("../..", import.meta.url));
+const root = fileURLToPath(new URL("../../..", import.meta.url));
 export const visualRelevanceMethod = "cosine-vector-debug-v1";
 export const limits = Object.freeze({
   embedding_inputs: 20, search_read: 70, search_write: 4, blob_read: 30, blob_write: 11,
@@ -62,10 +62,10 @@ let runtime;
 export async function runtimeContracts() {
   if (!runtime) runtime = (async () => {
     const result = await build({
-      stdin: { contents: `export {supplementSchema,supplementSearchBody,visualCosineSimilarity,selectRelevantVisuals} from "./api/src/server/book-supplements.ts";
-        export {captionRelevanceMethod,relevanceLimits,judgeVisualRelevance,visualRelevanceRequest,visualRelevanceMetadata,relevanceCandidates} from "./api/src/server/book-visual-relevance.ts";
-        export {bookCatalog,indexedMetadata} from "./api/src/server/book-catalog.ts";
-        export {bookReleaseRegistrySchema} from "./api/src/server/book-releases.ts";`, resolveDir: root },
+      stdin: { contents: `export {supplementSchema,supplementSearchBody,visualCosineSimilarity,selectRelevantVisuals} from "./apps/api/src/server/book-supplements.ts";
+        export {captionRelevanceMethod,relevanceLimits,judgeVisualRelevance,visualRelevanceRequest,visualRelevanceMetadata,relevanceCandidates} from "./apps/api/src/server/book-visual-relevance.ts";
+        export {bookCatalog,indexedMetadata} from "./apps/api/src/server/book-catalog.ts";
+        export {bookReleaseRegistrySchema} from "./apps/api/src/server/book-releases.ts";`, resolveDir: root },
       bundle: true, platform: "node", target: "node24", format: "esm", write: false
     });
     return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);

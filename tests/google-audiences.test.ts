@@ -8,6 +8,7 @@ vi.mock("google-auth-library", () => ({
 }));
 
 import { verifyGoogleToken } from "@api/server/auth";
+import { getCaseSettings } from "@api/server/case-config";
 import { getConfig } from "@api/server/config";
 import { googleAudiences } from "@api/server/google-audiences";
 
@@ -44,6 +45,11 @@ describe("Google client IDs", () => {
     expect(googleAudiences({ GOOGLE_CLIENT_IDS: android, GOOGLE_CLIENT_ID: web })).toEqual([android]);
   });
 
+  it("treats a blank list as unset, but a comma-only list fails closed", () => {
+    expect(googleAudiences({ GOOGLE_CLIENT_IDS: "   ", GOOGLE_CLIENT_ID: web })).toEqual([web]);
+    expect(googleAudiences({ GOOGLE_CLIENT_IDS: ",,,", GOOGLE_CLIENT_ID: web })).toEqual([]);
+  });
+
   it("exposes the resolved list through the server configuration", () => {
     vi.stubEnv("GOOGLE_CLIENT_IDS", `${web},${android},${ios}`);
     expect(getConfig().GOOGLE_CLIENT_ID).toBe(`${web},${android},${ios}`);
@@ -54,6 +60,23 @@ describe("Google client IDs", () => {
     vi.stubEnv("GOOGLE_CLIENT_IDS", "short");
     expect(() => getConfig()).toThrow("not configured");
   });
+
+  it("rejects a list that mixes valid and short client IDs", () => {
+    vi.stubEnv("GOOGLE_CLIENT_IDS", `${web},short`);
+    expect(() => getConfig()).toThrow("not configured");
+  });
+
+  it("resolves the case-analysis audience the same way and rejects invalid lists", () => {
+    vi.stubEnv("GOOGLE_CLIENT_IDS", `${web},${android}`);
+    expect(getCaseSettings().GOOGLE_CLIENT_ID).toBe(`${web},${android}`);
+    vi.stubEnv("GOOGLE_CLIENT_IDS", undefined);
+    vi.stubEnv("GOOGLE_CLIENT_ID", ios);
+    expect(getCaseSettings().GOOGLE_CLIENT_ID).toBe(ios);
+    vi.stubEnv("GOOGLE_CLIENT_ID", undefined);
+    expect(() => getCaseSettings()).toThrow("Case feature configuration is invalid.");
+    vi.stubEnv("GOOGLE_CLIENT_IDS", `${web},short`);
+    expect(() => getCaseSettings()).toThrow("Case feature configuration is invalid.");
+  });
 });
 
 describe("Google token verification", () => {
@@ -63,5 +86,24 @@ describe("Google token verification", () => {
     });
     await expect(verifyGoogleToken("token", `${web}, ${android},${ios}`)).resolves.toMatchObject({ sub: "user-1", email: "user@example.test" });
     expect(verifyIdToken).toHaveBeenCalledWith({ idToken: "token", audience: [web, android, ios] });
+  });
+
+  it("verifies against the resolved server configuration", async () => {
+    vi.stubEnv("GOOGLE_CLIENT_IDS", `${web},${android}`);
+    verifyIdToken.mockResolvedValue({
+      getPayload: () => ({ sub: "user-2", email: "second@example.test", email_verified: true })
+    });
+    await verifyGoogleToken("token", getConfig().GOOGLE_CLIENT_ID);
+    expect(verifyIdToken).toHaveBeenCalledWith({ idToken: "token", audience: [web, android] });
+  });
+
+  it("refuses to verify a token when no client ID is configured", async () => {
+    await expect(verifyGoogleToken("token", " , ")).rejects.toThrow("not configured");
+    expect(verifyIdToken).not.toHaveBeenCalled();
+  });
+
+  it("propagates a rejection from the verifier for a wrong audience", async () => {
+    verifyIdToken.mockRejectedValue(new Error("Wrong recipient"));
+    await expect(verifyGoogleToken("token", web)).rejects.toThrow("Wrong recipient");
   });
 });

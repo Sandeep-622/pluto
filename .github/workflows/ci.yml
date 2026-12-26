@@ -69,6 +69,8 @@ jobs:
         run: |
           bun install --frozen-lockfile
           cd apps/api && bun install --frozen-lockfile
+      - name: Build frontend
+        run: bun run build
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
       - name: Browser tests
