@@ -419,6 +419,7 @@ for (const viewport of [{ name: "desktop", width: 1280, height: 900 }, { name: "
     await signIn(page);
     await page.getByLabel("Your medical book question").fill("Explain a topic");
     await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByRole("button", { name: "Stop response" })).toHaveCount(0);
     for (const reload of [false, true]) {
       if (reload) await page.reload();
       const book = page.getByRole("button", { name: "Reference B1: Synthetic Book.pdf" });
