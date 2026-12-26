@@ -75,3 +75,44 @@ jobs:
         run: bunx playwright install --with-deps chromium
       - name: Browser tests
         run: bun run test:e2e
+
+  performance:
+    name: Performance budgets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:7071
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ci-placeholder-web.apps.googleusercontent.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          cd apps/api && bun install --frozen-lockfile
+          cd ../../tools/performance && bun install --frozen-lockfile
+      - name: Build frontend
+        run: bun run build
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Point Lighthouse at Chromium
+        run: |
+          chrome="$(node --input-type=module -e "import { chromium } from '@playwright/test'; process.stdout.write(chromium.executablePath())")"
+          echo "CHROME_PATH=$chrome" >> "$GITHUB_ENV"
+      - name: Performance budgets
+        working-directory: tools/performance
+        run: bun run budgets
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-reports
+          path: tools/performance/.lighthouseci
+          if-no-files-found: ignore
+          retention-days: 7

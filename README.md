@@ -106,6 +106,8 @@ Coverage includes input/body limits, exact-origin CORS/preflight, failure/paused
 
 The existing **billable** smoke commands remain available only for deliberate manual use: `bun run test:azure` and `bun run test:azure -- --web`. They are not part of automated verification.
 
+The `performance` job in `.github/workflows/ci.yml` builds the static export and runs Lighthouse CI from `tools/performance` (`bun run budgets`) against `/` and `/cases/`, three desktop runs each. It fails when the performance score is below 0.9, First Contentful Paint exceeds 1.8 s, Largest Contentful Paint exceeds 2.5 s, Time to Interactive exceeds 3.8 s, Total Blocking Time exceeds 300 ms, Cumulative Layout Shift exceeds 0.1, JavaScript exceeds 1000 KiB, or total transfer exceeds 1100 KiB. Reports are uploaded as the `lighthouse-reports` artifact for seven days. These are lab measurements on a shared runner, so change a budget only with recorded evidence rather than to clear a regression. To run locally after `bun run build`, use `cd tools/performance && bun install --frozen-lockfile && bun run budgets`; set `CHROME_PATH` if Lighthouse cannot find Chrome.
+
 ## Streaming and cancellation limitation
 
 The Functions v4 host streams answers incrementally. In local transport testing, **closing the browser stream did not immediately propagate cancellation back into the worker**. Stop halts display and marks the browser answer stopped, but backend/model work may continue and incur charges until it finishes or hits its deadline. Do not repeatedly stop/retry expecting free cancellation.
