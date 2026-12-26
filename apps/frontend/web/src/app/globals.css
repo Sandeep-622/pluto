@@ -900,7 +900,7 @@ html[data-session] .landing-main, html[data-session] .landing-header-actions { d
 .rail-spacer { flex: 1; }
 .rail-account .account-card { border-top: 0; padding: 0; }
 .rail-account .account-trigger { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 50%; }
-.rail-account .account-trigger strong { display: none; }
+.rail-account .account-trigger strong { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .rail-account .account-menu { left: 0; right: auto; min-width: 190px; bottom: calc(100% + 6px); }
 /* Align the heading three-dot button with the row three-dot buttons */
 .sidebar .history-heading { margin-right: calc(10px - var(--sb-pad)); }
@@ -1231,7 +1231,7 @@ html:not([data-theme="dark"]) .sidebar-scroll::-webkit-scrollbar-thumb { backgro
 }
 @media (min-width: 761px) { .sidebar.collapsed > .collapsed-cases { margin: 0; top: 158px; } }
 /* Collapsed sidebar: profile button becomes a 44px square around the avatar */
-@media (min-width: 761px) { .sidebar.collapsed .account-trigger { width: 44px; height: 44px; padding: 0; margin-left: 4px; justify-content: center; gap: 0; border-radius: 12px; } .sidebar.collapsed .account-trigger strong { display: none; } }
+@media (min-width: 761px) { .sidebar.collapsed .account-trigger { width: 44px; height: 44px; padding: 0; margin-left: 4px; justify-content: center; gap: 0; border-radius: 12px; } .sidebar.collapsed .account-trigger strong { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; } }
 /* Slimmer collapsed sidebar (55px): 40px buttons at 7.5px each side; profile square centred too */
 @media (min-width: 761px) { .sidebar.collapsed { width: 55px; } .sidebar.collapsed .account-trigger { margin-left: -0.5px; } }
 /* Expanded profile button: avatar sits exactly where it does in the collapsed sidebar */
