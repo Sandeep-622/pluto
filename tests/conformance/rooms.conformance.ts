@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "bun:test";
-import { API_URL, authHeaders, collectNdjson, mintGoogleIdToken } from "./helpers";
+import { ALLOWED_ORIGIN, API_URL, authHeaders, collectNdjson, mintGoogleIdToken } from "./helpers";
 
 describe("study groups / rooms lifecycle", () => {
   it("supports create, invite, join, members, realtime negotiate, @medeula ask, and leave", async () => {
@@ -131,5 +131,186 @@ describe("study groups / rooms lifecycle", () => {
     const afterLeave = (await afterLeaveRes.json()) as { members: Array<{ role: string }> };
     expect(afterLeave.members.length).toBe(1);
     expect(afterLeave.members[0]?.role).toBe("owner");
+  });
+});
+
+type RoomMember = { userId: string; role: string; displayName: string };
+
+async function createRoom(token: string, title: string): Promise<string> {
+  const res = await fetch(`${API_URL}/rooms`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ title })
+  });
+  expect(res.status).toBe(201);
+  return ((await res.json()) as { conversation: { id: string } }).conversation.id;
+}
+
+async function createInvite(token: string, roomId: string): Promise<string> {
+  const res = await fetch(`${API_URL}/rooms/${roomId}/invites`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({})
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { code: string }).code;
+}
+
+function joinRoom(token: string, code: string): Promise<Response> {
+  return fetch(`${API_URL}/rooms/join`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ code })
+  });
+}
+
+async function listMembers(token: string, roomId: string): Promise<RoomMember[]> {
+  const res = await fetch(`${API_URL}/rooms/${roomId}/members`, {
+    headers: authHeaders(token, { json: false })
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { members: RoomMember[] }).members;
+}
+
+describe("removed members, blocks, and group calculators", () => {
+  it("blocks a removed member until the owner lifts the block, and shows blocks only to the owner", async () => {
+    const suffix = randomUUID();
+    const owner = mintGoogleIdToken({ sub: `conf-block-owner-${suffix}`, email: "block-owner@example.test", name: "Dr. Owner" });
+    const removed = mintGoogleIdToken({ sub: `conf-block-removed-${suffix}`, email: "block-removed@example.test", name: "Dr. Removed" });
+    const staying = mintGoogleIdToken({ sub: `conf-block-staying-${suffix}`, email: "block-staying@example.test", name: "Dr. Staying" });
+
+    const roomId = await createRoom(owner, "Block review");
+    const code = await createInvite(owner, roomId);
+    expect((await joinRoom(removed, code)).status).toBe(200);
+    expect((await joinRoom(staying, code)).status).toBe(200);
+
+    const removedMember = (await listMembers(owner, roomId)).find((m) => m.displayName === "Dr. Removed");
+    expect(removedMember).toBeDefined();
+    const removedId = removedMember?.userId ?? "";
+
+    // Only the owner may review blocks.
+    const nonOwnerBlocks = await fetch(`${API_URL}/rooms/${roomId}/blocks`, {
+      headers: authHeaders(staying, { json: false })
+    });
+    expect(nonOwnerBlocks.status).toBe(403);
+
+    const removal = await fetch(`${API_URL}/rooms/${roomId}/members/${removedId}`, {
+      method: "DELETE",
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(removal.status).toBe(200);
+    expect(await removal.json()).toEqual({ ok: true });
+
+    const blockList = await fetch(`${API_URL}/rooms/${roomId}/blocks`, {
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(blockList.status).toBe(200);
+    const { blocks } = (await blockList.json()) as { blocks: Array<{ userId: string; displayName: string }> };
+    expect(blocks.some((b) => b.userId === removedId && b.displayName === "Dr. Removed")).toBe(true);
+
+    // The removed member keeps their invite link, but the block stops them rejoining.
+    const blockedJoin = await joinRoom(removed, code);
+    expect(blockedJoin.status).toBe(403);
+    expect(((await blockedJoin.json()) as { error: string }).error).toContain("removed you");
+
+    const unblock = await fetch(`${API_URL}/rooms/${roomId}/blocks/${removedId}`, {
+      method: "DELETE",
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(unblock.status).toBe(200);
+    expect(await unblock.json()).toEqual({ ok: true });
+
+    const afterUnblock = await fetch(`${API_URL}/rooms/${roomId}/blocks`, {
+      headers: authHeaders(owner, { json: false })
+    });
+    const { blocks: remaining } = (await afterUnblock.json()) as { blocks: Array<{ userId: string }> };
+    expect(remaining.some((b) => b.userId === removedId)).toBe(false);
+
+    const rejoined = await joinRoom(removed, code);
+    expect(rejoined.status).toBe(200);
+    expect(((await rejoined.json()) as { alreadyMember: boolean }).alreadyMember).toBe(false);
+  });
+
+  it("opens a group calculator, updates its inputs, and deletes it under author and owner rules", async () => {
+    const suffix = randomUUID();
+    const owner = mintGoogleIdToken({ sub: `conf-calc-owner-${suffix}`, email: "calc-owner@example.test", name: "Dr. Owner" });
+    const author = mintGoogleIdToken({ sub: `conf-calc-author-${suffix}`, email: "calc-author@example.test", name: "Dr. Author" });
+    const bystander = mintGoogleIdToken({ sub: `conf-calc-bystander-${suffix}`, email: "calc-bystander@example.test", name: "Dr. Bystander" });
+
+    const roomId = await createRoom(owner, "Calculator room");
+    const code = await createInvite(owner, roomId);
+    expect((await joinRoom(author, code)).status).toBe(200);
+    expect((await joinRoom(bystander, code)).status).toBe(200);
+
+    const opened = await fetch(`${API_URL}/rooms/${roomId}/messages`, {
+      method: "POST",
+      headers: authHeaders(author),
+      body: JSON.stringify({ text: "BMI calculator", includeWeb: false, calc: { toolId: "bmi" } })
+    });
+    expect(opened.status).toBe(200);
+    const { message } = (await opened.json()) as {
+      message: { id: string; seq: string; calc?: { toolId: string; state: Record<string, string>; result: string | null } };
+    };
+    expect(message.calc?.toolId).toBe("bmi");
+    expect(message.calc?.result).toBeNull();
+
+    const updated = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}`, {
+      method: "PATCH",
+      headers: authHeaders(owner),
+      body: JSON.stringify({ seq: message.seq, state: { weight_kg: "70", height_cm: "175" }, result: "22.9" })
+    });
+    expect(updated.status).toBe(200);
+    const { message: saved } = (await updated.json()) as {
+      message: { calc?: { state: Record<string, string>; result: string | null } };
+    };
+    expect(saved.calc?.state).toEqual({ weight_kg: "70", height_cm: "175" });
+    expect(saved.calc?.result).toBe("22.9");
+
+    // Inputs must be strings; a numeric value is refused before anything is saved.
+    const invalidUpdate = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}`, {
+      method: "PATCH",
+      headers: authHeaders(owner),
+      body: JSON.stringify({ seq: message.seq, state: { weight_kg: 70 }, result: null })
+    });
+    expect(invalidUpdate.status).toBe(400);
+
+    // Browsers send a preflight before a cross-origin DELETE, so the route must allow that method.
+    const preflight = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: ALLOWED_ORIGIN,
+        "Access-Control-Request-Method": "DELETE",
+        "Access-Control-Request-Headers": "authorization"
+      }
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("DELETE");
+
+    // A sequence key that the store could not have produced is refused before any lookup.
+    const malformedSeq = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}?seq=not-a-sequence`, {
+      method: "DELETE",
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(malformedSeq.status).toBe(400);
+
+    // A member who neither opened the calculator nor owns the group cannot delete it.
+    const refused = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}?seq=${message.seq}`, {
+      method: "DELETE",
+      headers: authHeaders(bystander, { json: false })
+    });
+    expect(refused.status).toBe(403);
+
+    const deleted = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}?seq=${message.seq}`, {
+      method: "DELETE",
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ deleted: true });
+
+    const again = await fetch(`${API_URL}/rooms/${roomId}/messages/${message.id}?seq=${message.seq}`, {
+      method: "DELETE",
+      headers: authHeaders(owner, { json: false })
+    });
+    expect(again.status).toBe(404);
   });
 });

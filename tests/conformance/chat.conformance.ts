@@ -113,3 +113,71 @@ describe("1:1 chat lifecycle and NDJSON streaming", () => {
     expect(afterDeleteRes.status).toBe(404);
   });
 });
+
+describe("1:1 conversation import", () => {
+  it("imports a conversation once, skips stale or already-imported ones, and validates the payload", async () => {
+    const token = mintGoogleIdToken({
+      sub: `conf-import-user-${randomUUID()}`,
+      email: "import@example.test",
+      name: "Dr. Import"
+    });
+    const conversationId = randomUUID();
+    const payload = {
+      conversations: [{
+        id: conversationId,
+        title: "Imported CAP notes",
+        updatedAt: Date.now(),
+        messages: [
+          { id: "imp-user-1", role: "user", text: "Imported question", includeWeb: false, sections: [], status: "complete" },
+          { id: "imp-bot-1", role: "assistant", text: "Imported answer", includeWeb: false, sections: [], status: "complete" }
+        ]
+      }]
+    };
+
+    const empty = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ conversations: [] })
+    });
+    expect(empty.status).toBe(400);
+
+    const notJson = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: authHeaders(token, { json: false }),
+      body: JSON.stringify(payload)
+    });
+    expect(notJson.status).toBe(415);
+
+    const imported = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(payload)
+    });
+    expect(imported.status).toBe(200);
+    expect(await imported.json()).toEqual({ imported: 1 });
+
+    // Importing the same conversation again is a no-op for the viewer.
+    const repeated = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(payload)
+    });
+    expect(await repeated.json()).toEqual({ imported: 0 });
+
+    // A conversation last updated long ago is outside retention and is not imported.
+    const stale = await fetch(`${API_URL}/conversations`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ conversations: [{ id: randomUUID(), title: "Too old", updatedAt: 1, messages: [] }] })
+    });
+    expect(await stale.json()).toEqual({ imported: 0 });
+
+    const messagesRes = await fetch(`${API_URL}/conversations/${conversationId}/messages`, {
+      headers: authHeaders(token, { json: false })
+    });
+    expect(messagesRes.status).toBe(200);
+    const { messages } = (await messagesRes.json()) as { messages: Array<{ id: string; role: string; text: string }> };
+    expect(messages.map((m) => m.id)).toEqual(["imp-user-1", "imp-bot-1"]);
+    expect(messages[1]?.text).toBe("Imported answer");
+  });
+});
