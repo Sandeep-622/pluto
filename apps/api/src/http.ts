@@ -183,7 +183,7 @@ export function createHandlers(dependencies: Dependencies = {
           : kind === "roomMembers" || kind === "roomBlocks"
             ? ["GET", "DELETE"]
             : kind === "roomMessages"
-              ? ["POST", "PATCH"]
+              ? ["POST", "PATCH", "DELETE"]
               : ["POST"];
     const needsAuthHeaders = kind !== "health";
     if (request.method === "OPTIONS") {
@@ -384,7 +384,8 @@ export function createHandlers(dependencies: Dependencies = {
           // A member removes a calculator they opened; the owner can remove any.
           const messageId = request.params?.messageId?.trim();
           const seq = request.query?.get("seq")?.trim();
-          if (!messageId || messageId.length > 100 || !seq || !/^\d{1,20}$/.test(seq)) return { status: 400, headers, jsonBody: { error: "Invalid calculator." } };
+          // seq is the store's own ordering key: <13-digit timestamp>_<4-digit counter>_<message id>.
+          if (!messageId || messageId.length > 100 || !seq || !/^\d{13}_\d{4}_[A-Za-z0-9_-]{1,64}$/.test(seq)) return { status: 400, headers, jsonBody: { error: "Invalid calculator." } };
           const result = await chatStore.deleteRoomCalc(roomId, seq, messageId, uid, member.role === "owner");
           if (result === "missing") return { status: 404, headers, jsonBody: { error: "Calculator not found." } };
           if (result === "forbidden") return { status: 403, headers, jsonBody: { error: "Only the member who opened this calculator or the group owner can delete it." } };
