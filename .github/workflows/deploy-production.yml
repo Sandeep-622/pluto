@@ -143,6 +143,37 @@ jobs:
             --resource-group $env:AZURE_RESOURCE_GROUP `
             --src $zip --build-remote false --output none
           if ($LASTEXITCODE -ne 0) { throw 'Function App deployment failed.' }
+      - name: Verify Function App health
+        run: |
+          $url = "https://$($env:AZURE_FUNCTION_APP_NAME).azurewebsites.net/api/health"
+          $maxAttempts = 12
+          $delaySeconds = 5
+          $healthy = $false
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            try {
+              $response = Invoke-WebRequest -Uri $url -Method Get -TimeoutSec 15 -SkipHttpErrorCheck
+              $statusCode = [int]$response.StatusCode
+              $body = $null
+              if (-not [string]::IsNullOrWhiteSpace($response.Content)) {
+                $body = $response.Content | ConvertFrom-Json
+              }
+              if ($statusCode -eq 200 -and $null -ne $body -and $body.status -eq 'ok') {
+                Write-Host "Function App health check passed on attempt $attempt/$maxAttempts (HTTP 200, status=ok)."
+                $healthy = $true
+                break
+              }
+              $reportedStatus = if ($null -ne $body -and $null -ne $body.status) { $body.status } else { 'unknown' }
+              Write-Host "Attempt $attempt/$maxAttempts`: HTTP $statusCode (status=$reportedStatus)."
+            } catch {
+              Write-Host "Attempt $attempt/$maxAttempts failed: $($_.Exception.Message)"
+            }
+            if ($attempt -lt $maxAttempts) {
+              Start-Sleep -Seconds $delaySeconds
+            }
+          }
+          if (-not $healthy) {
+            throw "Function App failed health check at $url after $maxAttempts attempts."
+          }
       - name: Publish Static Web App
         working-directory: ${{ runner.temp }}/pluto-release
         run: |
