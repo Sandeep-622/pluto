@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { startTestHost } from "../api/scripts/test-runtime.mjs";
+import { startTestHost } from "../apps/api/scripts/test-runtime.mjs";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 
-const sharp = createRequire(new URL("../api/package.json", import.meta.url))("sharp");
+const sharp = createRequire(new URL("../apps/api/package.json", import.meta.url))("sharp");
 
 const host = await startTestHost();
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { void host.stop(); });

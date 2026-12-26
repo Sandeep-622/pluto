@@ -1,7 +1,7 @@
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { highlight, splitRange } from "../src/components/calculators/highlight";
+import { highlight, splitRange } from "../apps/frontend/web/src/components/calculators/highlight";
 
 const html = (text: string, mode?: "text" | "caution") => renderToStaticMarkup(createElement(Fragment, null, ...highlight(text, mode)));
 

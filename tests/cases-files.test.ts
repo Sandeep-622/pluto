@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PDFDocument, PDFName, PDFString, StandardFonts } from "../api/node_modules/pdf-lib";
-import sharp from "../api/node_modules/sharp";
-import { normalizeCaseFile } from "../api/src/case-file-worker";
+import { PDFDocument, PDFName, PDFString, StandardFonts } from "../apps/api/node_modules/pdf-lib";
+import sharp from "../apps/api/node_modules/sharp";
+import { normalizeCaseFile } from "../apps/api/src/case-file-worker";
 
 describe("bounded case document normalization", () => {
   it("counts actual PDF pages and refuses an oversized document instead of truncating it", async () => {

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RoomMembersPanel, canRemoveMember } from "../src/components/room-members-panel";
+import { RoomMembersPanel, canRemoveMember } from "../apps/frontend/web/src/components/room-members-panel";
 
 type PanelProps = Parameters<typeof RoomMembersPanel>[0];
 

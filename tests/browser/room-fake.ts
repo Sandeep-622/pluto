@@ -1,5 +1,5 @@
 import { expect, type Page, type Route } from "@playwright/test";
-import type { CloudMessage } from "../../src/lib/contract";
+import type { CloudMessage } from "@pluto/shared/contract";
 
 /*
  * A small in-memory study group API for browser tests. Pages share one RoomState, the caller is read from the (unsigned)

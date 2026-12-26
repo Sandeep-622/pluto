@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, sendRoomMessage, toLocalMessage, unblockRoomMember, updateRoomCalc } from "../src/lib/chats-api";
-import type { CloudMessage } from "../src/lib/contract";
+import { fetchCloudConversations, fetchRoomBlocks, isRoomRevoked, removeRoomMember, sendRoomMessage, toLocalMessage, unblockRoomMember, updateRoomCalc } from "../apps/frontend/web/src/lib/chats-api";
+import type { CloudMessage } from "@pluto/shared/contract";
 
 const API = "https://api.example.test";
 const roomId = "room-12345678";

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { RoomMessage, initialsFor, roomMessageKind } from "../src/components/room-message";
+import { RoomMessage, initialsFor, roomMessageKind } from "../apps/frontend/web/src/components/room-message";
 
 type MessageProps = Parameters<typeof RoomMessage>[0];
 

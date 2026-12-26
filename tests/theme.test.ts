@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveTheme, THEME_STORAGE_KEY, themeOf, themeScript } from "../src/lib/theme";
+import { resolveTheme, THEME_STORAGE_KEY, themeOf, themeScript } from "../apps/frontend/web/src/lib/theme";
 
 describe("theme helpers", () => {
   it("normalizes unknown preferences to system", () => {

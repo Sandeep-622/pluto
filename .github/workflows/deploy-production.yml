@@ -32,44 +32,49 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            api/package-lock.json
+      - name: Install Bun
+        run: |
+          npm install --global bun@1.4.0
+          if ($LASTEXITCODE -ne 0) { throw 'Bun installation failed.' }
       - name: Install build dependencies
         run: |
-          npm ci
-          if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-          npm --prefix api ci
-          if ($LASTEXITCODE -ne 0) { throw 'API dependency installation failed.' }
+          bun install --frozen-lockfile
+          if ($LASTEXITCODE -ne 0) { throw 'Frontend and shared dependency installation failed.' }
+          Push-Location apps/api
+          try {
+            bun install --frozen-lockfile
+            if ($LASTEXITCODE -ne 0) { throw 'API dependency installation failed.' }
+          } finally {
+            Pop-Location
+          }
       - name: Build frontend and API
         run: |
-          npm run build:api
+          bun run build:api
           if ($LASTEXITCODE -ne 0) { throw 'API build failed.' }
-          npm run build
+          bun run build
           if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
-          npm run test:artifacts
+          bun run test:artifacts
           if ($LASTEXITCODE -ne 0) { throw 'Release artifact check failed.' }
       - name: Package release
         run: |
           $stage = Join-Path $env:RUNNER_TEMP 'pluto-api-stage'
           $release = Join-Path $env:RUNNER_TEMP 'pluto-release'
           New-Item -ItemType Directory -Path $stage, $release | Out-Null
-          Copy-Item (Join-Path 'api' 'dist') -Destination $stage -Recurse
-          foreach ($file in @('package.json', 'package-lock.json', 'host.json')) {
-            Copy-Item (Join-Path 'api' $file) -Destination (Join-Path $stage $file)
+          Copy-Item (Join-Path 'apps' 'api' 'dist') -Destination $stage -Recurse
+          foreach ($file in @('package.json', 'bun.lock', 'host.json')) {
+            Copy-Item (Join-Path 'apps' 'api' $file) -Destination (Join-Path $stage $file)
           }
           Push-Location $stage
           try {
-            npm ci --omit=dev
+            bun install --frozen-lockfile --production --linker=hoisted
             if ($LASTEXITCODE -ne 0) { throw 'Production dependency installation failed.' }
           } finally {
             Pop-Location
           }
-          node api/scripts/check-case-worker.mjs $stage
+          node apps/api/scripts/check-case-worker.mjs $stage
           if ($LASTEXITCODE -ne 0) { throw 'Packaged Linux case worker validation failed.' }
           [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $release 'api.zip'))
-          Copy-Item 'out' -Destination (Join-Path $release 'site') -Recurse
+          Copy-Item (Join-Path 'apps' 'frontend' 'web' 'out') -Destination (Join-Path $release 'site') -Recurse
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pluto-release-${{ github.sha }}

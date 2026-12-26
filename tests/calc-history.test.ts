@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addCalcItem, moveCalcItems, removeCalcItem, updateCalcItem } from "../src/lib/calculators/history";
+import { addCalcItem, moveCalcItems, removeCalcItem, updateCalcItem } from "../apps/frontend/web/src/lib/calculators/history";
 
 describe("chat calculators", () => {
   it("adds several calculators in order, each anchored after a message", () => {

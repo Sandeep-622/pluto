@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ANALYTICS_TABLES } from "../api/scripts/analytics-tables.mjs";
+import { ANALYTICS_TABLES } from "../apps/api/scripts/analytics-tables.mjs";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
 describe("Evidence.dev analytics dashboard stays aligned with Table Storage schema", () => {
-  const analyticsSource = read("api/src/server/analytics.ts");
+  const analyticsSource = read("apps/api/src/server/analytics.ts");
 
   it("keeps all six tables consistent across backend and shared schema", () => {
     expect(Object.keys(ANALYTICS_TABLES)).toEqual([
@@ -22,7 +22,7 @@ describe("Evidence.dev analytics dashboard stays aligned with Table Storage sche
   });
 
   it.each(Object.entries(ANALYTICS_TABLES))("types every shared schema column for %s", (table, specs) => {
-    const sql = read(`analytics/sources/medeula/${table}.sql`);
+    const sql = read(`apps/analytics/sources/medeula/${table}.sql`);
     expect(sql).toContain(`'data/${table}.csv'`);
     for (const spec of specs) {
       const [column] = spec.split("=");
@@ -31,12 +31,12 @@ describe("Evidence.dev analytics dashboard stays aligned with Table Storage sche
   });
 
   it("configures Evidence DuckDB source and dashboard pages", () => {
-    expect(read("analytics/evidence.config.yaml")).toContain("@evidence-dev/duckdb");
-    expect(read("analytics/sources/medeula/connection.yaml")).toContain("type: duckdb");
+    expect(read("apps/analytics/evidence.config.yaml")).toContain("@evidence-dev/duckdb");
+    expect(read("apps/analytics/sources/medeula/connection.yaml")).toContain("type: duckdb");
 
-    const overview = read("analytics/pages/index.md");
-    const retention = read("analytics/pages/retention.md");
-    const quality = read("analytics/pages/quality-latency.md");
+    const overview = read("apps/analytics/pages/index.md");
+    const retention = read("apps/analytics/pages/retention.md");
+    const quality = read("apps/analytics/pages/quality-latency.md");
 
     expect(overview).toContain("medeula.plutousers");
     expect(overview).toContain("medeula.plutoactivity");

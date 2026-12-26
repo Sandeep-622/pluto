@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNearBottom } from "../src/components/chat-app";
+import { isNearBottom } from "../apps/frontend/web/src/components/chat-app";
 
 describe("isNearBottom", () => {
   it("returns true when scrolled to the exact bottom", () => {

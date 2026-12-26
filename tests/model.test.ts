@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatEvent } from "@/lib/contract";
+import type { ChatEvent } from "@pluto/shared/contract";
 vi.mock("@api/server/config", () => ({ getConfig: () => ({ AZURE_OPENAI_CHAT_DEPLOYMENT: "test-luna", AZURE_OPENAI_ENDPOINT: "https://model.example.test", AZURE_OPENAI_API_KEY: "offline-dummy-key" }) }));
 import { combinedModelRequest, modelRequest, streamCombinedModel, streamModel, type WebResearch } from "@api/server/openai";
 

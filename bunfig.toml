@@ -1,0 +1,3 @@
+# Flat node_modules keeps the root tooling (vitest, tsc, playwright) able to resolve the workspace packages it tests.
+[install]
+linker = "hoisted"

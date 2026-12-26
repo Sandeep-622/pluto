@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatRequest } from "@/lib/contract";
+import type { ChatRequest } from "@pluto/shared/contract";
 import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 import type { QueryPlan } from "@api/server/query-planner";
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpRequest, HttpResponse } from "@azure/functions";
 import { createHandlers } from "@api/http";
 import { ForbiddenConversationError, type ChatStore } from "@api/server/chat-store";
-import type { ProfileResponse } from "../src/lib/contract";
+import type { ProfileResponse } from "@pluto/shared/contract";
 
 const config = (): { CHAT_ENABLED: "true" | "false"; ENABLE_WEB_SEARCH: "true" | "false"; GOOGLE_CLIENT_ID: string } => ({
   CHAT_ENABLED: "true",

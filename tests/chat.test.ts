@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatEvent, ChatRequest } from "@/lib/contract";
+import type { ChatEvent, ChatRequest } from "@pluto/shared/contract";
 import type { VisualCandidate } from "@api/server/book-supplements";
 
 const mocks = vi.hoisted(() => ({ retrieve: vi.fn(), model: vi.fn(), combined: vi.fn() }));

@@ -1,8 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 import { planQuery, type QueryPlan } from "@api/server/query-planner";
-import type { BookVisual, ChatEvent } from "@/lib/contract";
-import { applyChatEventToSections, bookVisualSchema, sectionStateSchema } from "@/lib/contract";
+import type { BookVisual, ChatEvent } from "@pluto/shared/contract";
+import { applyChatEventToSections, bookVisualSchema, sectionStateSchema } from "@pluto/shared/contract";
 import { boundedVisualSections } from "@/components/answer";
 import type { BookReleaseRegistry } from "@api/server/book-releases";
 

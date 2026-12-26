@@ -215,7 +215,7 @@ import https from 'node:https';
 import http from 'node:http';
 const deny = () => { throw new Error('Network forbidden'); };
 globalThis.fetch = https.request = http.request = deny;
-const {loadLibraryPackage} = await import('./api/scripts/book-visual-library.mjs');
+const {loadLibraryPackage} = await import('./apps/api/scripts/book-visual-library.mjs');
 const result = await loadLibraryPackage(process.argv[1]);
 console.log(JSON.stringify({package_id:result.package_id, books:Object.keys(result.registry.books), count:result.documents.length}));
 """

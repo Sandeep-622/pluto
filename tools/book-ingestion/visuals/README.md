@@ -37,11 +37,11 @@ exact tokenizer for the chat model.
 From the repository root, the separate publisher exposes:
 
 ```powershell
-node .\api\scripts\book-visual-pilot.mjs dry-run --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer'
-node .\api\scripts\book-visual-pilot.mjs publish --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
-node .\api\scripts\book-visual-pilot.mjs verify --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
-node .\api\scripts\book-visual-pilot.mjs evaluate --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
-node .\api\scripts\book-visual-pilot.mjs cleanup --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
+node .\apps\api\scripts\book-visual-pilot.mjs dry-run --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer'
+node .\apps\api\scripts\book-visual-pilot.mjs publish --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
+node .\apps\api\scripts\book-visual-pilot.mjs verify --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
+node .\apps\api\scripts\book-visual-pilot.mjs evaluate --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
+node .\apps\api\scripts\book-visual-pilot.mjs cleanup --package 'C:\private\small-test' --tokenizer-root 'C:\existing\compatible-tokenizer' --approval 'C:\private\approval.json'
 ```
 
 **Do not run the cloud operations before fresh spending approval.** Approval is
@@ -104,7 +104,7 @@ See [Azure hybrid ranking](https://learn.microsoft.com/azure/search/hybrid-searc
 and the [document search REST contract](https://learn.microsoft.com/rest/api/searchservice/documents/search-post?view=rest-searchservice-2026-08-01-preview).
 
 For the one real local answer, preload
-`api\scripts\book-visual-pilot-guard.mjs` into **only the Functions Node worker**
+`apps\api\scripts\book-visual-pilot-guard.mjs` into **only the Functions Node worker**
 using Node's `--import` option. Set private session environment
 `BOOK_PILOT_PACKAGE`, `BOOK_PILOT_TOKENIZER_ROOT`, and `BOOK_PILOT_APPROVAL`.
 Use the exact staged book configuration and calibrated cosine threshold; web, semantic
@@ -220,7 +220,7 @@ the current runtime contract and produces a new activation handoff.
 
 ### Reviewed library publication and activation
 
-Use `api\scripts\book-visual-library.mjs` from the repository root with Node24.
+Use `apps\api\scripts\book-visual-library.mjs` from the repository root with Node24.
 It consumes the **actual** `all_books.py package` format, not a modified
 five-pair pilot manifest. The older smoke commands, packages, frozen questions,
 budgets and receipts remain separate and must not be reused.
@@ -348,7 +348,7 @@ for this extra call. Hosted release and live model-quality gates remain separate
 
 ```powershell
 $common = @('--package', 'C:\private\library-visuals\packages\<package-hash>', '--benchmark', 'C:\private\library-benchmark.json', '--tokenizer-root', 'C:\existing\compatible-tokenizer')
-node .\api\scripts\book-visual-library.mjs dry-run @common
+node .\apps\api\scripts\book-visual-library.mjs dry-run @common
 ```
 
 Dry-run makes zero requests, verifies assets and measures exact document/query
@@ -394,10 +394,10 @@ After that separate approval only:
 
 ```powershell
 $approved = $common + @('--run', 'C:\private\new-library-run', '--approval', 'C:\private\library-approval.json')
-node .\api\scripts\book-visual-library.mjs publish @approved
-node .\api\scripts\book-visual-library.mjs verify @approved
-node .\api\scripts\book-visual-library.mjs evaluate @approved
-node .\api\scripts\book-visual-library.mjs activation @approved
+node .\apps\api\scripts\book-visual-library.mjs publish @approved
+node .\apps\api\scripts\book-visual-library.mjs verify @approved
+node .\apps\api\scripts\book-visual-library.mjs evaluate @approved
+node .\apps\api\scripts\book-visual-library.mjs activation @approved
 ```
 
 Keep the run folder outside Git and outside the immutable package. Publication
@@ -432,8 +432,8 @@ history/direct/group events retain stable source IDs, not tokens or object URLs.
 Captions and labels never become clinical answer evidence.
 
 For rollout, deploy the reviewed code through the existing
-`.github\workflows\deploy-production.yml` process (Static Web Apps `out\` and
-Functions `api\dist\`), initially with both flags off. After separately approved
+`.github\workflows\deploy-production.yml` process (Static Web Apps `apps\frontend\web\out\` and
+Functions `apps\api\dist\`), initially with both flags off. After separately approved
 real signed-in local/staged chatbot acceptance, production approval and backend
 registry/secret configuration, enable `ENABLE_BOOK_VISUALS` only. Keep
 `ENABLE_BOOK_OCR_EVIDENCE=false` for image-only packages. Verify the hosted
@@ -445,7 +445,7 @@ settings together; never modify the native index.
 To discard a staged generation:
 
 ```powershell
-node .\api\scripts\book-visual-library.mjs cleanup @approved
+node .\apps\api\scripts\book-visual-library.mjs cleanup @approved
 ```
 
 For an activation-prepared generation, first disable deployed supplement readers
@@ -553,7 +553,7 @@ Only stable IDs/provenance are persisted, never image bytes, SAS links, bearer
 tokens or object URLs.
 
 `ENABLE_BOOK_VISUALS` and `ENABLE_BOOK_OCR_EVIDENCE` are independent and default
-to `false`. Required settings are documented in `api\.env.example`. The pilot
+to `false`. Required settings are documented in `apps\api\.env.example`. The pilot
 is deliberately limited to `khanna-dermatology-std`. Invalid enabled settings
 fail visibly. A release must have a separately measured/calibrated
 `BOOK_VISUAL_MIN_COSINE_SIMILARITY` in `[-1, 1]`; no default is supplied.

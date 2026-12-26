@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { CaseStore, type CaseBackend, type CaseRecord, type VersionedCase } from "../../api/src/server/case-store";
-import { CaseService, type CaseServices } from "../../api/src/server/case-service";
-import type { CaseProviders } from "../../api/src/server/case-config";
-import type { CasePlan, CaseReport, DocumentAnswer } from "../../src/lib/cases-contract";
-import { validateDocumentAnswer } from "../../api/src/server/case-domain";
+import { CaseStore, type CaseBackend, type CaseRecord, type VersionedCase } from "../../apps/api/src/server/case-store";
+import { CaseService, type CaseServices } from "../../apps/api/src/server/case-service";
+import type { CaseProviders } from "../../apps/api/src/server/case-config";
+import type { CasePlan, CaseReport, DocumentAnswer } from "@pluto/shared/cases-contract";
+import { validateDocumentAnswer } from "../../apps/api/src/server/case-domain";
 
 export class MemoryCaseBackend implements CaseBackend {
   records = new Map<string, VersionedCase>();

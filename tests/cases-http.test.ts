@@ -1,11 +1,11 @@
 import { HttpRequest } from "@azure/functions";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCaseHandler } from "../api/src/cases-http";
-import { userIdFor } from "../api/src/server/analytics";
+import { createCaseHandler } from "../apps/api/src/cases-http";
+import { userIdFor } from "../apps/api/src/server/analytics";
 import { caseFixture } from "./fixtures/cases";
-import type { CaseSettings } from "../api/src/server/case-config";
-import { CaseError } from "../api/src/server/case-domain";
+import type { CaseSettings } from "../apps/api/src/server/case-config";
+import { CaseError } from "../apps/api/src/server/case-domain";
 
 beforeEach(() => vi.stubEnv("ALLOWED_ORIGINS", "http://localhost:3201"));
 afterEach(() => vi.unstubAllEnvs());

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
-import { blobMetadata, buildMetadataDefinitions, exactKeyBatches, metadataMerge, mergeMetadataBatches } from "../api/scripts/metadata-model";
+import { blobMetadata, buildMetadataDefinitions, exactKeyBatches, metadataMerge, mergeMetadataBatches } from "../apps/api/scripts/metadata-model";
 
 const catalogue = bookCatalog.map(indexedMetadata);
 const index = { name: "books", fields: [{ name: "chunk_id", type: "Edm.String", key: true }, { name: "text_vector", type: "Collection(Edm.Single)", dimensions: 1536 }, { name: "RbacScope", type: "Edm.String", filterable: true }], vectorSearch: { profiles: [{ name: "existing-vector-profile" }] }, permissionFilterOption: "disabled" };
