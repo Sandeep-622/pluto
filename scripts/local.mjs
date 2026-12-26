@@ -1,13 +1,17 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, delimiter } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import net from "node:net";
-import { stopChild } from "../api/scripts/process.mjs";
+import { stopChild } from "../apps/api/scripts/process.mjs";
 
 if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Use Node.js 24 for the frontend and Functions host.");
-if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const root = fileURLToPath(new URL("..", import.meta.url));
+const web = join(root, "apps", "frontend", "web");
+// Existing environment variables win over files, so the frontend's own .env.local (the documented location) loads first.
+for (const file of [join(web, ".env.local"), join(root, ".env.local")]) if (existsSync(file)) process.loadEnvFile(file);
+const packageDir = (from, name) => dirname(createRequire(from).resolve(`${name}/package.json`));
 for (const port of [3201, 7071]) {
   await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -16,8 +20,10 @@ for (const port of [3201, 7071]) {
   });
 }
 const env = { ...process.env, PATH: `${dirname(process.execPath)}${delimiter}${process.env.PATH}`, NEXT_PUBLIC_API_BASE_URL: process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:7071" };
-const frontend = process.argv[2] === "dev" ? ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "3201"] : ["node_modules/serve/build/main.js", "out", "--listen", "tcp://127.0.0.1:3201", "--no-clipboard"];
-const children = [spawn(process.execPath, frontend, { cwd: root, env, stdio: "inherit" }), spawn(process.execPath, ["scripts/start.mjs"], { cwd: fileURLToPath(new URL("../api", import.meta.url)), env, stdio: "inherit" })];
+const frontend = process.argv[2] === "dev"
+  ? [join(packageDir(join(web, "package.json"), "next"), "dist", "bin", "next"), "dev", "--hostname", "127.0.0.1", "--port", "3201"]
+  : [join(packageDir(join(root, "package.json"), "serve"), "build", "main.js"), "out", "--listen", "tcp://127.0.0.1:3201", "--no-clipboard"];
+const children = [spawn(process.execPath, frontend, { cwd: web, env, stdio: "inherit" }), spawn(process.execPath, ["scripts/start.mjs"], { cwd: join(root, "apps", "api"), env, stdio: "inherit" })];
 let stopping = false;
 function stop(code) {
   if (stopping) return;

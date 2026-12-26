@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { assertDeidentified, confirmCaseRevision, estimateCaseCost, validateCasePlan, validateCaseReport, validateDocumentAnswer, validateResearchQuery } from "../api/src/server/case-domain";
-import { caseReportSchema, validateCaseFiles, type CaseFile, type OcrPage } from "../src/lib/cases-contract";
-import { documentAnswerSection } from "../src/components/case-report";
+import { assertDeidentified, confirmCaseRevision, estimateCaseCost, validateCasePlan, validateCaseReport, validateDocumentAnswer, validateResearchQuery } from "../apps/api/src/server/case-domain";
+import { caseReportSchema, validateCaseFiles, type CaseFile, type OcrPage } from "@pluto/shared/cases-contract";
+import { documentAnswerSection } from "../apps/frontend/web/src/components/case-report";
 
 const page: OcrPage = { id: "page-one", fileId: randomUUID(), page: 1, text: "Hb 8.5 g/dL\nNo fever reported", handwritten: true, words: [] };
 const revision = () => confirmCaseRevision([page], [{ id: page.id, text: page.text }], 100);

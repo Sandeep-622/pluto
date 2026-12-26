@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { CloudMessage } from "../../src/lib/contract";
+import type { CloudMessage } from "@pluto/shared/contract";
 import { APP, installGoogleStub, makeTestJwt, newRoomState, serveRoomApi, signIn, type RoomState } from "./room-fake";
 
 const plain = { includeWeb: false, sections: [], status: "complete" as const };

@@ -2,7 +2,7 @@ import { lstat, readdir, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
-const values = (await readFile("api/.env", "utf8").catch((error) => {
+const values = (await readFile("apps/api/.env", "utf8").catch((error) => {
   if (error.code !== "ENOENT") throw error;
   return "";
 })).split(/\r?\n/).flatMap((line) => {
@@ -20,8 +20,8 @@ async function files(folder) {
   }
   return result;
 }
-const publicFiles = await files("out");
-const routing = JSON.parse(await readFile("out/staticwebapp.config.json", "utf8"));
+const publicFiles = await files("apps/frontend/web/out");
+const routing = JSON.parse(await readFile("apps/frontend/web/out/staticwebapp.config.json", "utf8"));
 // Static Web Apps matches routes regardless of a trailing slash and rejects the whole deployment on duplicates.
 const routeKey = (route) => route.toLowerCase().replace(/(.)\/+$/, "$1");
 const seenRoutes = new Set();
@@ -31,9 +31,9 @@ for (const { route } of routing.routes) {
 }
 for (const route of ["/cases", "/review"]) {
   const entry = routing.routes.find((candidate) => candidate.route === route);
-  if (!entry || !publicFiles.includes(join("out", entry.rewrite.slice(1)))) throw new Error(`Missing exported case route: ${route}`);
+  if (!entry || !publicFiles.includes(join("apps/frontend/web/out", entry.rewrite.slice(1)))) throw new Error(`Missing exported case route: ${route}`);
 }
-const backendFiles = await files("api/dist");
+const backendFiles = await files("apps/api/dist");
 const gitFiles = execFileSync("git", ["ls-files", "-c", "-o", "--exclude-standard", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
 const all = [...new Set([...publicFiles, ...backendFiles, ...gitFiles])];
 for (const path of all) {
@@ -48,9 +48,9 @@ for (const path of all) {
   if (publicFiles.includes(path) && /AZURE_OPENAI_API_KEY|AZURE_SEARCH_API_KEY|api\/src\/server/.test(content)) throw new Error(`Backend configuration entered the frontend: ${path}`);
   if (backendFiles.includes(path) && /Local mock book|External provider calls are forbidden/.test(content)) throw new Error(`Test fixtures entered the backend: ${path}`);
 }
-const ignored = execFileSync("git", ["check-ignore", "api/.env", ".env.local"], { encoding: "utf8" }).trim().split(/\r?\n/);
-if (ignored.length !== 2) throw new Error("Local configuration is not fully ignored.");
-const exclusions = await readFile("api/.funcignore", "utf8");
+const ignored = execFileSync("git", ["check-ignore", "apps/api/.env", ".env.local", "apps/frontend/web/.env.local"], { encoding: "utf8" }).trim().split(/\r?\n/);
+if (ignored.length !== 3) throw new Error("Local configuration is not fully ignored.");
+const exclusions = await readFile("apps/api/.funcignore", "utf8");
 for (const required of [".env", ".env.*", "local.settings.json", ".test-host/", ".local-storage/", "scripts/", "node_modules/azurite/"]) {
   if (!exclusions.split(/\r?\n/).includes(required)) throw new Error(`Missing backend packaging exclusion: ${required}`);
 }

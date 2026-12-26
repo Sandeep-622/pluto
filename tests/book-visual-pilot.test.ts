@@ -10,8 +10,8 @@ import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 import {
   digest, sha, limits, targets, loadPackage, measure, validateApproval, Ledger,
   publish, verify, cleanup, selectThreshold, evaluate, visualRelevanceMethod
-} from "../api/scripts/book-visual-pilot.mjs";
-import { appEnvironment, guardedFetch, installNativeGuards } from "../api/scripts/book-visual-pilot-guard.mjs";
+} from "../apps/api/scripts/book-visual-pilot.mjs";
+import { appEnvironment, guardedFetch, installNativeGuards } from "../apps/api/scripts/book-visual-pilot-guard.mjs";
 
 const folders: string[] = [];
 afterEach(() => { vi.unstubAllGlobals(); for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
@@ -366,7 +366,7 @@ describe("bounded private book pilot", () => {
       BOOK_PILOT_TOKENIZER_ROOT: f.folder, BOOK_PILOT_APPROVAL: join(f.folder, "approval.json")
     };
     const run = (childEnv = env) => spawnSync(process.execPath, [
-      "--import", new URL("../api/scripts/book-visual-pilot-guard.mjs", import.meta.url).href,
+      "--import", new URL("../apps/api/scripts/book-visual-pilot-guard.mjs", import.meta.url).href,
       "--input-type=module", "--eval", `
         import assert from "node:assert/strict";
         import https from "node:https";

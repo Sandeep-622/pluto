@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:7071
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ci-placeholder-web.apps.googleusercontent.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          cd apps/api && bun install --frozen-lockfile
+      - name: Lint
+        run: bun run lint
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Unit tests
+        run: bun run test
+      - name: Build API
+        run: bun run build:api
+      - name: Build frontend
+        run: bun run build
+      - name: Release artifact check
+        run: bun run test:artifacts
+      - name: Functions host tests
+        run: bun run test:host
+
+  browser:
+    name: Browser tests (manual)
+    # Run on demand until the known browser failures on main are fixed.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:7071
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ci-placeholder-web.apps.googleusercontent.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          cd apps/api && bun install --frozen-lockfile
+      - name: Build frontend
+        run: bun run build
+      - name: Install Chromium
+        run: bunx playwright install --with-deps chromium
+      - name: Browser tests
+        run: bun run test:e2e

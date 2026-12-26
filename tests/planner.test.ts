@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatRequest } from "@/lib/contract";
+import type { ChatRequest } from "@pluto/shared/contract";
 vi.mock("@api/server/config", () => ({ getConfig: () => ({ AZURE_OPENAI_CHAT_DEPLOYMENT: "test-luna", AZURE_OPENAI_ENDPOINT: "https://model.example.test", AZURE_OPENAI_API_KEY: "offline-dummy-key", AZURE_SEARCH_ENDPOINT: "https://search.example.test", AZURE_SEARCH_INDEX: "books", AZURE_SEARCH_API_VERSION: "test", AZURE_SEARCH_API_KEY: "offline-search-key" }) }));
 import { plannerRequest, planQuery, validatePlan, type QueryPlan } from "@api/server/query-planner";
 import { retrieveBooks } from "@api/server/search";

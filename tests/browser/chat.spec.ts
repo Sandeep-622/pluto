@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { BookVisual, ChatEvent, ChatRequest } from "../../src/lib/contract";
+import type { BookVisual, ChatEvent, ChatRequest } from "@pluto/shared/contract";
 
 const bookEvents: ChatEvent[] = [
   { type: "start", section: "books" },

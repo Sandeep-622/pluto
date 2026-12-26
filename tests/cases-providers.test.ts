@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkedOcrUrl, pollCaseOcr, submitCaseOcr } from "../api/src/server/case-ocr";
-import { caseMedicalSites, caseWebPayload, checkedMedicalUrl, researchCaseWeb } from "../api/src/server/case-research";
-import { caseModelPayload, runCaseModel } from "../api/src/server/case-model";
-import { getCaseProviders } from "../api/src/server/case-config";
-import { confirmCaseRevision } from "../api/src/server/case-domain";
+import { checkedOcrUrl, pollCaseOcr, submitCaseOcr } from "../apps/api/src/server/case-ocr";
+import { caseMedicalSites, caseWebPayload, checkedMedicalUrl, researchCaseWeb } from "../apps/api/src/server/case-research";
+import { caseModelPayload, runCaseModel } from "../apps/api/src/server/case-model";
+import { getCaseProviders } from "../apps/api/src/server/case-config";
+import { confirmCaseRevision } from "../apps/api/src/server/case-domain";
 import { fixtureCasePlan, fixtureCaseProviders, fixtureDocumentAnswer } from "./fixtures/cases";
-import type { CaseFile } from "../src/lib/cases-contract";
+import type { CaseFile } from "@pluto/shared/cases-contract";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 const file: CaseFile = { id: randomUUID(), kind: "photo", mime: "image/png", pages: 1, bytes: 100, sha256: "a".repeat(64) };

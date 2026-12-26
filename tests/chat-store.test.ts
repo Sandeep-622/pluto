@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import { caseFixture, caseOwner } from "./fixtures/cases";
-import { caseReferenceRemover, caseReferenceWriter, documentConversationPreparer } from "../api/src/server/case-chat";
-import { createRealtimeService } from "../api/src/server/realtime";
-import { requestHistory, restoreHistory, historySchema } from "../src/lib/history";
-import { toLocalMessage } from "../src/lib/chats-api";
+import { caseReferenceRemover, caseReferenceWriter, documentConversationPreparer } from "../apps/api/src/server/case-chat";
+import { createRealtimeService } from "../apps/api/src/server/realtime";
+import { requestHistory, restoreHistory, historySchema } from "../apps/frontend/web/src/lib/history";
+import { toLocalMessage } from "../apps/frontend/web/src/lib/chats-api";
 import {
   createAzureStorageChatStore,
   DEFAULT_CHAT_TTL_DAYS,

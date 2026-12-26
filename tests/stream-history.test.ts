@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { readChatStream } from "@/lib/stream";
+import { readChatStream } from "@pluto/shared/stream";
 import { CHAT_TTL_MS, requestHistory, restoreHistory, type Message } from "@/lib/history";
-import { applyChatEventToSections, streamEventSchema, webImageSchema, type ChatEvent } from "@/lib/contract";
+import { applyChatEventToSections, streamEventSchema, webImageSchema, type ChatEvent } from "@pluto/shared/contract";
 
 describe("chat transport and history", () => {
   it("decodes events across network and Unicode byte boundaries", async () => {

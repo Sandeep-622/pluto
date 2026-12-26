@@ -161,7 +161,7 @@ def main():
     try:
         manifest = assemble(args.pilot, pipeline.read_json(args.selection), pipeline.read_json(args.questions),
                             args.output, args.index_name, args.container)
-        script = Path(__file__).resolve().parents[3] / "api" / "scripts" / "book-visual-pilot.mjs"
+        script = Path(__file__).resolve().parents[3] / "apps" / "api" / "scripts" / "book-visual-pilot.mjs"
         result = subprocess.run(["node", str(script), "dry-run", "--package", str(args.output),
                                  "--tokenizer-root", str(args.tokenizer_root)],
                                 capture_output=True, text=True, encoding="utf-8", timeout=60)

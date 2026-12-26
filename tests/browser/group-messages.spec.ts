@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import type { CloudMessage } from "../../src/lib/contract";
+import type { CloudMessage } from "@pluto/shared/contract";
 import { APP, installGoogleStub, makeTestJwt, newRoomState, serveRoomApi, signIn, type RoomState } from "./room-fake";
 
 /*

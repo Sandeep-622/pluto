@@ -1,16 +1,17 @@
 {
-  "extends": "./tsconfig.json",
+  "extends": "./apps/frontend/web/tsconfig.json",
   "compilerOptions": {
     "plugins": [],
     "incremental": false,
     "paths": {
-      "@/*": ["./src/*"],
-      "@api/*": ["./api/src/*"],
-      "@azure/functions": ["./api/node_modules/@azure/functions"],
-      "@azure/storage-blob": ["./api/node_modules/@azure/storage-blob"],
-      "google-auth-library": ["./api/node_modules/google-auth-library"]
+      "@/*": ["./apps/frontend/web/src/*"],
+      "@api/*": ["./apps/api/src/*"],
+      "@pluto/shared/*": ["./packages/shared/src/*"],
+      "@azure/functions": ["./apps/api/node_modules/@azure/functions"],
+      "@azure/storage-blob": ["./apps/api/node_modules/@azure/storage-blob"],
+      "google-auth-library": ["./apps/api/node_modules/google-auth-library"]
     }
   },
   "include": ["tests/**/*.ts", "vitest.config.ts", "playwright.config.ts"],
-  "exclude": ["node_modules", "api/node_modules", "api/dist", "api/.test-host"]
+  "exclude": ["node_modules", "apps/api/node_modules", "apps/api/dist", "apps/api/.test-host"]
 }

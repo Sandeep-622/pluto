@@ -7,7 +7,7 @@ import {
   splitMentions,
   type MentionMember,
   type MentionOption
-} from "../src/lib/mentions";
+} from "../apps/frontend/web/src/lib/mentions";
 
 const members: MentionMember[] = [
   { userId: "user-ravi-0001", displayName: "Ravi Kumar" },

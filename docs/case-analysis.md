@@ -389,7 +389,7 @@ Use backend Function App settings/approved secret storage, never frontend
 | `CASE_DAILY_ALLOWANCE_INR` | Only when enforcement is enabled: explicit application-wide daily reservation ceiling, 5–10,000 |
 | `CASE_USER_DAILY_ALLOWANCE_INR` | Only when enforcement is enabled: explicit per-user daily reservation ceiling, 5–1,000 |
 | `CASE_RATE_SNAPSHOT` | Required/current only when monetary enforcement is enabled; never invent zero-cost rates |
-| `GOOGLE_CLIENT_ID`, `ALLOWED_ORIGINS` | Existing Google token audience and exact frontend origins |
+| `GOOGLE_CLIENT_IDS` (or `GOOGLE_CLIENT_ID`), `ALLOWED_ORIGINS` | Google token audiences (Web, Android, iOS) and exact frontend origins |
 
 `CASE_RATE_SNAPSHOT` requires `version`, an ISO `validUntil`,
 `inputPerMillionUsd`, `outputPerMillionUsd`, `ocrPerThousandUsd`,
@@ -460,7 +460,7 @@ Use Node 24 and the existing verification commands in the repository README.
 Case unit tests cover review/citations/limits, provider boundaries, immutable
 workflow state, ownership/consent, duplicate delivery, stale leases, deletion/
 expiry card cascades, cleanup retries and concurrent card-write rejection.
-`npm run test:host` runs actual Functions/Queue/Table/Blob transport and the
+`bun run test:host` runs actual Functions/Queue/Table/Blob transport and the
 packaged file worker with synthetic providers and external fetches blocked.
 The Playwright case suite exercises upload, mandatory review, query approval,
 report/reload, browser-storage separation, publication of an existing private case,
@@ -479,7 +479,7 @@ failure after successful web research. Browser checks cover the revised consent,
 summary-versus-excerpt label, source links and saved billable-search count.
 These fixture credentials/results are not real Google/provider/clinical proof.
 
-`node api/scripts/check-case-worker.mjs api` checks packaged JPEG/PDF processing.
+`node apps/api/scripts/check-case-worker.mjs apps/api` checks packaged JPEG/PDF processing.
 The production workflow repeats it against the **Linux production-only staged
 dependencies before creating the release ZIP**. A Windows result does not count
 as Linux validation. Do not bypass a failing Linux packaging gate.

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { caseFixture, caseOwner, fixtureCasePlan, fixtureCaseProviders, fixtureCaseServices, fixtureDocumentAnswer } from "./fixtures/cases";
-import { CaseError } from "../api/src/server/case-domain";
-import { CaseModelFailure, runCaseModel } from "../api/src/server/case-model";
-import { CaseWebFailure } from "../api/src/server/case-research";
+import { CaseError } from "../apps/api/src/server/case-domain";
+import { CaseModelFailure, runCaseModel } from "../apps/api/src/server/case-model";
+import { CaseWebFailure } from "../apps/api/src/server/case-research";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("durable clinical case workflow", () => {

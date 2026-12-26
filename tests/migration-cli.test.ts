@@ -94,7 +94,7 @@ describe("persistent migration CLI without live Azure traffic", () => {
       process.exitCode = 0;
       process.argv = ["node", "search-metadata.mjs", `--${mode}`, "--indexer", "indexer", "--account", "offlineaccount", "--container", "medicinebooks", "--backup", backup];
       vi.resetModules();
-      const modulePath = "../api/scripts/search-metadata.mjs";
+      const modulePath = "../apps/api/scripts/search-metadata.mjs";
       await import(modulePath);
       return process.exitCode;
     };

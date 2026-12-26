@@ -1,10 +1,10 @@
 import type { HttpRequest } from "@azure/functions";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createHandlers } from "../api/src/http";
-import { reserveRoomBotQuota, resetRoomBotQuotas } from "../api/src/server/limits";
-import { createRealtimeService, parseWebPubSubConnectionString } from "../api/src/server/realtime";
-import { msUntilSessionRefresh } from "../src/lib/auth";
-import type { ChatStore } from "../api/src/server/chat-store";
+import { createHandlers } from "../apps/api/src/http";
+import { reserveRoomBotQuota, resetRoomBotQuotas } from "../apps/api/src/server/limits";
+import { createRealtimeService, parseWebPubSubConnectionString } from "../apps/api/src/server/realtime";
+import { msUntilSessionRefresh } from "../apps/frontend/web/src/lib/auth";
+import type { ChatStore } from "../apps/api/src/server/chat-store";
 
 function jsonRequest(
   body: unknown,

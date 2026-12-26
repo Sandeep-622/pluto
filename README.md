@@ -24,30 +24,30 @@ This educational PoC is not for diagnosis or prescribing. Sources can be incompl
 
 | Location | Purpose |
 | --- | --- |
-| `src\app`, `src\components` | Static frontend |
-| `src\lib\contract.ts` | Single shared request, event, and source contract |
-| `api\src` | Functions entrypoint, HTTP boundary, retrieval, model integration, and instructions |
-| `out` | Generated frontend deployment artifact |
-| `api\dist` | Generated backend entrypoint, with the shared contract bundled |
+| `apps\frontend\web\src\app`, `apps\frontend\web\src\components` | Static frontend |
+| `packages\shared\src\contract.ts` | Single shared request, event, and source contract |
+| `apps\api\src` | Functions entrypoint, HTTP boundary, retrieval, model integration, and instructions |
+| `apps\frontend\web\out` | Generated frontend deployment artifact |
+| `apps\api\dist` | Generated backend entrypoint, with the shared contract bundled |
 
 The frontend calls the Function URL **directly**, not through Static Web Apps' integrated `/api` proxy. That proxy has a 45-second limit, shorter than a measured 56-second web-plus-books answer. Direct calls avoid that proxy, not the Functions platform's own HTTP limits.
 
 ## Local setup
 
-Use **Node.js 24** and npm. Node 26 Functions support is Linux-only preview; do not use the system Node 26 for the Windows Functions host. `.nvmrc` records the required major version. Functions Core Tools v4 and the Azurite storage emulator are pinned, project-local backend development dependencies; global installations are unnecessary.
+Use **Node.js 24** and **Bun** (the GitHub Actions deployment uses Bun 1.4.0). Node 26 Functions support is Linux-only preview; do not use the system Node 26 for the Windows Functions host. `.nvmrc` records the required major version. Functions Core Tools v4 and the Azurite storage emulator are pinned, project-local backend development dependencies; global installations are unnecessary.
 
 ```powershell
-npm ci
-npm --prefix api ci
-Copy-Item .env.example .env.local
-Copy-Item api\.env.example api\.env
+bun install
+bun install --cwd apps/api
+Copy-Item .env.example apps\frontend\web\.env.local
+Copy-Item apps\api\.env.example apps\api\.env
 ```
 
-**Do not overwrite existing environment files.** When upgrading from the original application, move the ignored root `.env` to `api\.env` first; the frontend no longer needs those credentials.
+**Do not overwrite existing environment files.** When upgrading from the original application, move the ignored root `.env` to `apps\api\.env` first; the frontend no longer needs those credentials.
 
-Frontend build settings are `NEXT_PUBLIC_API_BASE_URL`, normally `http://localhost:7071` locally, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the public Google OAuth web client ID. Set the API URL to its HTTPS **origin** in production, without `/api`, query parameters, or credentials. Changing either setting requires rebuilding the static site.
+Frontend build settings are `NEXT_PUBLIC_API_BASE_URL`, normally `http://localhost:7071` locally, and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the public Google OAuth web client ID. Set the API URL to its HTTPS **origin** in production, without `/api`, query parameters, or credentials. Changing either setting requires rebuilding the static site. Keep them in `apps\frontend\web\.env.local`; `scripts\local.mjs`, which `bun run dev` and `bun run start` run, also loads a root `.env.local` when one exists.
 
-Configure these server-only settings in `api\.env`:
+Configure these server-only settings in `apps\api\.env`:
 
 | Variable | Purpose |
 | --- | --- |
@@ -61,49 +61,50 @@ Configure these server-only settings in `api\.env`:
 | `AZURE_SEARCH_SEMANTIC_CONFIGURATION` | Optional semantic configuration name; absent by default. Verify availability/billing before enabling |
 | `ENABLE_WEB_SEARCH` | Server capability switch; new chats default to web when enabled, otherwise the UI sends book-only requests |
 | `CHAT_ENABLED` | Set `false` to pause chat |
-| `GOOGLE_CLIENT_ID` | Google web client ID; must match the frontend's client ID |
+| `GOOGLE_CLIENT_IDS` | Comma-separated Google OAuth client IDs for Web, Android, and iOS. Takes precedence over `GOOGLE_CLIENT_ID`; the Web ID must match the frontend's client ID |
+| `GOOGLE_CLIENT_ID` | Single Google client ID, used only when `GOOGLE_CLIENT_IDS` is not set |
 | `ALLOWED_ORIGINS` | Comma-separated exact frontend origins, without trailing slashes |
 
 The local API launcher defaults allowed origins to `http://localhost:3201,http://127.0.0.1:3201`. The production handler requires explicit configuration and verifies Google ID tokens before running chat. CORS is not authentication. Never expose a Function key or Azure resource key in frontend code. Add the frontend origins you use to the Google client's Authorized JavaScript origins.
 
-The local launcher starts **Azurite on loopback ports 10010-10012** for Functions host storage, using an ephemeral local-only credential. This resolves the current Core Tools host's storage-health requirement without connecting to Azure Storage. The emulator data stays in ignored `api\.local-storage` (or `api\.test-host` during tests), and the launcher stops it with the API. Optional ingestion credentials retained in an existing environment file are not used by chat. Environment files, emulator data, and `api\local.settings.json` are ignored/excluded from packaging.
+The local launcher starts **Azurite on loopback ports 10010-10012** for Functions host storage, using an ephemeral local-only credential. This resolves the current Core Tools host's storage-health requirement without connecting to Azure Storage. The emulator data stays in ignored `apps\api\.local-storage` (or `apps\api\.test-host` during tests), and the launcher stops it with the API. Optional ingestion credentials retained in an existing environment file are not used by chat. Environment files, emulator data, and `apps\api\local.settings.json` are ignored/excluded from packaging.
 
 ## Build and run
 
 ```powershell
-npm run build
-npm run build:api
-npm start
+bun run build
+bun run build:api
+bun run start
 ```
 
-Open **http://localhost:3201**. The Functions API is **http://localhost:7071**, with `GET /api/health` and `POST /api/chat`. `npm start` serves the exported frontend and starts the actual Core Tools host plus its local storage emulator. It checks port conflicts. Ctrl+C stops the preview. For separate terminals use `npm run start:frontend` and `npm run start:api`.
+Open **http://localhost:3201**. The Functions API is **http://localhost:7071**, with `GET /api/health` and `POST /api/chat`. `bun run start` serves the exported frontend and starts the actual Core Tools host plus its local storage emulator. It checks port conflicts. Ctrl+C stops the preview. For separate terminals use `bun run start:frontend` and `bun run start:api`.
 
-`npm run dev` starts the Next development frontend plus the same Functions host; build the API first. Backend changes require rebuilding/restarting the API. Browser history is tied to the frontend origin, so use the same localhost address to retain access to existing chats.
+`bun run dev` starts the Next development frontend plus the same Functions host; build the API first. Backend changes require rebuilding/restarting the API. Browser history is tied to the frontend origin, so use the same localhost address to retain access to existing chats.
 
 **Live questions are billable**, including when the UI/API run locally. Startup and the health check do not invoke Search or the model.
 
 ## Verification without Azure charges
 
 ```powershell
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm run build:api
-npm run test:artifacts
-npm run test:host
-npm run test:e2e
+bun run lint
+bun run typecheck
+bun run test
+bun run build
+bun run build:api
+bun run test:artifacts
+bun run test:host
+bun run test:e2e
 ```
 
-Install Chromium with `npx playwright install chromium` only if the browser runner reports it missing. Stop any manual API on port 7071 before host/browser tests.
+Install Chromium with `bunx playwright install chromium` only if the browser runner reports it missing. Stop any manual API on port 7071 before host/browser tests.
 
-The focused tests mock provider calls. Host integration tests use **real Core Tools v4** with a separate test-only entrypoint, synthetic answers, and blocked external provider fetches. Browser tests serve `out` on port 3100 and call the test Functions host on port 7071. They need no Azure credentials. Test fixtures never enter the production API build or deployment package; there is no production mock-mode switch.
+The focused tests mock provider calls. Host integration tests use **real Core Tools v4** with a separate test-only entrypoint, synthetic answers, and blocked external provider fetches. Browser tests serve `apps\frontend\web\out` on port 3100 and call the test Functions host on port 7071. They need no Azure credentials. Test fixtures never enter the production API build or deployment package; there is no production mock-mode switch.
 
-The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not apply `npm audit fix --force` blindly: its suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
+The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not apply forced audit fixes blindly: the suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
 
 Coverage includes input/body limits, exact-origin CORS/preflight, failure/paused states, real incremental HTTP streaming, stream cancellation/deadlines, book/web provenance, citations, history, and browser stop behavior. Local verification does not establish future Azure-hosted behavior.
 
-The existing **billable** smoke commands remain available only for deliberate manual use: `npm run test:azure` and `npm run test:azure -- --web`. They are not part of automated verification.
+The existing **billable** smoke commands remain available only for deliberate manual use: `bun run test:azure` and `bun run test:azure -- --web`. They are not part of automated verification.
 
 ## Streaming and cancellation limitation
 

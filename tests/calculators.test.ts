@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { TOOLS as ALL_TOOLS, findTool, searchSpecialties, toolsIn, groupAlphabetically, searchTools } from "../src/lib/calculators/registry";
+import { TOOLS as ALL_TOOLS, findTool, searchSpecialties, toolsIn, groupAlphabetically, searchTools } from "../apps/frontend/web/src/lib/calculators/registry";
 const TOOLS = toolsIn("Pediatrics");
-import * as f from "../src/lib/calculators/formulas";
-import { makeValues } from "../src/components/calculators/calculator-view";
+import * as f from "../apps/frontend/web/src/lib/calculators/formulas";
+import { makeValues } from "../apps/frontend/web/src/components/calculators/calculator-view";
 
 const notSure = [16, 24, 34, 36, 56, 61, 64, 70, 76, 80, 81, 83, 84, 85, 87];
 

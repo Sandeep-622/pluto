@@ -6,11 +6,11 @@ import { Readable } from "node:stream";
 import { spawnSync } from "node:child_process";
 import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 import { getConfig } from "@api/server/config";
-import { digest, sha, cleanup, runtimeContracts } from "../api/scripts/book-visual-pilot.mjs";
+import { digest, sha, cleanup, runtimeContracts } from "../apps/api/scripts/book-visual-pilot.mjs";
 import {
   loadLibraryPackage, measureLibrary, validateLibraryApproval, LibraryLedger,
   publishLibrary, verifyLibrary, evaluateLibrary, prepareLibraryActivation, LibraryCloud
-} from "../api/scripts/book-visual-library.mjs";
+} from "../apps/api/scripts/book-visual-library.mjs";
 
 const folders: string[] = [];
 beforeAll(async () => {
@@ -72,7 +72,7 @@ function fixture(copies = 1) {
   json("deployment-handoff.json", { schema_version: 1, package_id: packageId, deployment_ready: false, network_requests: 0,
     embedding_model: "text-embedding-3-small", vector_dimensions: 1536, search_index: schema.name, visual_records: records.length,
     unique_assets: assets.length, unique_asset_bytes: assets.reduce((sum, asset) => sum + asset.bytes, 0) });
-  books.forEach((book, index) => json(`reviews\\${book.bookId}.json`, reviews[index]));
+  books.forEach((book, index) => json(`reviews/${book.bookId}.json`, reviews[index]));
   writeFileSync(join(pkg, "search-documents.jsonl"), records.map((record) => JSON.stringify(record)).join("\n") + "\n");
   const benchmark = { schema_version: 1, package_id: packageId, questions: books.map((book) => records.find((record) => record.book_id === book.bookId)!).flatMap((record) => ["calibration", "check"].flatMap((split) =>
     Array.from({ length: 4 }, (_value, index) => ({ id: `${record.book_id}-${split}-${index}`, book_id: record.book_id, split,
@@ -194,7 +194,7 @@ it.each(["caption", "asset", "review", "input", "extra-asset"])("rejects package
   const f = fixture();
   if (kind === "caption") { f.records[0].caption = "Changed"; writeFileSync(join(f.pkg, "search-documents.jsonl"), f.records.map((record) => JSON.stringify(record)).join("\n")); }
   if (kind === "asset") writeFileSync(join(f.pkg, "assets", f.assets[0].path), Buffer.alloc(f.assets[0].bytes));
-  if (kind === "review") { f.reviews[0].rights.all_authenticated = false; f.json(`reviews\\${f.records[0].book_id}.json`, f.reviews[0]); }
+  if (kind === "review") { f.reviews[0].rights.all_authenticated = false; f.json(`reviews/${f.records[0].book_id}.json`, f.reviews[0]); }
   if (kind === "input") f.json("embedding-inputs.json", []);
   if (kind === "extra-asset") f.json("asset-manifest.json", [...f.assets, f.assets[0]]);
   await expect(loadLibraryPackage(f.pkg)).rejects.toThrow();
@@ -404,7 +404,7 @@ function cliInputs(f: ReturnType<typeof fixture>) {
 }
 it("CLI publication refuses missing approval before constructing Azure clients", async () => {
   const f = fixture();
-  const result = spawnSync(process.execPath, ["api\\scripts\\book-visual-library.mjs", "publish", ...cliInputs(f)], {
+  const result = spawnSync(process.execPath, ["apps/api/scripts/book-visual-library.mjs", "publish", ...cliInputs(f)], {
     encoding: "utf8", timeout: 60000, env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH }
   });
   expect(result.status).toBe(1);
@@ -416,7 +416,7 @@ it("CLI refuses out-of-phase commands without cleaning up a prepared activation"
   writeFileSync(approval, JSON.stringify(f.approval));
   f.ledger.state.phase = "activation-prepared"; f.ledger.save();
   for (const command of ["publish", "verify", "evaluate"]) {
-    const result = spawnSync(process.execPath, ["api\\scripts\\book-visual-library.mjs", command, ...args, "--approval", approval], {
+    const result = spawnSync(process.execPath, ["apps/api/scripts/book-visual-library.mjs", command, ...args, "--approval", approval], {
       encoding: "utf8", timeout: 60000, env: { SystemRoot: process.env.SystemRoot, PATH: process.env.PATH }
     });
     expect(result.status).toBe(1);

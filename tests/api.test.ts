@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { apiUrl } from "@/lib/api";
+import { apiUrl } from "@pluto/shared/api";
 
 afterEach(() => vi.unstubAllEnvs());
 it("uses a separate API origin for chat and health", () => {

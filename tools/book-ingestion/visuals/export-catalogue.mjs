@@ -1,4 +1,4 @@
-import { build } from "../../../api/node_modules/esbuild/lib/main.js";
+import { build } from "../../../apps/api/node_modules/esbuild/lib/main.js";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -6,7 +6,7 @@ if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Use Nod
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 const result = await build({
   stdin: {
-    contents: `import { bookCatalog, indexedMetadata } from "./api/src/server/book-catalog.ts";
+    contents: `import { bookCatalog, indexedMetadata } from "./apps/api/src/server/book-catalog.ts";
       console.log(JSON.stringify({schema_version: 1, books: bookCatalog.map(book => {
         const {book_id, ...metadata} = indexedMetadata(book);
         return {book_id, metadata};
