@@ -102,7 +102,7 @@ test("main chat automatically answers a PDF question inline with text-only reten
   await expect(page.getByLabel("Your medical book question")).toHaveValue("");
   await page.goto(savedUrl);
   await expect(answer).toBeVisible();
-  await page.getByRole("button", { name: /^Account menu for / }).click();
+  await page.locator(".account-trigger:visible").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(answer).toHaveCount(0);
   await signIn(page); await page.goto(savedUrl);

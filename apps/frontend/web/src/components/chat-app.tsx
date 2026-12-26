@@ -1587,7 +1587,7 @@ export function ChatApp() {
             <button type="button" className={`room-action-btn room-action-desktop topbar-text-btn peers-toggle${hoverMuted === "members" ? " no-hover" : ""}`} onPointerLeave={() => setHoverMuted(null)} aria-label={`Members (${conversation?.memberCount ?? 1})`} title={`Members (${conversation?.memberCount ?? 1})`} aria-expanded={membersOpen} onClick={() => setMembersOpen((open) => !open)}><Icon name="users" size={17}/><span className="btn-label">Members</span></button>
           </>}
           {cloudAvailable && !isGroupRoom && <div className="group-popover-wrap" ref={groupPopoverWrap}>
-            <button type="button" className={`room-action-btn group-trigger-btn topbar-text-btn ${groupPanelOpen ? "active" : ""}${hoverMuted === "group" ? " no-hover" : ""}`} onPointerLeave={() => setHoverMuted(null)} aria-label="Create study group" title="Create study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="users" size={17}/>Create Group</button>
+            <button type="button" className={`room-action-btn group-trigger-btn topbar-text-btn ${groupPanelOpen ? "active" : ""}${hoverMuted === "group" ? " no-hover" : ""}`} onPointerLeave={() => setHoverMuted(null)} aria-label="Create Group" title="Create study group" aria-expanded={groupPanelOpen} onClick={() => { setGroupPanelOpen((open) => !open); setCalcMenuOpen(false); }} disabled={busy}><Icon name="users" size={17}/>Create Group</button>
             {groupPanelOpen && <div className="group-popover" role="dialog" aria-label="Create study group">
               <div className="group-popover-head">
                 <strong>New study group</strong>
@@ -1718,7 +1718,7 @@ function AccountMenu({ name, disabled, onSignOut }: { name: string; email?: stri
     {open && <div className="account-menu">
       <button className="sign-out" type="button" disabled={disabled} onClick={() => { setOpen(false); blurActive(); onSignOut(); }}><Icon name="logout" size={14}/>Sign out</button>
     </div>}
-    <button className="account-trigger" type="button" aria-expanded={open} aria-label={`Account menu for ${name}`} onClick={() => setOpen((value) => !value)}>
+    <button className="account-trigger" type="button" aria-expanded={open} title={`Account menu for ${name}`} onClick={() => setOpen((value) => !value)}>
       <span className="account-avatar" aria-hidden="true">{initials}</span>
       <strong>{name}</strong>
     </button>

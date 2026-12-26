@@ -209,7 +209,7 @@ test("direct chat has a full-width header with accessible group and theme action
     await expect(button).toBeVisible();
     await expect(button).toHaveText("");
   }
-  await topbar.getByRole("button", { name: "Create study group" }).click();
+  await topbar.getByRole("button", { name: "Create Group" }).click();
   await expect(page.getByPlaceholder("Study group name...")).toBeVisible();
 });
 
@@ -910,7 +910,7 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
   await page.unroute("**/api/health");
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Create study group", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create Group", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("Local integration");
   await page.getByRole("button", { name: "Send question" }).click();
@@ -929,7 +929,7 @@ test("static UI streams from the actual cross-origin Functions host", async ({ p
 test("stopping a real cross-origin stream leaves the UI usable", async ({ page }) => {
   await page.goto("/");
   await signIn(page);
-  await expect(page.getByRole("button", { name: "Create study group", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create Group", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "New case", exact: false }).click();
   await page.getByLabel("Your medical book question").fill("slow");
   await page.getByRole("button", { name: "Send question" }).click();
