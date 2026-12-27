@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@pluto/shared/contract";
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
-import { registerNativeBackButton, signOutNativeGoogle } from "@/lib/capacitor";
+import { isNativeCapacitor, refreshNativeGoogleSilently, registerNativeBackButton, signOutNativeGoogle } from "@/lib/capacitor";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
   createGroupRoom,
@@ -368,14 +368,38 @@ export function ChatApp() {
       if (localStorage.getItem(sidebarCollapsedStorageKey) === "1") setSidebarCollapsed(true);
     } catch { /* Ignore storage failures. */ }
     let restoredAuth: AuthSession | null = null;
+    let shouldTryNativeRestore = false;
     try {
       const savedAuth = localStorage.getItem(authStorageKey);
       if (savedAuth) {
         restoredAuth = restoreAuthSession(savedAuth);
         if (restoredAuth) setAuth(restoredAuth);
+        else if (isNativeCapacitor()) shouldTryNativeRestore = true;
         else localStorage.removeItem(authStorageKey);
       }
     } catch { /* Ignore browser storage failures for auth state; user can sign in again. */ }
+    const controller = new AbortController();
+    if (shouldTryNativeRestore) {
+      let clientId = "";
+      try { clientId = googleClientId(); } catch { /* ignore */ }
+      if (clientId) {
+        void refreshNativeGoogleSilently(clientId).then((idToken) => {
+          if (controller.signal.aborted) return;
+          if (idToken) {
+            try {
+              const refreshed = parseGoogleCredential(idToken);
+              setProfileStatus("checking");
+              setAuth((prev) => prev ?? refreshed);
+              try { localStorage.setItem(authStorageKey, JSON.stringify(refreshed)); } catch { /* ignore */ }
+              return;
+            } catch { /* fall through to clear stale session */ }
+          }
+          try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+        });
+      } else {
+        try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
+      }
+    }
     if (!restoredAuth && urlChatId && !effectiveJoinCode) syncChatUrl(null, true);
     try {
       const saved = localStorage.getItem(historyKey);
@@ -403,7 +427,6 @@ export function ChatApp() {
       setError("");
     };
     window.addEventListener("popstate", onPopState);
-    const controller = new AbortController();
     Promise.resolve().then(() => fetch(apiUrl("health"), { signal: controller.signal })).then(async (response) => {
       if (!response.ok) throw new Error("The demo server is not ready.");
       const health: unknown = await response.json();
@@ -765,12 +788,28 @@ export function ChatApp() {
     };
   }, [cloudAvailable, authToken, busy, activeId, endRoomAccess]);
 
-  // Schedule silent Google One Tap token refresh 3 minutes before the 60-minute ID token expires.
+  // Schedule silent Google token refresh 3 minutes before the 60-minute ID token expires
+  // (and on foreground resume in Capacitor, where background timers are suspended by Android).
   useEffect(() => {
     if (!auth) return;
     const delay = msUntilSessionRefresh(auth);
     if (delay === null) return;
-    const timer = window.setTimeout(() => {
+    let cancelled = false;
+
+    const triggerRefresh = () => {
+      if (isNativeCapacitor()) {
+        let clientId = "";
+        try { clientId = googleClientId(); } catch { return; }
+        void refreshNativeGoogleSilently(clientId).then((idToken) => {
+          if (cancelled || !idToken) return;
+          try {
+            const refreshed = parseGoogleCredential(idToken);
+            setAuth(refreshed);
+            try { localStorage.setItem(authStorageKey, JSON.stringify(refreshed)); } catch { /* ignore */ }
+          } catch { /* Keep current session until expiry. */ }
+        });
+        return;
+      }
       const gsi = window.google?.accounts?.id;
       if (!gsi) return;
       try {
@@ -778,7 +817,7 @@ export function ChatApp() {
           client_id: googleClientId(),
           auto_select: true,
           callback: (response) => {
-            if (!response.credential) return;
+            if (cancelled || !response.credential) return;
             try {
               const refreshed = parseGoogleCredential(response.credential);
               setAuth(refreshed);
@@ -788,8 +827,20 @@ export function ChatApp() {
         });
         gsi.prompt?.();
       } catch { /* Silent refresh is best-effort. */ }
-    }, delay);
-    return () => window.clearTimeout(timer);
+    };
+
+    const timer = window.setTimeout(triggerRefresh, delay);
+    const onVisibilityChange = () => {
+      if (document.visibilityState !== "visible") return;
+      const remaining = msUntilSessionRefresh(auth);
+      if (remaining !== null && remaining <= 0) triggerRefresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
   }, [auth]);
 
   // Roster for the open study group: names and pictures for the message avatars, and the members panel. Also syncs memberCount.
