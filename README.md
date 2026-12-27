@@ -129,11 +129,13 @@ Web research uses a separate bounded Responses call only when requested. It requ
 
 ## GitHub Actions deployment
 
-`.github\workflows\deploy-production.yml` is a **deployment-only** workflow. It runs when `main` changes, or through **Actions > Deploy production > Run workflow** with `main` selected. It does not run lint, unit, browser, host, or billable model/Search tests, and does not make CI a merge requirement. Perform correctness checks yourself before approving publication.
+`.github\workflows\deploy-production.yml` is a **deployment-only** workflow. It runs when `main` changes, or through **Actions > Deploy production > Run workflow** with `main` selected. It does not run lint, unit, browser, host, or billable model/Search tests, and does not make CI a merge requirement. Perform correctness checks yourself before approving publication. After publication, the **Smoke test production** job runs read-only infrastructure checks, described below.
 
 The workflow builds with Node 24 on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and retains the release artifact for 14 days. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
 
 The **Publish production** job waits for approval through the GitHub `production` environment. Publication is restricted to `main`; an older release fails explicitly if `main` changed while it was waiting. Deployments are serialized: `cancel-in-progress: false` protects a running publication, but the concurrency group allows only one pending publication. A newly queued publication cancels and replaces any existing pending publication; it does not interrupt the running one. Azure authentication uses short-lived OIDC tokens, not a stored Azure password or client secret.
+
+The **Smoke test production** job runs after a successful publication and needs no environment approval. It sends only GET and OPTIONS requests. It checks that the landing page serves HTML, that the case and review routes respond, that the live `robots.txt` matches the repository copy, that the live Content Security Policy allows the API origin, that `/api/health` allows the site origin through CORS, that the chat preflight succeeds, and that an anonymous `/api/profile` request gets 401. Each check retries up to five times, ten seconds apart. A failed check fails the run but does not roll back either host. The script is `scripts/smoke-production.mjs`; `bun run smoke:production` runs the same checks locally when `PLUTO_FRONTEND_URL` and `NEXT_PUBLIC_API_BASE_URL` are set.
 
 ### Configuration
 
@@ -168,7 +170,7 @@ Merge the deployment workflow into `main`, let **Build release** finish, then us
 
 The backend and frontend publish sequentially, not atomically. If the frontend step fails after the backend succeeds, the job reports failure but does not automatically roll back either host. Inspect the failed step and rerun the latest `main` release when ready. For a code rollback, revert the change on `main` and approve the resulting release.
 
-After publishing, manually verify Google sign-in, a medical question, streaming, citations and any changed feature. The existing public frontend is https://icy-bay-09003b400.8.azurestaticapps.net and the API is https://pluto-backend-fnc-app.azurewebsites.net.
+The smoke job covers only the infrastructure checks above. After publishing, still manually verify Google sign-in, a medical question, streaming, citations and any changed feature. The existing public frontend is https://icy-bay-09003b400.8.azurestaticapps.net and the API is https://pluto-backend-fnc-app.azurewebsites.net.
 
 No hosting resources are provisioned by this workflow. Static Web Apps Free does not eliminate backend execution, storage, bandwidth, model, web-search or Search costs. Credential rotation, book-storage permissions and distributed usage controls remain separate work.
 

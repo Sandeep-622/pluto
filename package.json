@@ -25,6 +25,7 @@
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
     "test:artifacts:strict": "node scripts/check-artifacts.mjs --require-env",
+    "smoke:production": "node scripts/smoke-production.mjs",
     "test:azure": "bun run --cwd apps/api test:azure",
     "analytics:sync": "bun run --cwd apps/api analytics:export && bun run --cwd apps/analytics sources",
     "analytics:dev": "bun run --cwd apps/analytics dev",
