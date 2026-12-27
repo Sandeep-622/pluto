@@ -100,6 +100,8 @@ Install Chromium with `bunx playwright install chromium` only if the browser run
 
 The focused tests mock provider calls. Host integration tests use **real Core Tools v4** with a separate test-only entrypoint, synthetic answers, and blocked external provider fetches. Browser tests serve `apps\frontend\web\out` on port 3100 and call the test Functions host on port 7071. They need no Azure credentials. Test fixtures never enter the production API build or deployment package; there is no production mock-mode switch.
 
+The accessibility gate in `tests/browser/accessibility.spec.ts` runs axe on the signed-out landing page, chat, case intake, a study group, a phone-sized chat and the developer review portal. It fails on serious or critical WCAG 2.0/2.1/2.2 A and AA violations. Moderate and minor findings are attached to the test report without failing the run.
+
 The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not apply forced audit fixes blindly: the suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
 
 Coverage includes input/body limits, exact-origin CORS/preflight, failure/paused states, real incremental HTTP streaming, stream cancellation/deadlines, book/web provenance, citations, history, and browser stop behavior. Local verification does not establish future Azure-hosted behavior.
