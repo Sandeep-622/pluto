@@ -25,12 +25,14 @@
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
     "test:artifacts:strict": "node scripts/check-artifacts.mjs --require-env",
+    "smoke:production": "node scripts/smoke-production.mjs",
     "test:azure": "bun run --cwd apps/api test:azure",
     "analytics:sync": "bun run --cwd apps/api analytics:export && bun run --cwd apps/analytics sources",
     "analytics:dev": "bun run --cwd apps/analytics dev",
     "analytics:build": "bun run --cwd apps/analytics build:strict"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.1",
     "@types/node": "^24.0.0",
     "eslint": "^9.39.0",
