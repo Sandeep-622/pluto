@@ -7,7 +7,15 @@ on:
         description: "Create a GitHub prerelease with the signed APK. Leave unchecked to build and keep the APK as a workflow artifact only."
         type: boolean
         default: false
+  pull_request:
+    types: [labeled, synchronize, reopened]
   push:
+    branches:
+      - main
+    paths:
+      - "apps/frontend/**"
+      - "packages/shared/**"
+      - ".github/workflows/mobile-android-apk.yml"
     tags:
       - "mobile-v*"
 
@@ -15,12 +23,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: mobile-android-apk
-  cancel-in-progress: false
+  group: mobile-android-apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-android-apk:
     name: Build signed release APK
+    if: >-
+      github.event_name != 'pull_request' ||
+      (
+        contains(github.event.pull_request.labels.*.name, 'build-apk') &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -280,7 +294,9 @@ jobs:
   publish-release:
     name: Publish GitHub release
     needs: [build-android-apk, smoke-test-android-apk]
-    if: ${{ (inputs.publish && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/mobile-v') }}
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v')))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

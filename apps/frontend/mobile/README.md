@@ -35,4 +35,6 @@ Capacitor serves the bundled web assets from `https://localhost`. Ensure `https:
 
 ## CI / Release builds
 
-Run the `Mobile Android APK` GitHub Actions workflow manually. Leave `publish` unchecked to keep the signed APK as a workflow artifact, or check `publish` to create a GitHub prerelease.
+- **On a PR:** add the `build-apk` label to automatically build the signed APK, run the Android 15 emulator smoke test, and upload the APK + screenshots as workflow artifacts (does not publish).
+- **On `main`:** merging changes under `apps/frontend/**` or `packages/shared/**` automatically builds, smoke-tests, and publishes a GitHub prerelease.
+- **Official release:** push a `mobile-v<version>` tag matching `package.json` (or run the `Mobile Android APK` workflow manually with `publish` checked).
