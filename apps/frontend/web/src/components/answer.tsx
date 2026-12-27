@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import type { Root } from "mdast";
@@ -63,9 +63,38 @@ export function boundedVisualSections(sections: AnswerSection[]): AnswerSection[
   });
 }
 
+type SectionLinkContextValue = {
+  sources: Map<string, Source>;
+  allowedLinks: Set<string>;
+  onCitationClick?: () => void;
+};
+
+const SectionLinkContext = createContext<SectionLinkContextValue>({
+  sources: new Map(),
+  allowedLinks: new Set()
+});
+
+function MarkdownLink({ href, children }: { href?: string; children?: ReactNode }) {
+  const { sources, allowedLinks, onCitationClick } = useContext(SectionLinkContext);
+  const id = href?.match(/^#citation-([BW][1-9]\d*)$/)?.[1];
+  const source = id ? sources.get(id) : undefined;
+  if (source) return <Citation source={source} onCitationClick={onCitationClick} />;
+  if (id) return <>{children}</>;
+  const url = href ? safeUrl(href) : undefined;
+  return url && allowedLinks.has(url) ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>{children}</a> : <span>{children}</span>;
+}
+
+function MarkdownImage() {
+  return null;
+}
+
+const REMARK_PLUGINS = [citationPlugin];
+const MARKDOWN_COMPONENTS = { a: MarkdownLink, img: MarkdownImage };
+
 function Section({ section, includeWeb, authToken, onCitationClick }: { section: AnswerSection; includeWeb: boolean; authToken?: string; onCitationClick?: () => void }) {
-  const allowedLinks = new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : []));
-  const sources = new Map(section.sources.map((source) => [source.id, source]));
+  const allowedLinks = useMemo(() => new Set(section.sources.flatMap((source) => source.kind === "web" ? [source.url] : [])), [section.sources]);
+  const sources = useMemo(() => new Map(section.sources.map((source) => [source.id, source])), [section.sources]);
+  const linkContext = useMemo(() => ({ sources, allowedLinks, onCitationClick }), [sources, allowedLinks, onCitationClick]);
   const mentioned = new Set([...section.text.matchAll(/\[([BW][1-9]\d*)\]/g)].map((match) => match[1]));
   const additional = section.sources.filter((source) => !mentioned.has(source.id) && !(source.kind === "web" && section.text.includes(source.url)));
   const combined = section.kind === "combined";
@@ -73,17 +102,11 @@ function Section({ section, includeWeb, authToken, onCitationClick }: { section:
     {!combined && ((includeWeb || section.kind === "web") ? <h2 className="section-label"><Icon name={section.kind === "web" ? "globe" : "book"} size={16} />{section.kind === "web" ? "Web findings" : "From the books"}</h2> : <h2 className="sr-only">From the books</h2>)}
     {!section.text && section.status === "loading" && <p className="thinking" role="status">{section.kind === "web" ? "Searching the web" : includeWeb ? "Exploring my clinical insights" : "Researching from your books"}<span className="dots">...</span></p>}
     {combined && section.notice && <p className={`section-notice ${section.status === "error" ? "error" : ""}`} role="status">{section.notice}</p>}
-    <div className={`prose ${section.status === "error" ? "unverified" : ""}`}><ReactMarkdown remarkPlugins={[citationPlugin]} components={{
-      a: ({ href, children }) => {
-        const id = href?.match(/^#citation-([BW][1-9]\d*)$/)?.[1];
-        const source = id ? sources.get(id) : undefined;
-        if (source) return <Citation source={source} onCitationClick={onCitationClick} />;
-        if (id) return <>{children}</>;
-        const url = href ? safeUrl(href) : undefined;
-        return url && allowedLinks.has(url) ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={onCitationClick}>{children}</a> : <span>{children}</span>;
-      },
-      img: () => null
-    }}>{section.text}</ReactMarkdown></div>
+    <div className={`prose ${section.status === "error" ? "unverified" : ""}`}>
+      <SectionLinkContext.Provider value={linkContext}>
+        <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>{section.text}</ReactMarkdown>
+      </SectionLinkContext.Provider>
+    </div>
     <BookImages visuals={section.bookVisuals ?? []} token={authToken} />
     {section.bookVisualNotice && <p className="section-notice" role="status">{section.bookVisualNotice}</p>}
     {includeWeb && section.kind !== "books" && <WebImages images={section.images ?? []} notice={section.imageNotice} onCitationClick={onCitationClick} />}
