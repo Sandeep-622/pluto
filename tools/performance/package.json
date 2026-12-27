@@ -1,0 +1,12 @@
+{
+  "name": "pluto-performance-budgets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lighthouse CI performance budgets for the exported static site. Run after `bun run build` from the repository root.",
+  "scripts": {
+    "budgets": "lhci autorun --config=lighthouserc.json"
+  },
+  "devDependencies": {
+    "@lhci/cli": "0.18.0"
+  }
+}
