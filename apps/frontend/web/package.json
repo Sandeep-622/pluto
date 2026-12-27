@@ -9,6 +9,9 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capgo/capacitor-social-login": "9.0.3",
     "@pluto/shared": "workspace:*",
     "next": "16.4.6",
     "pdf-lib": "1.17.1",
