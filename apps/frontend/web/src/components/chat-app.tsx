@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@pluto/shared/contract";
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
+import { registerNativeBackButton, signOutNativeGoogle } from "@/lib/capacitor";
 import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
   createGroupRoom,
@@ -196,6 +197,7 @@ export function ChatApp() {
   const [groupBusy, setGroupBusy] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
   const [sidebarGroupOpen, setSidebarGroupOpen] = useState(false);
+  useEffect(() => registerNativeBackButton(), []);
   // Pinned cases and groups stay at the top of their list. Kept in this browser.
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   useEffect(() => {
@@ -1064,6 +1066,9 @@ export function ChatApp() {
     try { localStorage.removeItem(authStorageKey); } catch { /* ignore */ }
     try { localStorage.removeItem(viewerIdStorageKey); } catch { /* ignore */ }
     window.google?.accounts?.id?.disableAutoSelect?.();
+    let clientId: string | undefined;
+    try { clientId = googleClientId(); } catch { /* ignore */ }
+    signOutNativeGoogle(clientId);
     cloudLoadedIds.current.clear();
     deletedCaseIds.current.clear();
     setCloudAvailable(false);

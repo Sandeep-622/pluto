@@ -8,6 +8,7 @@
   },
   "workspaces": [
     "apps/frontend/web",
+    "apps/frontend/mobile",
     "packages/*"
   ],
   "scripts": {
@@ -18,7 +19,8 @@
     "start:frontend": "serve apps/frontend/web/out --listen tcp://127.0.0.1:3201 --no-clipboard",
     "start:api": "bun run --cwd apps/api start",
     "lint": "eslint .",
-    "typecheck": "bun run --filter @pluto/web typecheck && bun run --cwd apps/api typecheck && tsc --project tsconfig.tests.json",
+    "typecheck": "bun run --filter @pluto/web typecheck && bun run --filter @pluto/mobile typecheck && bun run --cwd apps/api typecheck && tsc --project tsconfig.tests.json",
+    "mobile:android:prepare": "bun run --filter @pluto/mobile android:prepare",
     "test": "vitest run",
     "test:conformance": "node scripts/test-conformance.mjs",
     "test:e2e": "playwright test",

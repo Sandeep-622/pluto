@@ -1,0 +1,5 @@
+android/
+ios/
+*.p12
+*.jks
+*.keystore

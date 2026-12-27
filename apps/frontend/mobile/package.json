@@ -1,0 +1,21 @@
+{
+  "name": "@pluto/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "android:prepare": "node scripts/prepare-android.mjs",
+    "android:smoke": "node scripts/smoke-test-apk.mjs",
+    "cap:sync": "cap sync android",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/app": "9.0.3",
+    "@capacitor/core": "9.2.1",
+    "@capgo/capacitor-social-login": "9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}
