@@ -5,3 +5,4 @@ import "./auth-profile.conformance";
 import "./chat.conformance";
 import "./rooms.conformance";
 import "./cases-assets.conformance";
+import "./cases-workflow.conformance";
