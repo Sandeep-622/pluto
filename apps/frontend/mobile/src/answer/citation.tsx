@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useRef, useState, type RefObject } from "react";
+import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import type { Source } from "@pluto/shared/contract";
 import { safeUrl } from "@pluto/shared/contract";
 import { radius, textStyle, useTheme } from "@/theme";
@@ -31,9 +31,9 @@ export function Citation({ source, inline = false }: { source: Source; inline?: 
   );
 }
 
-type CitationPopupProps = { source: Source; open: boolean; anchor: React.RefObject<ViewRef | null>; onClose: () => void };
+type CitationPopupProps = { source: Source; open: boolean; anchor: RefObject<ViewRef | null>; onClose: () => void };
 
-function CitationPopup({ source, open, anchor, onClose }: CitationPopupProps) {
+export function CitationPopup({ source, open, anchor, onClose }: CitationPopupProps) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const web = source.kind === "web";
@@ -67,8 +67,8 @@ function CitationPopup({ source, open, anchor, onClose }: CitationPopupProps) {
 }
 
 const styles = StyleSheet.create({
-  // Inside a line of text a view stands on the baseline. The chip is lowered so its label sits on it instead.
-  inline: { height: 14, justifyContent: "center", paddingHorizontal: 2, transform: [{ translateY: 3 }] },
+  // Centres the chip on its line. Android stands a view inside text on the baseline, iPhone on the bottom of the line.
+  inline: { height: 14, justifyContent: "center", paddingHorizontal: 2, transform: [{ translateY: Platform.OS === "ios" ? -1.5 : 3 }] },
   chip: { height: 18, justifyContent: "center", borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 7 },
   id: textStyle("bold", 10, 1.4),
   popup: { maxHeight: 290 },

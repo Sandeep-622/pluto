@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Platform, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import type { Conversation } from "@pluto/shared/history";
@@ -153,9 +153,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
         }}
       >
         {visible.map((item) => (
-          <Row key={item.id} id={item.id} onPlace={placeRow}>
-            {item.message ? <MessageRow message={item.message} conversation={conversation} /> : <CalculatorRow item={item.calculator} conversationId={conversationId} />}
-          </Row>
+          <Row key={item.id} item={item} conversation={conversation} onPlace={placeRow} />
         ))}
       </ScrollView>
       {ToolsUsed ? <View style={styles.toolsUsed} pointerEvents="box-none"><ToolsUsed conversationId={conversationId} /></View> : null}
@@ -164,23 +162,30 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
   );
 }
 
-type RowProps = { id: string; onPlace: (id: string, event: LayoutChangeEvent) => void; children: ReactNode };
+type RowProps = { item: TimelineItem; conversation: Conversation | undefined; onPlace: (id: string, event: LayoutChangeEvent) => void };
 
-function Row({ id, onPlace, children }: RowProps) {
-  return <View style={styles.row} onLayout={(event) => onPlace(id, event)}>{children}</View>;
-}
-
-const CalculatorRow = memo(function CalculatorRow({ item, conversationId }: { item: NonNullable<TimelineItem["calculator"]>; conversationId: string | null }) {
-  const Card = chatSlots.calculators?.Card;
-  return Card ? <Card item={item} conversationId={conversationId} /> : null;
-});
+// While an answer streams only its own message changes, so the other rows are skipped. A study group's rows also show
+// names and roles from the chat itself, so they follow its changes.
+const Row = memo(
+  function Row({ item, conversation, onPlace }: RowProps) {
+    const Card = chatSlots.calculators?.Card;
+    return (
+      <View style={styles.row} onLayout={(event) => onPlace(item.id, event)}>
+        {item.message ? <MessageRow message={item.message} conversation={conversation} /> : Card ? <Card item={item.calculator} conversationId={conversation?.id ?? null} /> : null}
+      </View>
+    );
+  },
+  (before, after) =>
+    before.item.message === after.item.message && before.item.calculator === after.item.calculator && before.conversation?.id === after.conversation?.id
+    && before.onPlace === after.onPlace && (after.conversation?.type !== "group" || before.conversation === after.conversation)
+);
 
 const keepPosition = { minIndexForVisible: 0 };
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   unplaced: { opacity: 0 },
-  content: { paddingTop: 10, paddingHorizontal: layout.chatPadding, paddingBottom: 4 },
+  content: { paddingTop: 10, paddingHorizontal: layout.chatPadding, paddingBottom: 30 },
   row: { width: "100%", maxWidth: layout.contentMaxWidth, alignSelf: "center" },
   toolsUsed: { position: "absolute", top: 10, right: 0, left: 0, alignItems: "flex-end" }
 });

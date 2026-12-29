@@ -309,6 +309,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!question || question.length > maxQuestionLength || state.busy || state.messagesStatus === "loading") return;
     if (!session) return setError(text.signIn);
     const current = activeConversation(state);
+    if (current?.type === "group") return;
     if ((current?.messages.length ?? 0) >= fullChatLength) return setError(text.full);
     const { token } = session;
     const id = state.activeId ?? newId();
