@@ -102,10 +102,12 @@ export function createRoomSender({ store, live, account, newId, sessionId }: Sen
 
   // Opens a calculator for the whole group.
   async function shareCalculator(toolId: string, toolName: string): Promise<void> {
-    const room = activeConversation(store.getState());
+    const state = store.getState();
+    const room = activeConversation(state);
     const user = account();
     if (room?.type !== "group" || !user) return;
-    const sent = await sendRoomMessage(user.token, room.id, { text: toolName, includeWeb: false, clientMessageId: newId(), calc: { toolId } });
+    // "Only books" follows the last message of the chat, so a calculator carries the current choice on.
+    const sent = await sendRoomMessage(user.token, room.id, { text: toolName, includeWeb: state.includeWeb, clientMessageId: newId(), calc: { toolId } });
     if ("error" in sent) return store.setError(sent.error);
     live.add(room.id, toLocalMessage(sent.message));
     store.reveal(sent.message.id);
