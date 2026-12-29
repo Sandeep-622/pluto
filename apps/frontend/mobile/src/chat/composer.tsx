@@ -81,7 +81,6 @@ export function Composer({ conversation, focusedRef }: ComposerProps) {
       >
         <TextInput
           ref={input}
-          testID="composer-input"
           value={draft}
           onChangeText={conversationStore.setDraft}
           onSelectionChange={isGroup ? ({ nativeEvent }) => setCaret(nativeEvent.selection.end) : undefined}
