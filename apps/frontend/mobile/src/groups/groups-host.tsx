@@ -10,10 +10,12 @@ import { markGroupSeen } from "./unread";
 // Runs study groups beside the chat screen: live updates for the open group, waiting invites and the Create Group form.
 export function GroupsHost() {
   const { token, user } = useSession();
-  const name = user?.name;
+  const { email, name } = user ?? {};
   useLayoutEffect(() => {
-    setAccount(token ? { token, name } : null);
-  }, [token, name]);
+    setAccount(token && email ? { email, token, name } : null);
+  }, [email, token, name]);
+  // This screen goes away on sign-out before it could see that the token is gone.
+  useLayoutEffect(() => () => setAccount(null), []);
 
   useLiveRoom(token !== null);
   useSeenRoom();
@@ -63,6 +65,6 @@ function usePendingJoin(signedIn: boolean): void {
   const code = useObservable(pendingJoin.code, (value) => value);
   const possible = useConversations((state) => state.cloudAvailable && !state.busy);
   useEffect(() => {
-    if (signedIn && possible && code) void joinPendingGroup(code);
+    if (signedIn && possible && code) void joinPendingGroup();
   }, [signedIn, possible, code]);
 }

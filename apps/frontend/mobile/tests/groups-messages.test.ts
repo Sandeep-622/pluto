@@ -104,7 +104,7 @@ describe("a list the chat store loaded by itself", () => {
   it("does not undo live events", () => {
     const before = [stored("a", "1"), answer("bot", "2", "complete", "All of it"), stored("live", "3")];
     const after = [stored("a", "1"), answer("bot", "2", "loading")];
-    const next = restoreNewer(before, after, new Set(["bot", "live"]));
+    const next = restoreNewer(before, after, new Set(["bot", "live"]), none);
     expect(ids(next)).toEqual(["a", "bot", "live"]);
     expect(next[1].status).toBe("complete");
   });
@@ -112,7 +112,7 @@ describe("a list the chat store loaded by itself", () => {
   it("wins for messages that only the saved copy on this phone knew", () => {
     const before = [answer("bot", "1", "stopped", "Half")];
     const after = [answer("bot", "1", "loading")];
-    expect(restoreNewer(before, after, none)).toBe(after);
+    expect(restoreNewer(before, after, none, none)).toBe(after);
   });
 });
 

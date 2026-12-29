@@ -4,6 +4,7 @@ import type { ChatEvent, CloudMessage, RoomRealtimeEvent } from "@pluto/shared/c
 import type { Conversation } from "@pluto/shared/history";
 import { activeDraft, activeMessages } from "../src/conversations/state";
 import { createConversationStore } from "../src/conversations/store";
+import { createAccount } from "../src/groups/account";
 import { createCalcSaves, saveDelayMs } from "../src/groups/calc-saves";
 import { createRoomLive } from "../src/groups/room-live";
 import { createRoomSender } from "../src/groups/room-send";
@@ -55,9 +56,11 @@ async function openRoom() {
   store.setSession({ token, email: "doc@example.com" });
   await settle();
   const onMembersChanged = vi.fn();
-  const live = createRoomLive({ store, token: () => token, onMembersChanged });
-  const sender = createRoomSender({ store, live, account: () => ({ token, name: "Doc" }), newId: () => `sent-${++next}`, sessionId: () => "session-1" });
-  const saves = createCalcSaves({ token: () => token, onSaved: live.add, onError: (_id, error) => store.setError(error) });
+  const account = createAccount();
+  account.set({ email: "doc@example.com", token, name: "Doc" });
+  const live = createRoomLive({ store, account, onMembersChanged });
+  const sender = createRoomSender({ store, live, account, newId: () => `sent-${++next}`, sessionId: () => "session-1" });
+  const saves = createCalcSaves({ account, onSaved: live.add, onError: (_id, error) => store.setError(error) });
   live.open(room);
   await settle();
   const texts = () => activeMessages(store.getState()).map((message) => message.id);
@@ -162,6 +165,25 @@ describe("live updates", () => {
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
+  it("tries again after a server error, though the list loads", async () => {
+    const { "POST realtime/negotiate": negotiate } = routes;
+    routes["POST realtime/negotiate"] = () => json({ error: "Busy." }, 503);
+    await openRoom();
+    expect(FakeSocket.opened).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(calls.filter((call) => call.route === "POST realtime/negotiate")).toHaveLength(2);
+    routes["POST realtime/negotiate"] = negotiate;
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it("gives up after three more tries", async () => {
+    routes["POST realtime/negotiate"] = () => json({ error: "Busy." }, 503);
+    await openRoom();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls.filter((call) => call.route === "POST realtime/negotiate")).toHaveLength(4);
+  });
+
   it("asks only once when the server has no live updates", async () => {
     routes["POST realtime/negotiate"] = () => json({ enabled: false });
     await openRoom();
@@ -180,6 +202,45 @@ describe("live updates", () => {
     isMember = false;
     await live.refetch();
     expect(store.getState()).toMatchObject({ activeId: null, conversations: [], error: "You no longer have access to this study group." });
+  });
+});
+
+describe("Medeula's answers", () => {
+  const sections = [{ kind: "combined" as const, text: "Iron is low.", sources: [], status: "complete" as const }];
+  const placeholder = cloud("bot", "2", { role: "assistant", senderType: "assistant", senderId: "medeula", text: "", status: "loading" });
+  const finished: CloudMessage = { ...placeholder, sections, status: "complete" };
+  const done: RoomRealtimeEvent = { type: "bot.done", roomId: room, messageId: "bot", sections, status: "complete" };
+  const listRoute = `GET conversations/${room}/messages`;
+
+  it("stay finished when the first, older list arrives last", async () => {
+    const first = held();
+    routes[listRoute] = () => first.reply;
+    const { store } = await openRoom();
+    routes[listRoute] = () => json({ messages: [cloud("a", "1"), finished] });
+    socket().emit("open");
+    await settle();
+    expect(activeMessages(store.getState())[1].status).toBe("complete");
+    first.release(json({ messages: [cloud("a", "1"), placeholder] }));
+    await settle();
+    expect(activeMessages(store.getState())[1]).toMatchObject({ status: "complete", sections: [{ text: "Iron is low." }] });
+  });
+
+  it("are finished when the end arrives before the beginning", async () => {
+    const { store } = await openRoom();
+    socket().receive(done);
+    socket().receive({ type: "message.created", roomId: room, message: placeholder });
+    expect(activeMessages(store.getState())[1]).toMatchObject({ id: "bot", status: "complete", sections: [{ text: "Iron is low." }] });
+  });
+
+  it("are finished when the end arrives before an older list with the beginning", async () => {
+    const { store } = await openRoom();
+    const list = held();
+    routes[listRoute] = () => list.reply;
+    socket().emit("open");
+    socket().receive(done);
+    list.release(json({ messages: [cloud("a", "1"), placeholder] }));
+    await settle();
+    expect(activeMessages(store.getState())[1]).toMatchObject({ id: "bot", status: "complete" });
   });
 });
 
@@ -223,6 +284,15 @@ describe("sending", () => {
     expect(texts()).toEqual(["a", first]);
   });
 
+  it("reuses the ID after a server error, which can hide a stored message", async () => {
+    const { sender } = await openRoom();
+    routes[`POST rooms/${room}/messages`] = () => json({ error: "Gateway timeout." }, 504);
+    await sender.send("Hello");
+    await sender.send("Hello");
+    const [first, second] = calls.filter((call) => call.route === `POST rooms/${room}/messages`).map((call) => call.body.clientMessageId);
+    expect(second).toBe(first);
+  });
+
   it("stops at 98 messages", async () => {
     serverMessages = Array.from({ length: 98 }, (_, index) => cloud(`m${index}`, String(index).padStart(3, "0")));
     const { sender, store } = await openRoom();
@@ -262,6 +332,112 @@ describe("sending", () => {
     expect(answer).toMatchObject({ id: answerId, seq: "3", status: "complete" });
     expect(answer.sections[0].text).toBe("Iron is low.");
     expect(store.getState().busy).toBe(false);
+  });
+});
+
+describe("stopping while the message is being sent", () => {
+  const question = "@medeula explain";
+  const sendRoute = `POST rooms/${room}/messages`;
+  const posts = () => calls.filter((call) => call.route === sendRoute).map((call) => call.body.clientMessageId);
+  const asks = () => calls.filter((call) => call.route === `POST rooms/${room}/ask`);
+
+  async function stopped() {
+    const opened = await openRoom();
+    routes[`POST rooms/${room}/ask`] = () => new Response(['{"type":"start","section":"combined"}', '{"type":"section-done","section":"combined"}', '{"type":"done"}', ""].join("\n"));
+    const reply = held();
+    routes[sendRoute] = () => reply.reply;
+    void opened.sender.send(question);
+    await settle();
+    const id = String(posts()[0]);
+    opened.store.stop();
+    const arrived = () => json({ message: cloud(id, "2", { senderId: "me", text: question }), shouldInvokeBot: true });
+    return { ...opened, id, reply, arrived };
+  }
+
+  it("unlocks the composer at once, with the text back in it", async () => {
+    const { store, texts } = await stopped();
+    expect(store.getState()).toMatchObject({ busy: false, error: "" });
+    expect(activeDraft(store.getState())).toBe(question);
+    expect(texts()).toEqual(["a"]);
+  });
+
+  it("never asks Medeula, and shows a message that arrived after all once", async () => {
+    const { store, texts, reply, arrived, id } = await stopped();
+    reply.release(arrived());
+    await settle();
+    expect(asks()).toEqual([]);
+    expect(texts()).toEqual(["a", id]);
+    expect(activeDraft(store.getState())).toBe("");
+  });
+
+  it("keeps a message that a live event already confirmed", async () => {
+    const opened = await openRoom();
+    routes[sendRoute] = () => held().reply;
+    void opened.sender.send(question);
+    await settle();
+    const id = String(posts()[0]);
+    socket().receive({ type: "message.created", roomId: room, message: cloud(id, "2", { senderId: "me", text: question }) });
+    opened.store.stop();
+    expect(opened.store.getState().busy).toBe(false);
+    expect(opened.texts()).toEqual(["a", id]);
+    expect(activeDraft(opened.store.getState())).toBe("");
+  });
+
+  it("leaves what was typed meanwhile", async () => {
+    const { store, reply, arrived } = await stopped();
+    store.setDraft("Something else");
+    reply.release(arrived());
+    await settle();
+    expect(activeDraft(store.getState())).toBe("Something else");
+  });
+
+  it("does not store the message twice when it is sent again before the first reply", async () => {
+    const { sender, store, texts, reply, arrived, id } = await stopped();
+    void sender.send(question);
+    await settle();
+    expect(posts()).toEqual([id]);
+    expect(store.getState().busy).toBe(true);
+    reply.release(arrived());
+    await settle();
+    expect(asks()).toHaveLength(1);
+    expect(texts().slice(0, 2)).toEqual(["a", id]);
+    expect(texts()).toHaveLength(3);
+    expect(store.getState().busy).toBe(false);
+  });
+
+  it("keeps a confirmed message in the group when the second try is stopped as well", async () => {
+    const { sender, store, texts, id, arrived, reply } = await stopped();
+    const { message } = await arrived().json() as { message: CloudMessage };
+    socket().receive({ type: "message.created", roomId: room, message });
+    void sender.send(question);
+    await settle();
+    store.stop();
+    expect(texts()).toEqual(["a", id]);
+    reply.release(arrived());
+    await settle();
+    expect(texts()).toEqual(["a", id]);
+    expect(asks()).toEqual([]);
+  });
+
+  it("asks the server again when the reply came while another chat was open", async () => {
+    const { sender, store, reply, arrived, id } = await stopped();
+    store.newCase();
+    reply.release(arrived());
+    await settle();
+    store.openConversation(room);
+    routes[sendRoute] = arrived;
+    await sender.send(question);
+    expect(posts()).toEqual([id, id]);
+  });
+
+  it("reuses the ID when it is sent again after the first try was lost", async () => {
+    const { sender, reply, id, store } = await stopped();
+    reply.release(json({ error: "Down." }, 503));
+    await settle();
+    expect(store.getState().error).toBe("");
+    routes[sendRoute] = ({ clientMessageId }) => json({ message: cloud(String(clientMessageId), "2", { senderId: "me" }), shouldInvokeBot: false });
+    await sender.send(question);
+    expect(posts()).toEqual([id, id]);
   });
 });
 

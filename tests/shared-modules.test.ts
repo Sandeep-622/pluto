@@ -43,6 +43,17 @@ describe("configureApi", () => {
     expect(globalFetch).not.toHaveBeenCalled();
   });
 
+  it("tells live updates that are switched off from a request that failed", async () => {
+    const answer = (reply: () => Response) => {
+      configureApi({ baseUrl: "http://localhost:7071", fetch: async () => reply() });
+      return negotiateRoomRealtime("token", "room-12345678");
+    };
+    expect(await answer(() => Response.json({ enabled: false }))).toEqual({ enabled: false });
+    expect(await answer(() => Response.json({ error: "Busy." }, { status: 503 }))).toEqual({ enabled: false, failed: true });
+    expect(await answer(() => Response.json({ enabled: true }))).toEqual({ enabled: false, failed: true });
+    expect(await answer(() => { throw new Error("offline"); })).toEqual({ enabled: false, failed: true });
+  });
+
   it("rejects an unsafe address without losing the current one", () => {
     configureApi({ baseUrl: "https://api.example.com" });
     expect(() => configureApi({ baseUrl: "http://api.example.com" })).toThrow("HTTPS");

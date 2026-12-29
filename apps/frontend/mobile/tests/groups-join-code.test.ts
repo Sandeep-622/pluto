@@ -25,26 +25,28 @@ describe("invite links", () => {
   });
 });
 
+const nobody = () => null;
+
 describe("a waiting invite", () => {
   it("survives a restart while the person signs in, until it is used", () => {
     const storage = memoryStorage();
-    createPendingJoin(storage, () => 1000).keep("abc-123");
-    const later = createPendingJoin(storage, () => 60_000);
+    createPendingJoin(storage, nobody, () => 1000).keep("abc-123");
+    const later = createPendingJoin(storage, nobody, () => 60_000);
     expect(later.code.get()).toBe("abc-123");
     later.clear();
     expect(later.code.get()).toBeNull();
-    expect(createPendingJoin(storage, () => 60_000).code.get()).toBeNull();
+    expect(createPendingJoin(storage, nobody, () => 60_000).code.get()).toBeNull();
   });
 
   it("is dropped after an hour", () => {
     const storage = memoryStorage();
-    createPendingJoin(storage, () => 0).keep("abc-123");
-    expect(createPendingJoin(storage, () => 61 * 60 * 1000).code.get()).toBeNull();
+    createPendingJoin(storage, nobody, () => 0).keep("abc-123");
+    expect(createPendingJoin(storage, nobody, () => 61 * 60 * 1000).code.get()).toBeNull();
   });
 
   it("ignores saved data it cannot read", () => {
     const storage = memoryStorage();
     storage.set("pending-join-code", "{");
-    expect(createPendingJoin(storage).code.get()).toBeNull();
+    expect(createPendingJoin(storage, nobody).code.get()).toBeNull();
   });
 });
