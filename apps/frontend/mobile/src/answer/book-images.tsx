@@ -41,7 +41,7 @@ function BookImageCard({ visual, index, onOpen }: { visual: BookVisual; index: n
   const asset = useBookAsset(visual, "thumbnail");
   return (
     <ImageCard {...asset} unavailable={unavailable} caption={visual.caption} label={`Enlarge book visual ${index + 1}`} onOpen={onOpen}>
-      <AppText variant="caption" tone="muted">{attributionOf(visual)}</AppText>
+      <AppText variant="caption">{attributionOf(visual)}</AppText>
     </ImageCard>
   );
 }
