@@ -1,3 +1,4 @@
+import "@/api/configure";
 import { useEffect } from "react";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -5,6 +6,7 @@ import { StatusBar } from "expo-status-bar";
 import { StyleSheet, View } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ConversationSession } from "@/conversations/conversation-session";
 import { ProfileProvider, useProfile } from "@/profile/profile-context";
 import { appStage } from "@/session/app-stage";
 import { SessionProvider, useSession } from "@/session/session-context";
@@ -19,6 +21,7 @@ export default function RootLayout() {
       <KeyboardProvider>
         <ThemeProvider>
           <SessionProvider>
+            <ConversationSession />
             <ProfileProvider>
               <OverlayHost>
                 <ConfirmProvider>
@@ -49,6 +52,7 @@ function AppNavigator() {
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
         <Stack.Protected guard={stage === "chat"}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="chat/[id]" />
         </Stack.Protected>
         <Stack.Protected guard={stage === "onboarding"}>
           <Stack.Screen name="onboarding" />

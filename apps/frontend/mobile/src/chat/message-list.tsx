@@ -1,64 +1,182 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { FlatList, StyleSheet, View } from "react-native";
-import type { FeedbackValue, Source } from "@pluto/shared/contract";
-import { layout, spacing } from "@/theme";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Platform, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { KeyboardEvents } from "react-native-keyboard-controller";
+import type { Conversation } from "@pluto/shared/history";
+import { useConversations } from "@/conversations";
+import { layout } from "@/theme";
 import { MessageRow } from "./message-row";
-import { isNearBottom } from "./scroll";
-import { SourceSheet } from "./source-sheet";
-import type { ChatMessage } from "./types";
+import { NewMessagesButton } from "./new-messages-button";
+import { nextFollowing } from "./scroll";
+import { chatSlots } from "./slots";
+import type { TimelineItem } from "./timeline";
 
-type MessageListProps = {
-  messages: ChatMessage[];
-  onFeedback: (message: ChatMessage, value: FeedbackValue) => void;
-  header?: ReactElement;
-  empty?: ReactElement;
-};
+type ListRef = React.ComponentRef<typeof ScrollView>;
 
-export function MessageList({ messages, onFeedback, header, empty }: MessageListProps) {
-  const listRef = useRef<FlatList<ChatMessage>>(null);
-  // The list follows new text until the reader scrolls away from the end. Sending a question always resumes following.
+// The newest messages are drawn first, so a long chat opens at once. The older ones are added above in small steps.
+const firstBatch = 8;
+const nextBatch = 4;
+const batchPauseMs = 60;
+
+type MessageListProps = { items: TimelineItem[]; conversation: Conversation | undefined; composerFocused: RefObject<boolean> };
+
+/*
+ * A plain ScrollView on purpose. A virtualized list guesses the height of rows it has not drawn, so "scroll to the end"
+ * stopped partway in long chats. Here every height is real, and a chat has at most 100 messages.
+ * Give it a key per chat, so each chat opens at its newest message.
+ */
+export function MessageList({ items, conversation, composerFocused }: MessageListProps) {
+  const list = useRef<ListRef>(null);
+  const position = useRef({ offset: 0, viewport: 0, content: 0 });
   const following = useRef(true);
-  const [source, setSource] = useState<Source | null>(null);
-  const openSource = useCallback((next: Source) => setSource(next), []);
-  const closeSource = useCallback(() => setSource(null), []);
+  const dragging = useRef(false);
+  const rowTops = useRef(new Map<string, number>());
+  const [shown, setShown] = useState(firstBatch);
+  const [placed, setPlaced] = useState(false);
+  const [unseen, setUnseen] = useState(0);
+  const conversationId = conversation?.id ?? null;
+  const reveal = useConversations((state) => state.reveal);
 
-  const lastMessage = messages.at(-1);
-  const lastId = lastMessage?.id;
-  const lastRole = lastMessage?.role;
+  const hidden = Math.max(0, items.length - shown);
+  const visible = useMemo(() => items.slice(hidden), [items, hidden]);
+
+  const followEnd = useCallback(() => {
+    if (following.current && !dragging.current) list.current?.scrollToEnd({ animated: false });
+  }, []);
+
   useEffect(() => {
-    if (lastRole === "user") following.current = true;
-  }, [lastId, lastRole]);
+    if (!placed || hidden === 0) return;
+    const timer = setTimeout(() => setShown((count) => count + nextBatch), batchPauseMs);
+    return () => clearTimeout(timer);
+  }, [placed, hidden]);
 
-  const renderItem = useCallback(
-    ({ item }: { item: ChatMessage }) => <MessageRow message={item} onFeedback={onFeedback} onCitation={openSource} />,
-    [onFeedback, openSource]
-  );
+  // A new row at the end keeps the window's start in place.
+  const lastId = items.at(-1)?.id;
+  const [known, setKnown] = useState({ lastId, count: items.length });
+  if (known.lastId !== lastId || known.count !== items.length) {
+    setKnown({ lastId, count: items.length });
+    if (known.lastId !== lastId && items.length > known.count) setShown((count) => count + items.length - known.count);
+  }
+  const previousCount = useRef(items.length);
+  const endRequests = useConversations((state) => state.endRequests);
+  useEffect(() => {
+    following.current = true;
+    followEnd();
+  }, [endRequests, followEnd]);
+  useEffect(() => {
+    const added = items.length - previousCount.current;
+    previousCount.current = items.length;
+    if (added > 0 && !following.current) setUnseen((count) => count + added);
+  }, [items.length]);
 
+  const revealRow = useCallback((id: string) => {
+    const top = rowTops.current.get(id);
+    if (top === undefined) return false;
+    following.current = false;
+    list.current?.scrollTo({ y: Math.max(0, top - 10), animated: true });
+    return true;
+  }, []);
+  const pendingReveal = useRef<string | null>(null);
+  const [drawnFor, setDrawnFor] = useState(reveal);
+  if (drawnFor !== reveal) {
+    setDrawnFor(reveal);
+    const index = items.findIndex((item) => item.id === reveal?.id);
+    if (index !== -1 && index < hidden) setShown(items.length - index);
+  }
+  useEffect(() => {
+    if (reveal) pendingReveal.current = revealRow(reveal.id) ? null : reveal.id;
+  }, [reveal, revealRow]);
+
+  const placeRow = useCallback((id: string, event: LayoutChangeEvent) => {
+    rowTops.current.set(id, event.nativeEvent.layout.y);
+    if (pendingReveal.current === id && revealRow(id)) pendingReveal.current = null;
+  }, [revealRow]);
+
+  // A calculator's field can sit where the keyboard opens. The composer moves by itself and is skipped.
+  useEffect(() => {
+    const subscription = KeyboardEvents.addListener("keyboardDidShow", () => {
+      const input = TextInput.State.currentlyFocusedInput();
+      if (!input || composerFocused.current) return;
+      const scroller = list.current?.getNativeScrollRef();
+      scroller?.measureInWindow((_x, listTop, _width, listHeight) => {
+        input.measureInWindow((_inputX, inputTop, _inputWidth, inputHeight) => {
+          const covered = inputTop + inputHeight + 16 - (listTop + listHeight);
+          if (covered > 0) list.current?.scrollTo({ y: position.current.offset + covered, animated: true });
+        });
+      });
+    });
+    return () => subscription.remove();
+  }, [composerFocused]);
+
+  function handleScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
+    const next = { offset: nativeEvent.contentOffset.y, viewport: nativeEvent.layoutMeasurement.height, content: nativeEvent.contentSize.height };
+    following.current = nextFollowing(following.current, next, position.current.offset);
+    position.current = next;
+    if (following.current && unseen > 0) setUnseen(0);
+  }
+
+  function endDrag() {
+    dragging.current = false;
+    followEnd();
+  }
+
+  function showEnd() {
+    following.current = true;
+    setUnseen(0);
+    followEnd();
+  }
+
+  const ToolsUsed = chatSlots.ToolsUsed;
   return (
-    <View style={styles.container}>
-      <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(item) => item.id}
-        renderItem={renderItem}
-        ListHeaderComponent={header}
-        ListEmptyComponent={empty}
+    <View style={styles.fill}>
+      <ScrollView
+        ref={list}
+        testID="message-list"
+        // Drawn at the top for one frame, before the first jump to the end.
+        style={[styles.fill, !placed && styles.unplaced]}
         contentContainerStyle={styles.content}
+        maintainVisibleContentPosition={keepPosition}
         keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={64}
-        onScroll={(event) => {
-          following.current = isNearBottom(event.nativeEvent);
-        }}
+        keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={handleScroll}
+        onScrollBeginDrag={() => { dragging.current = true; }}
+        onScrollEndDrag={endDrag}
+        onLayout={followEnd}
         onContentSizeChange={() => {
-          if (following.current) listRef.current?.scrollToEnd({ animated: false });
+          followEnd();
+          setPlaced(true);
         }}
-      />
-      <SourceSheet source={source} onClose={closeSource} />
+      >
+        {visible.map((item) => (
+          <Row key={item.id} id={item.id} onPlace={placeRow}>
+            {item.message ? <MessageRow message={item.message} conversation={conversation} /> : <CalculatorRow item={item.calculator} conversationId={conversationId} />}
+          </Row>
+        ))}
+      </ScrollView>
+      {ToolsUsed ? <View style={styles.toolsUsed} pointerEvents="box-none"><ToolsUsed conversationId={conversationId} /></View> : null}
+      {unseen > 0 ? <NewMessagesButton count={unseen} onPress={showEnd} /> : null}
     </View>
   );
 }
 
+type RowProps = { id: string; onPlace: (id: string, event: LayoutChangeEvent) => void; children: ReactNode };
+
+function Row({ id, onPlace, children }: RowProps) {
+  return <View style={styles.row} onLayout={(event) => onPlace(id, event)}>{children}</View>;
+}
+
+const CalculatorRow = memo(function CalculatorRow({ item, conversationId }: { item: NonNullable<TimelineItem["calculator"]>; conversationId: string | null }) {
+  const Card = chatSlots.calculators?.Card;
+  return Card ? <Card item={item} conversationId={conversationId} /> : null;
+});
+
+const keepPosition = { minIndexForVisible: 0 };
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  content: { flexGrow: 1, gap: 26, paddingTop: 10, paddingBottom: spacing.lg, paddingHorizontal: layout.chatPadding }
+  fill: { flex: 1 },
+  unplaced: { opacity: 0 },
+  content: { paddingTop: 10, paddingHorizontal: layout.chatPadding, paddingBottom: 4 },
+  row: { width: "100%", maxWidth: layout.contentMaxWidth, alignSelf: "center" },
+  toolsUsed: { position: "absolute", top: 10, right: 0, left: 0, alignItems: "flex-end" }
 });

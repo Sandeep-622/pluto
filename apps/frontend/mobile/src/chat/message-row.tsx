@@ -1,31 +1,46 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { StyleSheet, View } from "react-native";
-import type { FeedbackValue, Source } from "@pluto/shared/contract";
-import { AppText } from "@/ui";
-import { spacing } from "@/theme";
-import { AnswerView } from "./answer-view";
+import type { FeedbackReason, FeedbackValue } from "@pluto/shared/contract";
+import type { Conversation, Message } from "@pluto/shared/history";
+import { Answer } from "@/answer/answer";
+import { conversationStore } from "@/conversations";
+import { chatSlots } from "./slots";
 import { UserBubble } from "./user-bubble";
-import type { ChatMessage } from "./types";
 
-type MessageRowProps = {
-  message: ChatMessage;
-  onFeedback: (message: ChatMessage, value: FeedbackValue) => void;
-  onCitation: (source: Source) => void;
-};
+type MessageRowProps = { message: Message; conversation: Conversation | undefined };
 
-// Memoized so a streamed delta re-renders only the answer that changed.
-export const MessageRow = memo(function MessageRow({ message, onFeedback, onCitation }: MessageRowProps) {
-  if (message.isCaseReference) {
-    return (
-      <View style={styles.note}>
-        <AppText variant="caption" tone="muted">Case analysis opens on the web.</AppText>
-      </View>
-    );
-  }
-  if (message.role === "user") return <UserBubble message={message} />;
-  return <AnswerView message={message} onFeedback={onFeedback} onCitation={onCitation} />;
-});
+// While an answer streams only its own message changes, so the other rows are skipped.
+export const MessageRow = memo(
+  function MessageRow({ message, conversation }: MessageRowProps) {
+    const { DocumentMessage, GroupMessage } = chatSlots;
+    const isGroup = conversation?.type === "group";
+    if (message.caseReference) {
+      if (DocumentMessage && message.caseReference.extractedTextOnly && !isGroup && !message.caseReference.groupId) return <DocumentMessage message={message} />;
+      return <UserBubble text="Case analysis. Open it on the Medeula website." />;
+    }
+    if (isGroup && conversation && GroupMessage) return <GroupMessage message={message} conversation={conversation} />;
+    return message.role === "user" ? <UserBubble text={message.text} /> : <MessageAnswer message={message} />;
+  },
+  (before, after) => before.message === after.message && before.conversation?.type === after.conversation?.type
+    && (after.conversation?.type !== "group" || before.conversation === after.conversation)
+);
 
-const styles = StyleSheet.create({
-  note: { paddingVertical: spacing.xs }
-});
+// An answer with its feedback buttons, as saved in the open chat.
+export function MessageAnswer({ message }: { message: Message }) {
+  const { id } = message;
+  const onFeedback = useCallback((value: FeedbackValue, reason?: FeedbackReason) => void conversationStore.sendFeedback(id, value, reason), [id]);
+  return (
+    <View style={styles.answer}>
+      <Answer
+        sections={message.sections}
+        includeWeb={message.includeWeb}
+        loading={message.status === "loading"}
+        feedback={message.feedback}
+        reason={message.feedbackReason}
+        onFeedback={onFeedback}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ answer: { marginBottom: 35 } });

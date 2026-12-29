@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { profileRequestSchema, type ProfileRequest } from "@pluto/shared/contract";
-import { isUnauthorizedError } from "@/api/client";
-import { getProfile, saveProfile } from "@/api/profile";
+import type { ProfileRequest } from "@pluto/shared/contract";
+import { fetchProfile, parseCachedProfile, submitProfile } from "@pluto/shared/profile";
 import type { ProfileStatus } from "@/session/app-stage";
 import { useSession } from "@/session/session-context";
 import { userStore } from "@/storage/local-store";
@@ -19,14 +18,6 @@ export function useProfile(): ProfileValue {
   return value;
 }
 
-function hasCachedProfile(): boolean {
-  try {
-    return profileRequestSchema.safeParse(JSON.parse(userStore.get(cacheKey) ?? "null")).success;
-  } catch {
-    return false;
-  }
-}
-
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const { user } = useSession();
   // Keyed by person, so each sign-in starts one fresh check and token renewals do not.
@@ -34,33 +25,29 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 }
 
 function ProfileCheck({ signedIn, children }: { signedIn: boolean; children: ReactNode }) {
-  const { token, expireSession } = useSession();
-  const [status, setStatus] = useState<ProfileStatus>(() => (signedIn && hasCachedProfile() ? "done" : "checking"));
+  const { token } = useSession();
+  const [status, setStatus] = useState<ProfileStatus>(() => (signedIn && parseCachedProfile(userStore.get(cacheKey)) ? "done" : "checking"));
 
-  const requestProfile = useEffectEvent((signal: AbortSignal) =>
-    token ? getProfile(token, signal) : Promise.reject(new Error("The session has no token."))
-  );
-  const endSession = useEffectEvent(() => expireSession());
+  const requestProfile = useEffectEvent(() => (token ? fetchProfile(token) : Promise.resolve(null)));
 
   const pending = signedIn && status === "checking";
   useEffect(() => {
     if (!pending) return;
     let current = true;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), checkTimeoutMs);
-    requestProfile(controller.signal)
-      .then(({ completed, role, ageBand }) => {
-        if (!current) return;
-        if (completed) userStore.set(cacheKey, JSON.stringify({ role, ageBand }));
-        setStatus(completed ? "done" : "needed");
-      })
-      .catch((error: unknown) => {
-        if (!current) return;
-        if (isUnauthorizedError(error)) return void endSession();
-        // Like the web, a profile that cannot be checked never blocks the app. It is checked again on the next start.
-        setStatus("done");
-      })
-      .finally(() => clearTimeout(timer));
+    // Like the web, a profile that cannot be checked never blocks the app. It is checked again on the next start.
+    const timer = setTimeout(() => finish("done"), checkTimeoutMs);
+    function finish(next: ProfileStatus) {
+      if (!current) return;
+      current = false;
+      clearTimeout(timer);
+      setStatus(next);
+    }
+    void requestProfile().then((profile) => {
+      if (!profile) return finish("done");
+      if (!profile.completed || !profile.role || !profile.ageBand) return finish("needed");
+      if (current) userStore.set(cacheKey, JSON.stringify({ role: profile.role, ageBand: profile.ageBand }));
+      finish("done");
+    });
     return () => {
       current = false;
       clearTimeout(timer);
@@ -70,7 +57,7 @@ function ProfileCheck({ signedIn, children }: { signedIn: boolean; children: Rea
   const submit = useCallback(
     async (profile: ProfileRequest) => {
       if (!token) return;
-      await saveProfile(token, profile);
+      await submitProfile(token, profile);
       userStore.set(cacheKey, JSON.stringify(profile));
       setStatus("done");
     },

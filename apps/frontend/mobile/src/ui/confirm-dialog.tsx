@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn, ZoomIn } from "react-native-reanimated";
 import { radius, useTheme } from "@/theme";
 import { Button } from "./button";
+import { useMotion } from "./motion";
 import { Overlay } from "./overlay";
 import { AppText } from "./text";
 
@@ -51,14 +52,17 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const fade = FadeIn.duration(160);
+const grow = ZoomIn.duration(180).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ scale: 0.96 }] });
+
 function ConfirmDialog({ options, onSettle }: { options: ConfirmOptions; onSettle: (value: boolean) => void }) {
   const { colors, shadows } = useTheme();
   return (
     <Overlay onClose={() => onSettle(false)}>
-      <Animated.View entering={FadeIn.duration(160)} style={[styles.layer, { backgroundColor: colors.scrim }]}>
+      <Animated.View entering={useMotion(fade)} style={[styles.layer, { backgroundColor: colors.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={() => onSettle(false)} />
         <Animated.View
-          entering={ZoomIn.duration(180).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ scale: 0.96 }] })}
+          entering={useMotion(grow)}
           accessibilityRole="alert"
           style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }]}
         >
