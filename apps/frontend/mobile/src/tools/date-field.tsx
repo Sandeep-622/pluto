@@ -1,8 +1,7 @@
-import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { useState } from "react";
+import { StyleSheet, TextInput } from "react-native";
 import { fonts, radius, useTheme } from "@/theme";
-import { AppText, type InputRef } from "@/ui";
-import { dateValueOf, datePartOrder, datePartsOf, isPartFull, partLength, type DatePart, type DateParts } from "./date-value";
+import { dateHint, datePartOrder, dateTextOf, dateValueOf, formatDateText } from "./date-value";
 
 type DateFieldProps = {
   label: string;
@@ -14,80 +13,54 @@ type DateFieldProps = {
 };
 
 const order = datePartOrder();
-const hints: Record<DatePart, string> = { day: "dd", month: "mm", year: "yyyy" };
+const hint = dateHint(order);
 
-// Day, month and year boxes that read as one date input. There is no picker, so it needs no native module.
+// A typed date that adds its own slashes. There is no picker, so it needs no native module.
 export function DateField({ label, value, onChange, onFocus, testID }: DateFieldProps) {
   const { colors, scheme, shadows } = useTheme();
-  const [draft, setDraft] = useState<{ seen: string; parts: DateParts }>(() => ({ seen: value, parts: datePartsOf(value) }));
-  const [focused, setFocused] = useState<DatePart | null>(null);
-  const inputs = useRef<Partial<Record<DatePart, InputRef | null>>>({});
+  const [draft, setDraft] = useState(() => ({ seen: value, text: dateTextOf(value, order) }));
+  const [focused, setFocused] = useState(false);
 
-  // A value set from outside replaces the boxes. One that only echoes what was typed leaves them alone.
+  // A value set from outside replaces the text. One that only echoes what was typed leaves it alone.
   if (draft.seen !== value) {
-    setDraft({ seen: value, parts: dateValueOf(draft.parts) === value ? draft.parts : datePartsOf(value) });
+    setDraft({ seen: value, text: dateValueOf(draft.text, order) === value ? draft.text : dateTextOf(value, order) });
   }
 
-  function type(part: DatePart, text: string) {
-    const digits = text.replace(/\D/g, "").slice(0, partLength[part]);
-    const parts = { ...draft.parts, [part]: digits };
-    setDraft({ seen: draft.seen, parts });
-    const next = dateValueOf(parts);
+  function type(typed: string) {
+    const text = formatDateText(typed, draft.text, order);
+    setDraft({ seen: draft.seen, text });
+    const next = dateValueOf(text, order);
     if (next !== value) onChange(next);
-    const following = order[order.indexOf(part) + 1];
-    if (following && digits.length > draft.parts[part].length && isPartFull(part, digits)) inputs.current[following]?.focus();
-  }
-
-  function stepBack(part: DatePart) {
-    const previous = order[order.indexOf(part) - 1];
-    if (previous && !draft.parts[part]) inputs.current[previous]?.focus();
   }
 
   return (
-    <View
+    <TextInput
       testID={testID}
-      style={[styles.box, { backgroundColor: colors.surface, borderColor: focused ? colors.chipActiveBorder : colors.lineStrong, boxShadow: focused ? shadows.focus : undefined }]}
-    >
-      {order.map((part, index) => (
-        <View key={part} style={styles.part}>
-          {index > 0 ? <AppText tone="faint" accessible={false}>/</AppText> : null}
-          <TextInput
-            ref={(input) => {
-              inputs.current[part] = input;
-            }}
-            testID={`${testID}-${part}`}
-            accessibilityLabel={`${label}, ${part}`}
-            value={draft.parts[part]}
-            onChangeText={(text) => type(part, text)}
-            onKeyPress={({ nativeEvent }) => {
-              if (nativeEvent.key === "Backspace") stepBack(part);
-            }}
-            onFocus={() => {
-              setFocused(part);
-              onFocus?.();
-            }}
-            onBlur={() => setFocused((current) => (current === part ? null : current))}
-            keyboardType="number-pad"
-            keyboardAppearance={scheme}
-            maxLength={partLength[part]}
-            selectTextOnFocus
-            placeholder={hints[part]}
-            placeholderTextColor={colors.faint}
-            selectionColor={colors.accent}
-            cursorColor={colors.accent}
-            maxFontSizeMultiplier={1.4}
-            style={[styles.input, part === "year" ? styles.year : styles.short, { color: colors.ink }]}
-          />
-        </View>
-      ))}
-    </View>
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      value={draft.text}
+      onChangeText={type}
+      onFocus={() => {
+        setFocused(true);
+        onFocus?.();
+      }}
+      onBlur={() => setFocused(false)}
+      keyboardType="number-pad"
+      returnKeyType="done"
+      keyboardAppearance={scheme}
+      placeholder={hint}
+      placeholderTextColor={colors.faint}
+      selectionColor={colors.accent}
+      cursorColor={colors.accent}
+      maxFontSizeMultiplier={1.4}
+      style={[
+        styles.input,
+        { color: colors.ink, backgroundColor: colors.surface, borderColor: focused ? colors.chipActiveBorder : colors.lineStrong, boxShadow: focused ? shadows.focus : undefined }
+      ]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  box: { alignSelf: "flex-start", minHeight: 40, flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 8 },
-  part: { flexDirection: "row", alignItems: "center" },
-  input: { minHeight: 38, paddingVertical: 0, paddingHorizontal: 4, textAlign: "center", fontFamily: fonts.regular, fontSize: 14, includeFontPadding: false },
-  short: { minWidth: 36 },
-  year: { minWidth: 52 }
+  input: { width: "100%", maxWidth: 260, minHeight: 40, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 0, fontFamily: fonts.regular, fontSize: 14, includeFontPadding: false }
 });

@@ -124,6 +124,7 @@ function SearchBox({ value, onChange, scheme }: { value: string; onChange: (valu
         autoCorrect={false}
         autoCapitalize="none"
         returnKeyType="search"
+        clearButtonMode="while-editing"
         maxFontSizeMultiplier={1.4}
         style={[styles.input, { color: colors.ink }]}
       />

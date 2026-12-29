@@ -57,10 +57,17 @@ function wordsOf(query: string): string[] {
 }
 
 export function createCatalog(registry: Registry): Catalog {
-  const entries: Entry[] = registry.TOOLS.map((tool, index) => {
-    const name = normalizeText(tool.name);
-    return { tool, index, name, text: searchableText(tool), key: sortKey(name) };
-  }).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index));
+  // Many departments share a tool, so most names repeat.
+  const names = new Map<string, { name: string; key: string }>();
+  const nameOf = (label: string) => {
+    let known = names.get(label);
+    if (!known) {
+      const name = normalizeText(label);
+      names.set(label, (known = { name, key: sortKey(name) }));
+    }
+    return known;
+  };
+  const entries: Entry[] = registry.TOOLS.map((tool, index) => ({ tool, index, text: searchableText(tool), ...nameOf(tool.name) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index));
 
   const byId = new Map(registry.TOOLS.map((tool) => [tool.id, tool]));
   const counts = new Map<string, number>();

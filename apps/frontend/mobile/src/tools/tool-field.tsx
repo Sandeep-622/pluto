@@ -102,6 +102,7 @@ function NumberInput({ label, unit, value, onChange, onFocus, testID }: NumberIn
         }}
         onBlur={() => setFocused(false)}
         keyboardType={canBeNegative(label) ? signedKeyboard : "decimal-pad"}
+        returnKeyType="done"
         keyboardAppearance={scheme}
         selectionColor={colors.accent}
         cursorColor={colors.accent}

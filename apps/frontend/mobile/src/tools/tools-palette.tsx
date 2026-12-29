@@ -64,7 +64,8 @@ function rowsFor(catalog: Catalog, page: Page, tab: Tab, query: string, recent: 
   if (query.trim()) {
     const results = catalog.search(query, { kind, specialty }).slice(0, maxResults).map((tool) => toolRow(tool, "result", !specialty));
     const matching = specialty || query.trim().length < 3 ? [] : catalog.searchDepartments(query, kind).slice(0, maxDepartmentMatches);
-    return [...sectionOf("Departments", departments(matching)), ...sectionOf("Results", results)];
+    // Departments come last, so the first row and the search key open the same tool as on the web.
+    return [...sectionOf("Results", results), ...sectionOf("Departments", departments(matching))];
   }
   if (specialty) return sectionOf(specialty, catalog.list({ kind, specialty }).map((tool) => toolRow(tool, "list", false)));
   const recents = recent.flatMap((id) => catalog.find(id) ?? []).filter((tool) => !kind || tool.kind === kind);
@@ -143,6 +144,7 @@ function Palette({ onClose, onInsert }: Omit<ToolsPaletteProps, "open">) {
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
+            clearButtonMode="while-editing"
             maxFontSizeMultiplier={1.4}
             style={[styles.input, { color: colors.ink }]}
           />
@@ -173,6 +175,7 @@ function Palette({ onClose, onInsert }: Omit<ToolsPaletteProps, "open">) {
           key={tool.id}
           bottomOffset={24}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           contentContainerStyle={[styles.tool, { paddingBottom: insets.bottom + 24 }]}
         >
           <CalculatorView
