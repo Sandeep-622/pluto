@@ -165,6 +165,25 @@ describe("live updates", () => {
     expect(FakeSocket.opened).toHaveLength(1);
   });
 
+  it("tries again after a server error, though the list loads", async () => {
+    const { "POST realtime/negotiate": negotiate } = routes;
+    routes["POST realtime/negotiate"] = () => json({ error: "Busy." }, 503);
+    await openRoom();
+    expect(FakeSocket.opened).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(calls.filter((call) => call.route === "POST realtime/negotiate")).toHaveLength(2);
+    routes["POST realtime/negotiate"] = negotiate;
+    await vi.advanceTimersByTimeAsync(5100);
+    expect(FakeSocket.opened).toHaveLength(1);
+  });
+
+  it("gives up after three more tries", async () => {
+    routes["POST realtime/negotiate"] = () => json({ error: "Busy." }, 503);
+    await openRoom();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls.filter((call) => call.route === "POST realtime/negotiate")).toHaveLength(4);
+  });
+
   it("asks only once when the server has no live updates", async () => {
     routes["POST realtime/negotiate"] = () => json({ enabled: false });
     await openRoom();

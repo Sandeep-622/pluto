@@ -88,8 +88,9 @@ export function createRoomLive({ store, account, onMembersChanged }: LiveOptions
     const negotiated = await negotiateRoomRealtime(accessToken, roomId, signal);
     if (signal.aborted) return;
     if (!negotiated.enabled) {
-      // If the list loads, the network is fine and the server has no live updates to give.
-      if (!await refetch()) retry(attempt);
+      // The list is loaded either way. Only a server that says it has no live updates is not asked again.
+      const loaded = await refetch();
+      if (negotiated.failed || !loaded) retry(attempt);
       return;
     }
     let connectedAt = 0;

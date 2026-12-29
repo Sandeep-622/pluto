@@ -3,7 +3,8 @@ import { roomRealtimeEventSchema, type RoomRealtimeEvent } from "./contract";
 
 export type NegotiateResponse =
   | { enabled: true; url: string; group: string; expiresAt: number }
-  | { enabled: false };
+  // `failed` means there was no usable answer, so asking again can help. Without it the server has no live updates.
+  | { enabled: false; failed?: true };
 
 export async function negotiateRoomRealtime(
   token: string,
@@ -20,7 +21,7 @@ export async function negotiateRoomRealtime(
       body: JSON.stringify({ conversationId }),
       signal
     });
-    if (!response.ok) return { enabled: false };
+    if (!response.ok) return { enabled: false, failed: true };
     const data: unknown = await response.json();
     if (
       typeof data === "object" &&
@@ -36,9 +37,10 @@ export async function negotiateRoomRealtime(
     ) {
       return { enabled: true, url: data.url, group: data.group, expiresAt: data.expiresAt };
     }
-    return { enabled: false };
+    if (typeof data === "object" && data && "enabled" in data && data.enabled === false) return { enabled: false };
+    return { enabled: false, failed: true };
   } catch {
-    return { enabled: false };
+    return { enabled: false, failed: true };
   }
 }
 
