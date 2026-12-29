@@ -1,7 +1,7 @@
 import type { ConversationSummary } from "@pluto/shared/contract";
 import { describe, expect, it } from "vitest";
-import { buildHistorySections, toConversationRow, validateConversationTitle } from "../src/history/conversation-view";
-import { titleRule } from "../src/history/history-messages";
+import { buildHistorySections, toConversationRow, validateConversationTitle } from "../src/drawer/conversation-view";
+import { titleRule } from "../src/drawer/history-messages";
 
 const now = new Date(2026, 11, 27, 15, 30).getTime();
 

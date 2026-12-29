@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupByRecency, restoreItem, retitleItem, withoutItem } from "../src/history/conversation-list";
+import { groupByRecency, restoreItem, retitleItem, withoutItem } from "../src/drawer/conversation-list";
 
 // Local-time dates keep the calendar boundaries identical on every machine.
 const now = new Date(2026, 11, 27, 15, 30).getTime();

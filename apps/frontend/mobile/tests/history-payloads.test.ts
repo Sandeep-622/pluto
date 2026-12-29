@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseConversation, parseConversationList, parseDeleteResult } from "../src/history/conversation-payloads";
+import { parseConversation, parseConversationList, parseDeleteResult } from "../src/drawer/conversation-payloads";
 
 const summary = {
   id: "conv-today-0001",

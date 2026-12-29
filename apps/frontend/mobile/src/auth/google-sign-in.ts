@@ -1,12 +1,18 @@
-import { TurboModuleRegistry } from "react-native";
-import { config } from "@/config";
+import { Platform, TurboModuleRegistry } from "react-native";
+import type { IdentityProvider } from "@/auth/identity-provider";
 import { PlayServicesUnavailableError } from "@/auth/sign-in-rules";
+import { config } from "@/config";
 
 type GoogleSignInLibrary = typeof import("@react-native-google-signin/google-signin");
 
-// The library throws when it is imported without its native module (for example in Expo Go), so it is only loaded after this check.
-export function isGoogleSignInAvailable(): boolean {
-  return TurboModuleRegistry.get("RNGoogleSignin") !== null;
+const renewTimeoutMs = 15_000;
+
+function unavailableReason(): string | null {
+  // The library throws when it is imported without its native module (for example in Expo Go).
+  if (TurboModuleRegistry.get("RNGoogleSignin") === null) return "Google sign-in needs the installed Medeula app.";
+  // Calling the iOS library without a client ID crashes the app, so it is never loaded in that case.
+  if (Platform.OS === "ios" && !config.googleIosClientId) return "Google sign-in is not set up for iPhone yet. Please use Medeula on the web or on Android for now.";
+  return null;
 }
 
 let libraryPromise: Promise<GoogleSignInLibrary> | undefined;
@@ -15,6 +21,7 @@ function loadLibrary(): Promise<GoogleSignInLibrary> {
   libraryPromise ??= import("@react-native-google-signin/google-signin").then((library) => {
     library.GoogleSignin.configure({
       webClientId: config.googleWebClientId,
+      iosClientId: config.googleIosClientId,
       scopes: ["openid", "email", "profile"],
       offlineAccess: false
     });
@@ -23,8 +30,7 @@ function loadLibrary(): Promise<GoogleSignInLibrary> {
   return libraryPromise;
 }
 
-// Resolves to the Google ID token, or null when the user cancels or a newer sign-in replaces this one.
-export async function requestGoogleIdToken(): Promise<string | null> {
+async function signIn(): Promise<string | null> {
   const { GoogleSignin, isErrorWithCode, statusCodes } = await loadLibrary();
   try {
     const playServices = await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
@@ -41,15 +47,22 @@ export async function requestGoogleIdToken(): Promise<string | null> {
   }
 }
 
-// Silent renewal for the account Google remembers. Resolves to null when there is none.
-export async function silentGoogleIdToken(): Promise<string | null> {
+async function renew(): Promise<string | null> {
   const { GoogleSignin } = await loadLibrary();
-  const response = await GoogleSignin.signInSilently();
-  return response.type === "success" ? response.data.idToken : null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), renewTimeoutMs);
+  });
+  const silent = GoogleSignin.signInSilently().then((response) => (response.type === "success" ? response.data.idToken : null));
+  try {
+    return await Promise.race([silent, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-// Best effort. The local session is already cleared, so a failure only means the account picker may not show next time.
-export async function signOutOfGoogle(): Promise<void> {
+// A failure only means the account picker may not show next time.
+async function signOut(): Promise<void> {
   try {
     const { GoogleSignin } = await loadLibrary();
     await GoogleSignin.signOut();
@@ -57,3 +70,13 @@ export async function signOutOfGoogle(): Promise<void> {
     // Nothing to undo: the stored session was cleared before this call.
   }
 }
+
+const reason = unavailableReason();
+
+export const googleIdentity: IdentityProvider = {
+  label: "Sign in with Google",
+  unavailableReason: reason,
+  signIn,
+  renew: reason === null ? renew : async () => null,
+  signOut: reason === null ? signOut : async () => undefined
+};

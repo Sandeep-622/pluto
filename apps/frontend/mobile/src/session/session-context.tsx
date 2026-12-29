@@ -1,9 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
-import { msUntilSessionRefresh, parseGoogleCredential, type AuthSession } from "@pluto/shared/auth";
-import { requestGoogleIdToken, signOutOfGoogle, silentGoogleIdToken } from "@/auth/google-sign-in";
+import { AppState } from "react-native";
+import { isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, type AuthSession } from "@pluto/shared/auth";
+import { identity } from "@/auth/identity";
 import { sessionForRenewal } from "@/auth/sign-in-rules";
 import { initialSessionState, sessionReducer, type SessionStatus } from "@/auth/session-state";
 import { clearStoredSession, loadStoredSession, saveStoredSession } from "@/session/token-store";
+import { clearUserStore, userStore } from "@/storage/local-store";
+
+const renewalRetryMs = 30_000;
+const ownerKey = "owner";
+
+// A session can end without signing out. If someone else signs in next, the previous person's chats must not be there.
+function claimUserStore(email: string): void {
+  if (userStore.get(ownerKey) !== email) clearUserStore();
+  userStore.set(ownerKey, email);
+}
 
 export type { SessionStatus };
 export type SessionUser = { email: string; name?: string; picture?: string };
@@ -11,7 +22,7 @@ export type SessionUser = { email: string; name?: string; picture?: string };
 export type SessionValue = {
   status: SessionStatus;
   user: SessionUser | null;
-  // Google ID token sent as `Authorization: Bearer`. Null unless signed in.
+  // ID token sent as `Authorization: Bearer`. Null unless signed in.
   token: string | null;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -22,10 +33,10 @@ export type SessionValue = {
 const SessionContext = createContext<SessionValue | null>(null);
 const SessionNoticeContext = createContext<string | null>(null);
 
-// Resolves to the renewed session, or null when Google cannot renew it. Never throws.
+// Resolves to the renewed session, or null when it cannot be renewed. Never throws.
 async function silentRenewal(previous: AuthSession): Promise<AuthSession | null> {
   try {
-    return sessionForRenewal(previous, await silentGoogleIdToken());
+    return sessionForRenewal(previous, await identity.renew());
   } catch {
     return null;
   }
@@ -43,19 +54,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void loadStoredSession().then((restored) => {
-      if (active) dispatch({ type: "restored", session: restored });
-    });
+    void loadStoredSession()
+      .then(async ({ session: stored, expired }) => {
+        if (stored || !expired) return stored;
+        const renewed = await silentRenewal(expired);
+        if (renewed) await saveStoredSession(renewed).catch(() => undefined);
+        else await clearStoredSession();
+        return renewed;
+      })
+      .then((restored) => {
+        if (active) dispatch({ type: "restored", session: restored });
+      });
     return () => {
       active = false;
     };
   }, []);
 
   const signIn = useCallback(async () => {
-    const idToken = await requestGoogleIdToken();
+    const idToken = await identity.signIn();
     if (idToken === null) return;
     const next = parseGoogleCredential(idToken);
     await saveStoredSession(next);
+    claimUserStore(next.email);
     dispatch({ type: "signedIn", session: next });
   }, []);
 
@@ -68,32 +88,54 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     generation.current += 1;
     await clearStoredSession();
+    clearUserStore();
     dispatch({ type: "signedOut" });
-    await signOutOfGoogle();
+    await identity.signOut();
   }, []);
 
+  const renewing = useRef(false);
+
+  // Runs until the token is renewed or really expires, so a renewal that fails offline does not end a working session.
   const renew = useCallback(
-    async (previous: AuthSession, startedAt: number) => {
-      const renewed = await silentRenewal(previous);
-      if (generation.current !== startedAt) return;
-      if (!renewed) return expireSession();
+    async (previous: AuthSession) => {
+      if (renewing.current) return;
+      renewing.current = true;
+      const startedAt = generation.current;
       try {
-        await saveStoredSession(renewed);
-      } catch {
-        return expireSession();
+        const renewed = await silentRenewal(previous);
+        if (generation.current !== startedAt) return;
+        if (!renewed) {
+          if (!isAuthSessionValid(previous)) await expireSession();
+          return;
+        }
+        await saveStoredSession(renewed).catch(() => undefined);
+        // The session may have ended while the write was in flight. Undo the write so it cannot bring the session back.
+        if (generation.current !== startedAt) return void (await clearStoredSession());
+        dispatch({ type: "signedIn", session: renewed });
+      } finally {
+        renewing.current = false;
       }
-      // The session may have ended while the write was in flight. Undo the write so it cannot bring the session back.
-      if (generation.current !== startedAt) return clearStoredSession();
-      dispatch({ type: "signedIn", session: renewed });
     },
     [expireSession]
   );
 
   useEffect(() => {
     if (!session) return;
-    const startedAt = generation.current;
-    const timer = setTimeout(() => void renew(session, startedAt), msUntilSessionRefresh(session) ?? 0);
-    return () => clearTimeout(timer);
+    let retry: ReturnType<typeof setInterval> | undefined;
+    const start = () => {
+      void renew(session);
+      retry ??= setInterval(() => void renew(session), renewalRetryMs);
+    };
+    const timer = setTimeout(start, msUntilSessionRefresh(session) ?? 0);
+    // Timers do not run while the phone sleeps, so the check is repeated when the app comes back.
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && msUntilSessionRefresh(session) === 0) start();
+    });
+    return () => {
+      clearTimeout(timer);
+      clearInterval(retry);
+      subscription.remove();
+    };
   }, [session, renew]);
 
   const value = useMemo<SessionValue>(

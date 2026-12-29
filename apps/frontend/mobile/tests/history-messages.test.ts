@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureMessage, removeCopy, titleRule, unavailableTitle } from "../src/history/history-messages";
+import { failureMessage, removeCopy, titleRule, unavailableTitle } from "../src/drawer/history-messages";
 
 describe("failureMessage", () => {
   it("asks the user to check the connection when no response arrived", () => {

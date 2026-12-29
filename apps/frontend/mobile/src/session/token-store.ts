@@ -6,13 +6,24 @@ const storeOptions: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY
 };
 
-// Returns the stored session only if it still validates. An unreadable or invalid value counts as signed out, and invalid values are removed.
-export async function loadStoredSession(): Promise<AuthSession | null> {
+export type StoredSession = {
+  session: AuthSession | null;
+  // Set when the saved token has expired but its account can still be renewed silently.
+  expired: AuthSession | null;
+};
+
+const nothingStored: StoredSession = { session: null, expired: null };
+
+// An unreadable or malformed value counts as signed out and is removed.
+export async function loadStoredSession(): Promise<StoredSession> {
   const raw = await SecureStore.getItemAsync(authStorageKey, storeOptions).catch(() => null);
-  if (raw === null) return null;
+  if (raw === null) return nothingStored;
   const session = restoreAuthSession(raw);
-  if (!session) await clearStoredSession();
-  return session;
+  if (session) return { session, expired: null };
+  // Validated as of the epoch, so only the expiry check is skipped.
+  const expired = restoreAuthSession(raw, 0);
+  if (!expired) await clearStoredSession();
+  return { session: null, expired };
 }
 
 // Throws when the value cannot be stored, so sign-in or renewal can report the failure.
