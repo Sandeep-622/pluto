@@ -6,6 +6,7 @@ import {
 import { Platform } from "react-native";
 import type { PickSource } from "./document-chat";
 import { headerLength, type PickedFile } from "./file-rules";
+import { temporaryFiles } from "./temporary-files";
 
 const ios = Platform.OS === "ios";
 
@@ -47,11 +48,16 @@ async function photoFrom(result: ImagePickerResult): Promise<PickedFile | null> 
 }
 
 async function describe(uri: string, name: string): Promise<PickedFile> {
-  const file = new File(uri);
-  const handle = file.open();
   try {
-    return { uri, name, size: file.size, header: await handle.readBytes(headerLength) };
-  } finally {
-    handle.close();
+    const file = new File(uri);
+    const handle = file.open();
+    try {
+      return { uri, name, size: file.size, header: await handle.readBytes(headerLength) };
+    } finally {
+      handle.close();
+    }
+  } catch (failure) {
+    temporaryFiles.remove(uri);
+    throw failure;
   }
 }
