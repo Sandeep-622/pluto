@@ -24,6 +24,7 @@
     "test": "vitest run",
     "test:conformance": "node scripts/test-conformance.mjs",
     "test:e2e": "playwright test",
+    "demo:api": "node scripts/demo-api.mjs",
     "test:host": "node scripts/test-host.mjs",
     "test:artifacts": "node scripts/check-artifacts.mjs",
     "test:artifacts:strict": "node scripts/check-artifacts.mjs --require-env",

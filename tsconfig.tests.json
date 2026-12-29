@@ -8,6 +8,7 @@
       "@api/*": ["./apps/api/src/*"],
       "@pluto/shared/*": ["./packages/shared/src/*"],
       "@azure/functions": ["./apps/api/node_modules/@azure/functions"],
+      "@azure/data-tables": ["./apps/api/node_modules/@azure/data-tables"],
       "@azure/storage-blob": ["./apps/api/node_modules/@azure/storage-blob"],
       "google-auth-library": ["./apps/api/node_modules/google-auth-library"]
     }
