@@ -4,6 +4,7 @@ import { KeyboardEvents } from "react-native-keyboard-controller";
 import type { Conversation } from "@pluto/shared/history";
 import { useConversations } from "@/conversations";
 import { layout } from "@/theme";
+import { useMotion } from "@/ui";
 import { MessageRow } from "./message-row";
 import { NewMessagesButton } from "./new-messages-button";
 import { nextFollowing } from "./scroll";
@@ -29,6 +30,10 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
   const position = useRef({ offset: 0, viewport: 0, content: 0 });
   const following = useRef(true);
   const dragging = useRef(false);
+  // From a reveal until the next drag or request for the end. Late scroll events and the closing keyboard can pass near
+  // the end meanwhile, which must not count as being there.
+  const revealing = useRef(false);
+  const revealed = useRef<string | null>(null);
   const rowTops = useRef(new Map<string, number>());
   const [shown, setShown] = useState(firstBatch);
   const [placed, setPlaced] = useState(false);
@@ -40,7 +45,10 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
   const visible = useMemo(() => items.slice(hidden), [items, hidden]);
 
   const followEnd = useCallback(() => {
-    if (following.current && !dragging.current) list.current?.scrollToEnd({ animated: false });
+    // The keyboard closing or the list opening can move a row that was just revealed, so it is put back until the next touch.
+    const top = rowTops.current.get(revealed.current ?? "");
+    if (top !== undefined) list.current?.scrollTo({ y: Math.max(0, top - 10), animated: false });
+    else if (following.current && !dragging.current) list.current?.scrollToEnd({ animated: false });
   }, []);
 
   useEffect(() => {
@@ -56,25 +64,33 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
     setKnown({ lastId, count: items.length });
     if (known.lastId !== lastId && items.length > known.count) setShown((count) => count + items.length - known.count);
   }
-  const previousCount = useRef(items.length);
+  // Calculators this person adds are not news to them.
+  const messageCount = useMemo(() => items.filter((item) => item.message).length, [items]);
+  const previousCount = useRef(messageCount);
   const endRequests = useConversations((state) => state.endRequests);
   useEffect(() => {
     following.current = true;
+    revealing.current = false;
+    revealed.current = null;
     followEnd();
   }, [endRequests, followEnd]);
   useEffect(() => {
-    const added = items.length - previousCount.current;
-    previousCount.current = items.length;
+    const added = messageCount - previousCount.current;
+    previousCount.current = messageCount;
     if (added > 0 && !following.current) setUnseen((count) => count + added);
-  }, [items.length]);
+  }, [messageCount]);
 
+  const smooth = useMotion(true) ?? false;
   const revealRow = useCallback((id: string) => {
     const top = rowTops.current.get(id);
     if (top === undefined) return false;
     following.current = false;
-    list.current?.scrollTo({ y: Math.max(0, top - 10), animated: true });
+    revealing.current = true;
+    revealed.current = id;
+    // A list that has only just opened starts at the row instead of travelling to it.
+    list.current?.scrollTo({ y: Math.max(0, top - 10), animated: smooth && position.current.content > 0 });
     return true;
-  }, []);
+  }, [smooth]);
   const pendingReveal = useRef<string | null>(null);
   const [drawnFor, setDrawnFor] = useState(reveal);
   if (drawnFor !== reveal) {
@@ -96,6 +112,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
     const subscription = KeyboardEvents.addListener("keyboardDidShow", () => {
       const input = TextInput.State.currentlyFocusedInput();
       if (!input || composerFocused.current) return;
+      revealed.current = null;
       const scroller = list.current?.getNativeScrollRef();
       scroller?.measureInWindow((_x, listTop, _width, listHeight) => {
         input.measureInWindow((_inputX, inputTop, _inputWidth, inputHeight) => {
@@ -109,7 +126,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
 
   function handleScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
     const next = { offset: nativeEvent.contentOffset.y, viewport: nativeEvent.layoutMeasurement.height, content: nativeEvent.contentSize.height };
-    following.current = nextFollowing(following.current, next, position.current.offset);
+    if (!revealing.current) following.current = nextFollowing(following.current, next, position.current.offset);
     position.current = next;
     if (following.current && unseen > 0) setUnseen(0);
   }
@@ -121,6 +138,8 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
 
   function showEnd() {
     following.current = true;
+    revealing.current = false;
+    revealed.current = null;
     setUnseen(0);
     followEnd();
   }
@@ -140,7 +159,11 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={handleScroll}
-        onScrollBeginDrag={() => { dragging.current = true; }}
+        onTouchStart={() => { revealed.current = null; }}
+        onScrollBeginDrag={() => {
+          dragging.current = true;
+          revealing.current = false;
+        }}
         onScrollEndDrag={endDrag}
         // Android can report the new size before it applies it, so the jump is repeated one frame later.
         onLayout={() => {

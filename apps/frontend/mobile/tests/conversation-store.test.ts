@@ -191,6 +191,15 @@ describe("sending", () => {
     expect(storage.get(`${historyKey}:${chat?.id}`)).toContain("Iron is low.");
   });
 
+  it("shows the new question instead of a calculator revealed before it", async () => {
+    const store = await signedInStore();
+    store.newCase();
+    store.reveal("calc-1");
+    void store.send("Question");
+    expect(store.getState()).toMatchObject({ reveal: null, endRequests: 1 });
+    await settle();
+  });
+
   it("sends the earlier turns of the chat", async () => {
     const answered = { ...cloudMessage("m2", "assistant", ""), sections: [{ kind: "combined", text: "Earlier answer", sources: [{ kind: "books", id: "B1", title: "Book" }], status: "complete" }] };
     routes["GET conversations"] = () => Response.json({ available: true, conversations: [summary(chatA)] });
