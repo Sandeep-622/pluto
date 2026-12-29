@@ -2,14 +2,14 @@ import type { AuthSession } from "@pluto/shared/auth";
 
 export type SessionStatus = "loading" | "signedOut" | "signedIn";
 
-type SessionState = {
+export type SessionState = {
   status: SessionStatus;
   session: AuthSession | null;
   // Set when an active session ended on its own (renewal failed, or the API rejected it).
   notice: string | null;
 };
 
-type SessionAction =
+export type SessionAction =
   | { type: "restored"; session: AuthSession | null }
   | { type: "signedIn"; session: AuthSession }
   | { type: "signedOut" }

@@ -1,15 +1,10 @@
 import * as SecureStore from "expo-secure-store";
 import { authStorageKey, restoreAuthSession, type AuthSession } from "@pluto/shared/auth";
+import type { StoredSession } from "./session-controller";
 
 // Readable after the first unlock, so a renewal that fires while the phone is locked can still save. Never copied to another device by backup.
 const storeOptions: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY
-};
-
-export type StoredSession = {
-  session: AuthSession | null;
-  // Set when the saved token has expired but its account can still be renewed silently.
-  expired: AuthSession | null;
 };
 
 const nothingStored: StoredSession = { session: null, expired: null };

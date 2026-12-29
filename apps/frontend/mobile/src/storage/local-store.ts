@@ -50,11 +50,20 @@ export function onUserStoreCleared(listener: () => void): void {
   clearListeners.add(listener);
 }
 
-export function clearUserStore(): void {
+export function clearUserStore(): boolean {
   try {
     for (const key of Storage.getAllKeysSync()) if (key.startsWith(userPrefix)) Storage.removeItemSync(key);
   } catch {
     // Nothing more can be done on this device; the session itself is stored separately.
   }
   clearListeners.forEach((notify) => notify());
+  return true;
+}
+
+const ownerKey = "owner";
+
+// A session can end without signing out. If someone else signs in next, the previous person's chats must not be there.
+export function claimUserStore(owner: string): boolean {
+  if (userStore.get(ownerKey) !== owner) clearUserStore();
+  return userStore.set(ownerKey, owner);
 }
