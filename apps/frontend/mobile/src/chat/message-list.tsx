@@ -29,6 +29,8 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
   const position = useRef({ offset: 0, viewport: 0, content: 0 });
   const following = useRef(true);
   const dragging = useRef(false);
+  // The way to a revealed row can start near the end, which must not count as being there.
+  const revealing = useRef(false);
   const rowTops = useRef(new Map<string, number>());
   const [shown, setShown] = useState(firstBatch);
   const [placed, setPlaced] = useState(false);
@@ -72,6 +74,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
     const top = rowTops.current.get(id);
     if (top === undefined) return false;
     following.current = false;
+    revealing.current = true;
     list.current?.scrollTo({ y: Math.max(0, top - 10), animated: true });
     return true;
   }, []);
@@ -109,7 +112,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
 
   function handleScroll({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) {
     const next = { offset: nativeEvent.contentOffset.y, viewport: nativeEvent.layoutMeasurement.height, content: nativeEvent.contentSize.height };
-    following.current = nextFollowing(following.current, next, position.current.offset);
+    if (!revealing.current) following.current = nextFollowing(following.current, next, position.current.offset);
     position.current = next;
     if (following.current && unseen > 0) setUnseen(0);
   }
@@ -140,7 +143,11 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={handleScroll}
-        onScrollBeginDrag={() => { dragging.current = true; }}
+        onScrollBeginDrag={() => {
+          dragging.current = true;
+          revealing.current = false;
+        }}
+        onMomentumScrollEnd={() => { revealing.current = false; }}
         onScrollEndDrag={endDrag}
         // Android can report the new size before it applies it, so the jump is repeated one frame later.
         onLayout={() => {
