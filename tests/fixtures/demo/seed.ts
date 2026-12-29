@@ -17,7 +17,7 @@ const [anaemia, heart, pneumonia, gas, thyroid, stroke] = topics;
 const storeUser = (person: DemoPerson) => ({ userId: userIdFor(person.sub), name: person.name });
 
 type Turn = { question: string; topic: Topic; short?: boolean; includeWeb?: boolean; status?: "stopped" | "error"; feedback?: "helpful" | "not_helpful" };
-type Chat = { title: string; hoursAgo: number; turns: Turn[] };
+type Chat = { number: number; title: string; hoursAgo: number; turns: Turn[] };
 
 const answered = (question: string, topic: Topic, options: Omit<Turn, "question" | "topic"> = {}): Turn => ({ question, topic, ...options });
 const followUps: [string, Topic][] = [
@@ -31,7 +31,7 @@ const followUps: [string, Topic][] = [
   ["Which tasks can run in parallel?", stroke], ["Go back to anaemia: what is the next step?", anaemia], ["Make that into a short checklist.", anaemia]
 ];
 
-const chats: Chat[] = [
+const userChats: Omit<Chat, "number">[] = [
   { title: "Iron deficiency anaemia approach", hoursAgo: 0.2, turns: [answered(anaemia.question, anaemia, { feedback: "helpful" }), answered("Which blood test should I ask for first?", anaemia, { short: true })] },
   { title: "Stroke: first hour flowchart", hoursAgo: 2, turns: [answered(stroke.question, stroke)] },
   { title: "Exam revision: mixed topics", hoursAgo: 5, turns: [answered(anaemia.question, anaemia), ...followUps.map(([question, topic], index) => answered(question, topic, { short: index % 4 !== 0 }))] },
@@ -46,9 +46,21 @@ const chats: Chat[] = [
   { title: "Thyroid tests during illness", hoursAgo: 325, turns: [answered("Can illness affect thyroid tests?", thyroid, { short: true })] }
 ];
 
-async function seedChat(chat: Chat, index: number) {
-  const id = chatId(index + 1);
-  const user = storeUser(demoUser);
+const rohanChats: Omit<Chat, "number">[] = [
+  { title: "Ejection fraction groups", hoursAgo: 0.5, turns: [answered("What is the difference between HFrEF and HFpEF?", heart, { feedback: "helpful" }), answered("What does BNP add to the assessment?", heart, { short: true })] },
+  { title: "Viva practice: CURB-65", hoursAgo: 3, turns: [answered(pneumonia.question, pneumonia), answered("What does CURB-65 leave out?", pneumonia, { short: true }), answered("Summarise CURB-65 for a viva.", pneumonia, { short: true })] },
+  { title: "Stroke pathway for finals", hoursAgo: 8, turns: [answered(stroke.question, stroke)] },
+  { title: "When to calculate the anion gap", hoursAgo: 28, turns: [answered("When should I calculate the anion gap?", gas, { includeWeb: false })] },
+  { title: "Low ferritin, normal haemoglobin", hoursAgo: 52, turns: [answered("What does a low ferritin with a normal haemoglobin mean?", anaemia, { short: true })] },
+  { title: "Thyroid tests in one page", hoursAgo: 120, turns: [answered(thyroid.question, thyroid)] }
+];
+
+// The number fixes the chat's ID, so each person has a range of their own.
+const numbered = (list: Omit<Chat, "number">[], first: number): Chat[] => list.map((chat, index) => ({ ...chat, number: first + index }));
+
+async function seedChat(person: DemoPerson, chat: Chat) {
+  const id = chatId(chat.number);
+  const user = storeUser(person);
   const end = now - chat.hoursAgo * hour;
   const start = end - (chat.turns.length * 2 - 1) * minute;
   await defaultChatStore.ensureDirectConversation(user, id, chat.title, start);
@@ -64,11 +76,11 @@ async function seedChat(chat: Chat, index: number) {
       if (turn.status === "error") section.notice = "The connection ended before the answer finished. Please retry.";
     }
     await defaultChatStore.appendMessage(user, id, {
-      id: `demo-chat-${index + 1}-q${position + 1}`, role: "user", senderType: "user", senderId: user.userId, senderName: user.name,
+      id: `demo-chat-${chat.number}-q${position + 1}`, role: "user", senderType: "user", senderId: user.userId, senderName: user.name,
       text: turn.question, includeWeb, sections: [], status: "complete", createdAt: start + position * 2 * minute
     });
     await defaultChatStore.appendMessage(user, id, {
-      id: `demo-chat-${index + 1}-a${position + 1}`, role: "assistant", senderType: "assistant", senderId: "medeula", senderName: "Medeula",
+      id: `demo-chat-${chat.number}-a${position + 1}`, role: "assistant", senderType: "assistant", senderId: "medeula", senderName: "Medeula",
       text: "", includeWeb, sections: [section], status: turn.status ?? "complete", feedback: turn.feedback, createdAt: start + (position * 2 + 1) * minute
     });
   }
@@ -100,7 +112,7 @@ const groups: Group[] = [
     ]
   },
   {
-    title: "Ward round revision", people: [members.asha, demoUser, members.nadia, members.kabir, members.vikram, members.meera], endMinutesAgo: 22 * 60,
+    title: "Ward round revision", people: [members.asha, demoUser, members.nadia, members.kabir, members.vikram, members.meera, members.rohan], endMinutesAgo: 22 * 60,
     posts: [
       { from: members.asha, text: "Today's topic is pneumonia severity." },
       { from: members.nadia, text: "I will present the first practice case." },
@@ -170,8 +182,13 @@ async function seedGroups() {
   }
 }
 
-if (!await saveProfile(demoUser, { role: "doctor", ageBand: "25_34" })) throw new Error("The demo profile could not be saved.");
+const profilesSaved = await Promise.all([
+  saveProfile(demoUser, { role: "doctor", ageBand: "25_34" }),
+  saveProfile(members.rohan, { role: "mbbs_student", ageBand: "18_24" })
+]);
+if (!profilesSaved.every(Boolean)) throw new Error("The demo profiles could not be saved.");
 // Groups first: they create the shared tables, which must not exist yet.
 await seedGroups();
-for (const [index, chat] of chats.entries()) await seedChat(chat, index);
-console.log(`Demo data ready: ${chats.length} chats and ${groups.length} study groups.`);
+for (const chat of numbered(userChats, 1)) await seedChat(demoUser, chat);
+for (const chat of numbered(rohanChats, 101)) await seedChat(members.rohan, chat);
+console.log(`Demo data ready: ${userChats.length} chats for ${demoUser.name}, ${rohanChats.length} for ${members.rohan.name}, and ${groups.length} study groups.`);

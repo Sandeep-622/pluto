@@ -1,5 +1,7 @@
+// demo-user is on the Android phone and the web, demo-rohan on the iPhone, and demo-new has no profile yet.
 export const demoUsers = {
   "demo-user": { email: "demo@medeula.test", name: "Demo Doctor" },
+  "demo-rohan": { email: "demo-rohan@medeula.test", name: "Rohan Iyer" },
   "demo-new": { email: "demo-new@medeula.test", name: "New Demo User" }
 };
 

@@ -9,12 +9,12 @@ import { stopChild } from "./process.mjs";
 import { startLocalStorage } from "./storage.mjs";
 
 /** demoRealtime turns on the seeded demo mode and is the connection string of its local realtime server. */
-export async function startTestHost({ demoRealtime } = {}) {
+export async function startTestHost({ demoRealtime, port = 7071, storagePort = 10010, webPort = 3201 } = {}) {
   if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Test the Functions host with Node.js 24.");
   await new Promise((resolve, reject) => {
     const server = net.createServer();
-    server.once("error", () => reject(new Error("Port 7071 is in use. Stop that API before running tests.")));
-    server.listen(7071, "127.0.0.1", () => server.close(resolve));
+    server.once("error", () => reject(new Error(`Port ${port} is in use. Stop that API before running tests.`)));
+    server.listen(port, "127.0.0.1", () => server.close(resolve));
   });
   const api = fileURLToPath(new URL("..", import.meta.url));
   const folder = join(api, ".test-host");
@@ -25,14 +25,14 @@ export async function startTestHost({ demoRealtime } = {}) {
   await build({ entryPoints: { index: join(api, "..", "..", "tests", "fixtures", "functions.ts"), "case-file-worker": join(api, "src", "case-file-worker.ts"), ...(demoRealtime ? { "demo-seed": join(api, "..", "..", "tests", "fixtures", "demo", "seed.ts") } : {}) }, outdir: folder, bundle: true, packages: "external", platform: "node", target: "node24", format: "esm" });
   const env = Object.fromEntries(["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "COMSPEC", "PROCESSOR_ARCHITECTURE"].filter((key) => process.env[key]).map((key) => [key, process.env[key]]));
   const storageFolder = await mkdtemp(join(folder, "storage-"));
-  const storage = await startLocalStorage(storageFolder);
-  Object.assign(env, { PATH: `${dirname(process.execPath)}${delimiter}${env.PATH}`, FUNCTIONS_WORKER_RUNTIME: "node", AzureWebJobsSecretStorageType: "files", AzureWebJobsStorage: storage.connectionString, CASE_STORAGE_CONNECTION_STRING: storage.connectionString, FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT: "1", ALLOWED_ORIGINS: "http://localhost:3201,http://127.0.0.1:3201,http://127.0.0.1:3100" });
+  const storage = await startLocalStorage(storageFolder, storagePort);
+  Object.assign(env, { PATH: `${dirname(process.execPath)}${delimiter}${env.PATH}`, FUNCTIONS_WORKER_RUNTIME: "node", AzureWebJobsSecretStorageType: "files", AzureWebJobsStorage: storage.connectionString, CASE_STORAGE_CONNECTION_STRING: storage.connectionString, FUNCTIONS_CORE_TOOLS_TELEMETRY_OPTOUT: "1", ALLOWED_ORIGINS: `http://localhost:${webPort},http://127.0.0.1:${webPort},http://127.0.0.1:3100` });
   if (demoRealtime) {
     Object.assign(env, { PLUTO_DEMO_MODE: "true", PLUTO_DEMO_REALTIME: demoRealtime });
     try { await runDemoSeed(folder, env); }
     catch (error) { await storage.stop(); await rm(storageFolder, { recursive: true, force: true }); throw error; }
   }
-  const child = spawn(join(api, "node_modules", "azure-functions-core-tools", "bin", `func${process.platform === "win32" ? ".exe" : ""}`), ["start", "--port", "7071"], { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(join(api, "node_modules", "azure-functions-core-tools", "bin", `func${process.platform === "win32" ? ".exe" : ""}`), ["start", "--port", String(port)], { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
   let logs = "";
   child.stdout.on("data", (value) => { logs = (logs + value).slice(-12000); });
   child.stderr.on("data", (value) => { logs = (logs + value).slice(-12000); });
@@ -46,7 +46,7 @@ export async function startTestHost({ demoRealtime } = {}) {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (failure) throw failure;
       if (child.exitCode !== null) throw new Error(`Functions host exited: ${logs}`);
-      const response = await fetch("http://localhost:7071/api/health", { signal: AbortSignal.timeout(700) }).catch((error) => {
+      const response = await fetch(`http://localhost:${port}/api/health`, { signal: AbortSignal.timeout(700) }).catch((error) => {
         if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
         return undefined;
       });

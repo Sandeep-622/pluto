@@ -11,4 +11,6 @@ export type IdentityProvider = {
   resume: () => Promise<string | null>;
   // Best effort: the local session is already cleared when this runs.
   signOut: () => Promise<void>;
+  // Demo app only: a second way in, for a person without a profile.
+  newUser?: { label: string; signIn: () => Promise<string | null> };
 };

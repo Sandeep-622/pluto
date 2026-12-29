@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { originHeaders, type createHandlers } from "../../../apps/api/src/http";
 import type { CaseServices } from "../../../apps/api/src/server/case-service";
-import { userIdFor } from "../../../apps/api/src/server/analytics";
 import { defaultChatStore } from "../../../apps/api/src/server/chat-store";
 import { createRealtimeService } from "../../../apps/api/src/server/realtime";
 import { cloudMessageSchema, type CloudMessage } from "../../../packages/shared/src/contract";
@@ -100,7 +99,6 @@ export function createDemoMode(nativeFetch: typeof fetch) {
     await realtime.publishRoomEvent(roomId, { type: "message.created", roomId, message: saved });
   }
 
-  const demoSenders = new Set(["demo-user", "demo-new"].map(userIdFor));
   return {
     realtime,
     slowDocuments,
@@ -117,7 +115,9 @@ export function createDemoMode(nativeFetch: typeof fetch) {
       const message = cloudMessageSchema.parse(body.message);
       // A question to Medeula gets the bot's answer instead, so the two never overlap.
       const asksMedeula = "shouldInvokeBot" in body && body.shouldInvokeBot === true;
-      if (!asksMedeula && demoSenders.has(message.senderId)) {
+      // A message to someone on the other phone is left for them to answer.
+      const forOtherPhone = message.mentions?.some((userId) => userId !== message.senderId && !simulatedMembers.has(userId));
+      if (!asksMedeula && !forOtherPhone) {
         void reply(request.params.id, message).catch((error: unknown) => console.warn("Demo reply skipped", error));
       }
       return response;

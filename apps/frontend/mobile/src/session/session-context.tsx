@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import { isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, type AuthSession } from "@pluto/shared/auth";
 import { setUnauthorizedListener } from "@/api/configure";
 import { identity } from "@/auth/identity";
+import type { IdentityProvider } from "@/auth/identity-provider";
 import { renewedSession } from "@/auth/sign-in-rules";
 import { initialSessionState, sessionReducer, type SessionStatus } from "@/auth/session-state";
 import { clearStoredSession, loadStoredSession, saveStoredSession } from "@/session/token-store";
@@ -25,7 +26,7 @@ export type SessionValue = {
   user: SessionUser | null;
   // ID token sent as `Authorization: Bearer`. Null unless signed in.
   token: string | null;
-  signIn: () => Promise<void>;
+  signIn: (getIdToken?: IdentityProvider["signIn"]) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -60,8 +61,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async () => {
-    const idToken = await identity.signIn();
+  const signIn = useCallback(async (getIdToken = identity.signIn) => {
+    const idToken = await getIdToken();
     if (idToken === null) return;
     const next = parseGoogleCredential(idToken);
     await saveStoredSession(next);
