@@ -27,6 +27,8 @@ export type ChatSlots = {
   Attachment?: ComponentType<{ conversationId: string | null }>;
   // A direct chat message with caseReference.extractedTextOnly. Draws the question and its answer.
   DocumentMessage?: ComponentType<{ message: Message }>;
+  // Any other message with a caseReference, in every chat. Links to the case on the web.
+  CaseLink?: ComponentType<{ reference: NonNullable<Message["caseReference"]> }>;
 
   // Every message of a study group: other people's, this person's, shared calculators and Medeula's answers.
   GroupMessage?: ComponentType<{ message: Message; conversation: Conversation }>;
