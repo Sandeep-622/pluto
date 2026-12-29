@@ -100,7 +100,6 @@ export function Composer({ conversation, focusedRef }: ComposerProps) {
           selectionColor={colors.accent}
           cursorColor={colors.accent}
           keyboardAppearance={scheme}
-          testID="composer-input"
           accessibilityLabel="Your medical book question"
           style={[styles.input, { color: colors.ink }]}
         />
