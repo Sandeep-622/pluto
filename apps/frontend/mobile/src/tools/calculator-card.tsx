@@ -54,12 +54,16 @@ function CloseButton({ label, size, onPress, testID }: { label: string; size: nu
   );
 }
 
+// The "Tools used" tab floats over the top right corner of the first card. The buttons sit beside it, or they could not be
+// reached: there is nothing above that card to scroll to.
+const besideTab = 40;
+
 const styles = StyleSheet.create({
   card: { width: "100%", maxWidth: 760, alignSelf: "center", borderWidth: 1, borderRadius: radius.card, paddingVertical: 16, paddingHorizontal: 18 },
   byline: { ...textStyle("regular", 11, 1.5, 0.02), marginBottom: 8 },
-  besideDelete: { marginRight: 28 },
-  topBar: { flexDirection: "row", justifyContent: "flex-end" },
+  besideDelete: { marginRight: 68 },
+  topBar: { flexDirection: "row", justifyContent: "flex-end", paddingRight: besideTab },
   close: { width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: radius.md },
-  delete: { position: "absolute", top: 10, right: 10 },
+  delete: { position: "absolute", top: 10, right: 10 + besideTab },
   loading: { minHeight: 160, alignItems: "center", justifyContent: "center" }
 });

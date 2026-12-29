@@ -4,7 +4,7 @@ import Animated, { Easing, FadeInUp } from "react-native-reanimated";
 import type { CalcItem } from "@pluto/shared/calculators/history";
 import type { Tool } from "@pluto/shared/calculators/types";
 import { radius, textStyle, useTheme } from "@/theme";
-import { AppText, Icon, IconButton, Overlay, type ViewRef } from "@/ui";
+import { AppText, Icon, IconButton, Overlay, useMotion, type ViewRef } from "@/ui";
 import { useOverlayHostRef } from "@/ui/overlay";
 import { useCatalog } from "./catalog";
 
@@ -18,7 +18,7 @@ type FinishedTool = { item: CalcItem; tool: Tool; result: string };
 
 const appear = FadeInUp.duration(220).easing(Easing.bezier(0.2, 0.8, 0.2, 1)).withInitialValues({ transform: [{ translateY: -6 }] });
 
-// A tab on the right edge of the chat, with the number of finished results. Hidden until there is one.
+// A tab for the right edge of the chat, with the number of finished results. Hidden until there is one.
 export function ToolsUsedMenu({ items, onOpen }: ToolsUsedMenuProps) {
   const { colors } = useTheme();
   const hostRef = useOverlayHostRef();
@@ -86,7 +86,7 @@ function UsedPanel({ top, finished, onClose, onPick }: UsedPanelProps) {
     <View style={styles.layer}>
       <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close menu" onPress={onClose} />
       <Animated.View
-        entering={appear}
+        entering={useMotion(appear)}
         testID="tools-used-panel"
         accessibilityLabel="Tools used in this conversation"
         style={[
@@ -120,10 +120,6 @@ function UsedPanel({ top, finished, onClose, onPick }: UsedPanelProps) {
 const styles = StyleSheet.create({
   layer: { flex: 1 },
   tab: {
-    position: "absolute",
-    top: 10,
-    right: 0,
-    zIndex: 40,
     minHeight: 40,
     flexDirection: "row",
     alignItems: "center",

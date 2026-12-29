@@ -65,13 +65,15 @@ describe("calculator history", () => {
     expect(other).not.toHaveBeenCalled();
   });
 
-  it("forgets everything once storage is erased at sign-out and the chat has closed", () => {
+  it("forgets everything when storage is erased at sign-out", () => {
     const storage = memoryStorage();
     const store = createCalcHistoryStore(storage);
-    const close = store.subscribe("c1", () => undefined);
     store.add("c1", "a", null, 1);
+    const changed = vi.fn();
+    store.subscribe("c1", changed);
     storage.saved.clear();
-    close();
+    store.reset();
+    expect(changed).toHaveBeenCalledTimes(1);
     expect(store.read("c1")).toEqual([]);
   });
 

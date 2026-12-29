@@ -41,7 +41,6 @@ export function createCalcHistoryStore(storage: Storage) {
       return () => {
         current.delete(notify);
         if (current.size) return;
-        // Signing out erases storage and closes the chat. Dropping the copy here keeps it from outliving the person.
         listeners.delete(chat);
         loaded.delete(chat);
       };
@@ -54,6 +53,11 @@ export function createCalcHistoryStore(storage: Storage) {
     },
     update: (chat: string, id: string, state: ToolState, result: string | null) => change(chat, (history) => updateCalcItem(history, chat, id, { state, result })),
     remove: (chat: string, id: string) => change(chat, (history) => removeCalcItem(history, chat, id)),
+    // Forgets the copies in memory. The caller has erased storage.
+    reset(): void {
+      loaded.clear();
+      listeners.forEach((group) => group.forEach((notify) => notify()));
+    },
     clear: (chat: string) => write(chat, noItems),
     // A new chat gets its ID with the first message: carry its calculators over.
     move(from: string, to: string): void {
