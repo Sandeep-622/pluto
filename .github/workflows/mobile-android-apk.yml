@@ -47,6 +47,7 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || 'pluto-release' }}
       # The web app's repository variables, under the names that Expo puts into the JavaScript bundle.
       EXPO_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
+      EXPO_PUBLIC_WEB_ORIGIN: ${{ vars.PLUTO_FRONTEND_URL }}
       EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -69,10 +70,15 @@ jobs:
           require ANDROID_KEYSTORE_BASE64 "Add the repository secret with this name."
           require ANDROID_KEYSTORE_PASSWORD "Add the repository secret with this name."
           require EXPO_PUBLIC_API_BASE_URL "Set the repository variable NEXT_PUBLIC_API_BASE_URL."
+          require EXPO_PUBLIC_WEB_ORIGIN "Set the repository variable PLUTO_FRONTEND_URL. Study group invite links use it."
           require EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID "Set the repository variable NEXT_PUBLIC_GOOGLE_CLIENT_ID."
-          api_origin_pattern='^https://[^/[:space:]]+/?$'
-          if [ -n "${EXPO_PUBLIC_API_BASE_URL:-}" ] && [[ ! "$EXPO_PUBLIC_API_BASE_URL" =~ $api_origin_pattern ]]; then
+          origin_pattern='^https://[^/[:space:]]+/?$'
+          if [ -n "${EXPO_PUBLIC_API_BASE_URL:-}" ] && [[ ! "$EXPO_PUBLIC_API_BASE_URL" =~ $origin_pattern ]]; then
             echo "::error title=Invalid API address::The repository variable NEXT_PUBLIC_API_BASE_URL must be an https origin with no path, for example https://api.example.com."
+            failed=1
+          fi
+          if [ -n "${EXPO_PUBLIC_WEB_ORIGIN:-}" ] && [[ ! "$EXPO_PUBLIC_WEB_ORIGIN" =~ $origin_pattern ]]; then
+            echo "::error title=Invalid web address::The repository variable PLUTO_FRONTEND_URL must be an https origin with no path, for example https://app.example.com."
             failed=1
           fi
           if [ -n "${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-}" ] && [[ "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" != *.apps.googleusercontent.com ]]; then
@@ -193,7 +199,7 @@ jobs:
           # The JavaScript must hold this build's settings and nothing from the demo app, whose test sign-in needs no account.
           bundle="$RUNNER_TEMP/index.android.bundle"
           unzip -p "$RUNNER_TEMP/apk/$apk_name" assets/index.android.bundle > "$bundle"
-          for expected in "$EXPO_PUBLIC_API_BASE_URL" "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"; do
+          for expected in "$EXPO_PUBLIC_API_BASE_URL" "$EXPO_PUBLIC_WEB_ORIGIN" "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"; do
             if ! grep -qaF -- "$expected" "$bundle"; then
               echo "::error::The app bundle does not contain $expected."
               exit 1

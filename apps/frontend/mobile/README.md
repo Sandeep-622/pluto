@@ -8,6 +8,7 @@ The Medeula app for Android and iPhone, built with Expo (React Native). It is st
 | App ID on both platforms | `com.medeula.app` | `com.medeula.app.demo` |
 | Link scheme | `medeula` | `medeula-demo` |
 | API | `EXPO_PUBLIC_API_BASE_URL` (HTTPS only) | `http://localhost:7071` |
+| Web address in group invite links | `EXPO_PUBLIC_WEB_ORIGIN` | `http://localhost:3201` |
 | Sign-in | Google | Sample people, no password |
 | Android signing | Release key | Debug key |
 

@@ -2,7 +2,7 @@ import { demo } from "@/demo/demo-variant";
 
 // Public, build-time values only: EXPO_PUBLIC_* values are inlined into the JavaScript bundle. The demo app sets its own.
 const apiBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
-const webOrigin = process.env.EXPO_PUBLIC_WEB_ORIGIN?.trim();
+const webOrigin = process.env.EXPO_PUBLIC_WEB_ORIGIN?.trim().replace(/\/$/, "");
 const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
 const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim();
 
