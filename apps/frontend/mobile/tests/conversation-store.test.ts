@@ -886,3 +886,17 @@ describe("appendToDraft", () => {
     expect(appendToDraft("a".repeat(1999), "bcd")).toHaveLength(2000);
   });
 });
+
+describe("a renewed session", () => {
+  it("refreshes the list, because requests with the old token may have been refused", async () => {
+    const store = await signedInStore();
+    const listed = () => calls.filter(({ route }) => route === "GET conversations").length;
+    const before = listed();
+    store.setSession({ ...person });
+    await settle();
+    expect(listed()).toBe(before);
+    store.setSession({ ...person, token: "token-2" });
+    await settle();
+    expect(listed()).toBe(before + 1);
+  });
+});

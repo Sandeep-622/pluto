@@ -265,9 +265,11 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   // Call with the session after sign-in and after each token renewal, and with null when it ends. Unsent text and chats
   // stay for the same person; erasing them on sign-out is `reset`.
   function setSession(next: ChatSession | null): void {
-    const renewed = next !== null && session?.email === next.email;
+    const previous = session;
     session = next;
-    if (!next || renewed) return;
+    if (!next) return;
+    // Requests sent just before a renewal were refused with the old token.
+    if (previous?.email === next.email) return previous.token === next.token ? undefined : refresh();
     if (owner !== next.email) restore(next.email);
     else if (state.error) setError("");
     refresh();

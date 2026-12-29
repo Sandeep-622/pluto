@@ -621,3 +621,36 @@ describe("ending", () => {
     expect(removed).toEqual([pdf.uri]);
   });
 });
+
+describe("a document in a chat that exists only on this phone", () => {
+  const chatId = uuid(900);
+
+  async function askedInLocalChat(imported: () => Response) {
+    routes["POST conversations"] = imported;
+    const app = await signedIn();
+    app.store.upsertConversation({ id: chatId, title: "Local", updatedAt: now, messages: [{ id: "m1", role: "user", text: "Earlier", includeWeb: true, sections: [], status: "complete" }] });
+    app.store.openConversation(chatId);
+    await settle();
+    await app.documents.choose("files");
+    app.store.setDraft("What is this?");
+    void app.documents.send("What is this?");
+    await settle();
+    return app;
+  }
+
+  it("copies the chat to the account first", async () => {
+    const { store } = await askedInLocalChat(() => Response.json({ imported: 1 }));
+    expect(calls.filter((call) => call.startsWith("POST"))).toEqual(["POST conversations", "POST cases/chat"]);
+    expect(activeConversation(store.getState())?.messages.map(({ id }) => id)).toEqual(["m1", uuid(1)]);
+  });
+
+  it("sends nothing and gives everything back when the copy fails", async () => {
+    const { store, documents } = await askedInLocalChat(() => Response.json({ error: "Down" }, { status: 503 }));
+    expect(count("POST cases/chat")).toBe(0);
+    expect(uploads).toEqual([]);
+    expect(activeDraft(store.getState())).toBe("What is this?");
+    expect(documents.getState().attachment?.uri).toBe(pdf.uri);
+    expect(removed).toEqual([]);
+    expect(store.getState()).toMatchObject({ busy: false, error: expect.stringContaining("your document was not sent") });
+  });
+});

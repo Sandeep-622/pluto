@@ -42,6 +42,7 @@ const text = {
   unavailable: "Attach a document in New case while document processing is available.",
   full: "This chat has reached the demo limit. Start a new chat to continue.",
   notStarted: "Document processing could not start. Reload the saved status before authorizing a new attempt.",
+  notCopied: "This chat could not be copied to your account, so your document was not sent. Please retry.",
   notCancelled: "The server could not confirm document cancellation. Check its saved status.",
   notOpened: "The file could not be opened. Please try again."
 };
@@ -146,12 +147,18 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
     const { signal } = work.controller;
     unconfirmed = null;
     let keepFile = false;
+    let asked = false;
     run = work;
     setProcessing(caseId, true);
     store.setError("");
     store.setDraft("");
     set({ attachment: null });
     try {
+      // Otherwise the server would start this chat with the document, and its earlier messages would be lost.
+      const copied = await store.copyToAccount(conversationId);
+      if (signal.aborted) return;
+      if (!copied) throw new Error(text.notCopied);
+      asked = true;
       // As on the web, sending a question with a document attached is the consent to process it.
       await mutateCase(sender, "chat", "", { requestId: caseId, conversationId, question, processingConsent: true, lawfulUpload: true, includeWeb }, signal);
       if (signal.aborted) return;
@@ -165,7 +172,7 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
       if (signal.aborted) return;
       if (!work.created) {
         // Below 500 the server refused the request. Anything else may have created the case.
-        if (!(failure instanceof CaseApiError && failure.status < 500)) unconfirmed = request;
+        if (asked && !(failure instanceof CaseApiError && failure.status < 500)) unconfirmed = request;
         keepFile = giveBack(attachment, question, chat.activeId);
       }
       const unanswered = failure instanceof UploadUnanswered;
