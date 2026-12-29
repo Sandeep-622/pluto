@@ -7,8 +7,8 @@ import { readChatStream } from "@pluto/shared/stream";
 import { createConversationCache, type KeyValueStore } from "./cache";
 import { createEventBatcher } from "./event-batcher";
 import {
-  activeConversation, activeDraft, appendToDraft, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList, mergeServerMessages,
-  newCaseKey, newestFirst, notLoaded, settleAnswer, type ConversationState
+  activeConversation, activeDraft, appendToDraft, fromSummary, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList,
+  mergeServerMessages, newCaseKey, newestFirst, notLoaded, settleAnswer, type ConversationState
 } from "./state";
 
 export type ChatSession = { token: string; email: string };
@@ -25,6 +25,9 @@ type Listener = () => void;
 const activeKey = "active-chat";
 const viewerKey = "viewer-id";
 const saveDelayMs = 400;
+const maxParallelRequests = 5;
+// The server lists 50 chats at a time, so clearing history repeats until its list is empty.
+const maxClearRounds = 50;
 const text = {
   stopped: "Response stopped on this phone. The server may continue processing until its deadline.",
   failed: "The answer could not be completed. Please retry.",
@@ -33,7 +36,10 @@ const text = {
   feedback: "Could not save feedback.",
   rename: "Could not rename this chat. Please retry.",
   remove: "Could not delete this chat. Please retry.",
+  clear: "Some chats could not be deleted. Check your connection and try again.",
   import: "Could not sync local chats to cloud. Please retry.",
+  notSent: "This chat could not be copied to your account, so your question was not sent. Please retry.",
+  notFound: "This chat could not be found in your account.",
   roomEnded: "You no longer have access to this study group.",
   unreadable: "Saved chats could not be loaded. You can continue, or clear this phone's saved chats.",
   unsaved: "This phone couldn't save your chats. Your current answer still works, but history may not survive a restart."
@@ -42,6 +48,13 @@ const text = {
 // Broken server data also throws, with a message meant for developers.
 function readableFailure(failure: unknown, fallback: string): string {
   return failure instanceof Error && failure.message && !["ZodError", "SyntaxError"].includes(failure.name) ? failure.message : fallback;
+}
+
+async function forEachLimited<T>(items: T[], task: (item: T) => Promise<void>): Promise<void> {
+  const queue = items.values();
+  await Promise.all(Array.from({ length: maxParallelRequests }, async () => {
+    for (const item of queue) await task(item);
+  }));
 }
 
 export type ConversationStore = ReturnType<typeof createConversationStore>;
@@ -57,13 +70,22 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   let chosen = false;
   // A link can ask for a chat before anyone is signed in.
   let requested: string | null = null;
+  // Goes up on reset. Work that began before belongs to the previous person, so it checks this after every wait.
+  let era = 0;
+  // The person has set "Only books" in the open chat since its last question.
+  let webChosen = false;
   let syncRun = 0;
+  let listing = false;
   let loading: { id: string; controller: AbortController } | null = null;
   const cache = createConversationCache(storage);
   const listeners = new Set<Listener>();
   const work = new Map<string, () => void>();
   // Chats whose messages match the server, or were sent through it.
   const loaded = new Set<string>();
+  // Chats known to exist on the server.
+  let stored = new Set<string>();
+  // The time of each chat's last change in the server's latest list.
+  const listedAt = new Map<string, number>();
   const deletedCases = new Set<string>();
   const startedListeners = new Set<(id: string) => void>();
   const removedListeners = new Set<(id: string) => void>();
@@ -107,7 +129,9 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       if (work.get(id) !== onStop) return;
       work.delete(id);
       set({ busy: work.size > 0 });
-      if (!state.busy) saveSoon();
+      if (state.busy) return;
+      saveSoon();
+      if (state.messagesStatus === "loading") void loadMessages();
     };
   }
 
@@ -120,6 +144,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const cached = id && find(id)?.messages === notLoaded ? cache.messages(id) : null;
     const conversations = cached ? state.conversations.map((item) => (item.id === id ? { ...item, messages: cached } : item)) : state.conversations;
     const messages = conversations.find((item) => item.id === id)?.messages ?? notLoaded;
+    webChosen = false;
     set({
       conversations, activeId: id, error: "", reveal: null,
       includeWeb: lastWebChoice(messages),
@@ -130,9 +155,15 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
 
   async function loadMessages(): Promise<void> {
     const id = state.activeId;
-    if (!id || !session || !state.cloudAvailable || state.busy || loaded.has(id) || !find(id)) return;
+    if (!id || !session || state.busy || loaded.has(id)) return;
+    if (!state.cloudAvailable || !find(id)) {
+      // Only the list tells whether this chat exists. It ends the loading state either way.
+      if (state.messagesStatus === "loading" && !listing) void sync();
+      return;
+    }
     if (loading?.id === id) return;
     loading?.controller.abort();
+    const started = era;
     const run = { id, controller: new AbortController() };
     loading = run;
     const page = await fetchConversationMessages(session.token, id, { limit: 100 }, run.controller.signal);
@@ -140,30 +171,35 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     loading = null;
     if (!page) {
       if (find(id)?.type === "group") await closeRevokedRoom(id);
+      if (started !== era) return;
       if (state.activeId === id && find(id)?.messages === notLoaded) set({ messagesStatus: "failed" });
       return;
     }
     // A question sent while this was loading is newer than the page.
     if (state.busy) return;
     loaded.add(id);
+    stored.add(id);
     forgetDeletedCases(page.deletedCaseIds ?? []);
     const server = page.messages.map(toLocalMessage).filter((message) => !message.caseReference || !deletedCases.has(message.caseReference.id));
     updateMessages(id, (local) => mergeServerMessages(local, server));
-    if (state.activeId === id) set({ messagesStatus: "ready", includeWeb: lastWebChoice(find(id)?.messages ?? []) });
+    if (state.activeId === id) set({ messagesStatus: "ready", includeWeb: webChosen ? state.includeWeb : lastWebChoice(find(id)?.messages ?? []) });
   }
 
   async function closeRevokedRoom(id: string): Promise<void> {
-    if (session && await isRoomRevoked(session.token, id)) {
-      dropConversation(id);
-      setError(text.roomEnded);
-    }
+    const started = era;
+    if (!session || !await isRoomRevoked(session.token, id) || started !== era) return;
+    dropConversation(id);
+    setError(text.roomEnded);
   }
 
   async function sync(): Promise<void> {
     if (!session) return;
     const run = ++syncRun;
+    listing = true;
     const result = await fetchCloudConversations(session.token);
-    if (run !== syncRun || !session) return;
+    if (run !== syncRun) return;
+    listing = false;
+    if (!session) return;
     if (!result?.available) {
       // A failed request keeps what is on screen. Only an answer that says "unavailable" turns the cloud features off.
       if (result) set({ cloudAvailable: false });
@@ -172,11 +208,20 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     }
     if (result.viewerId) storage.set(viewerKey, result.viewerId);
     const listed = new Set(result.conversations.map((item) => item.id));
+    stored = listed;
+    for (const { id, type, updatedAt } of result.conversations) {
+      // Another device may have added messages. Study groups have live updates for that.
+      if (type !== "group" && listedAt.get(id) !== updatedAt) {
+        loaded.delete(id);
+        if (loading?.id === id) cancelLoading();
+      }
+      listedAt.set(id, updatedAt);
+    }
     const local = state.conversations.map((item) =>
       item.messages === notLoaded && item.type !== "group" && !listed.has(item.id) ? { ...item, messages: cache.messages(item.id) ?? notLoaded } : item
     );
     const openRoomGone = activeConversation(state)?.type === "group" && !listed.has(state.activeId ?? "");
-    const { conversations, localOnly } = mergeCloudList(local, result.conversations);
+    const { conversations, localOnly } = mergeCloudList(local, result.conversations, state.activeId);
     set({
       conversations, cloudAvailable: true, viewerId: result.viewerId ?? state.viewerId,
       pendingImport: localOnly.filter((item) => !loaded.has(item.id)),
@@ -189,15 +234,29 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       void loadMessages();
     }
     if (openRoomGone) setError(text.roomEnded);
+    else if (missing) setError(text.notFound);
+  }
+
+  function cancelLoading(): void {
+    loading?.controller.abort();
+    loading = null;
+  }
+
+  function cancelSync(): void {
+    syncRun += 1;
+    listing = false;
   }
 
   async function checkHealth(): Promise<void> {
+    const started = era;
     try {
       const response = await apiFetch(apiUrl("health"));
       if (!response.ok) return;
       const health: unknown = await response.json();
+      if (started !== era) return;
       if (typeof health === "object" && health && "webAvailable" in health) set({ webAvailable: health.webAvailable === true });
     } catch (failure) {
+      if (started !== era) return;
       connectionError = readableFailure(failure, "");
       if (session && !state.error) setError(connectionError);
     }
@@ -238,17 +297,21 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
 
   // Forgets everything in memory. The caller has erased the phone's storage.
   function reset(): void {
+    era += 1;
     clearTimeout(saveTimer);
-    loading?.controller.abort();
-    loading = null;
+    cancelLoading();
+    cancelSync();
     session = null;
     owner = null;
     writable = true;
+    connectionError = "";
     chosen = false;
-    syncRun += 1;
+    webChosen = false;
     stop();
     work.clear();
     loaded.clear();
+    stored = new Set();
+    listedAt.clear();
     deletedCases.clear();
     cache.reset();
     set(initialState);
@@ -277,10 +340,20 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     set({ focusRequests: state.focusRequests + 1 });
   }
 
+  function setIncludeWeb(includeWeb: boolean): void {
+    webChosen = true;
+    // The first list must not replace New case, and this choice with it.
+    chosen = true;
+    set({ includeWeb });
+  }
+
   async function streamAnswer({ conversationId, messageId, request }: AnswerRequest): Promise<AnswerOutcome> {
+    const started = era;
     const controller = new AbortController();
     const end = beginWork(messageId, () => controller.abort());
-    const batch = createEventBatcher((events) => updateMessage(conversationId, messageId, (message) => events.reduce(applyEvent, message)));
+    const batch = createEventBatcher((events) => {
+      if (started === era) updateMessage(conversationId, messageId, (message) => events.reduce(applyEvent, message));
+    });
     let status = 0;
     try {
       const response = await request(controller.signal);
@@ -290,6 +363,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       return "complete";
     } catch (failure) {
       batch.flush();
+      if (started !== era) return "stopped";
       const stopped = controller.signal.aborted;
       const notice = stopped ? text.stopped : readableFailure(failure, text.failed);
       updateMessage(conversationId, messageId, (message) => settleAnswer(message, stopped ? "stopped" : "error", notice));
@@ -308,10 +382,24 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const question = input.trim();
     if (!question || question.length > maxQuestionLength || state.busy || state.messagesStatus === "loading") return;
     if (!session) return setError(text.signIn);
-    const current = activeConversation(state);
-    if (current?.type === "group") return;
-    if ((current?.messages.length ?? 0) >= fullChatLength) return setError(text.full);
+    const open = activeConversation(state);
+    if (open?.type === "group") return;
+    if ((open?.messages.length ?? 0) >= fullChatLength) return setError(text.full);
+    const started = era;
+    let endCopy: (() => void) | undefined;
+    if (open && isOnlyHere(open)) {
+      let stopped = false;
+      endCopy = beginWork(`copy-${open.id}`, () => { stopped = true; });
+      const copied = await copyToAccount(open.id);
+      if (started !== era) return;
+      if (stopped || !copied || state.activeId !== open.id) {
+        endCopy();
+        if (!stopped && !copied) setError(text.notSent);
+        return;
+      }
+    }
     const { token } = session;
+    const current = activeConversation(state);
     const id = state.activeId ?? newId();
     const draftKey = state.activeId ?? newCaseKey;
     const includeWeb = state.includeWeb && state.webAvailable;
@@ -322,13 +410,14 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       ...current, id, title: current?.title ?? question.slice(0, 60).trim(), updatedAt: now(), messages: [...(current?.messages ?? []), user, answer]
     };
     chosen = true;
+    webChosen = false;
     if (state.messagesStatus === "ready") loaded.add(id);
     if (!current) startedListeners.forEach((notify) => notify(id));
     set({
       conversations: newestFirst([sent, ...state.conversations.filter((item) => item.id !== id)]),
       activeId: id, error: "", messagesStatus: "ready", drafts: { ...state.drafts, [draftKey]: "" }, endRequests: state.endRequests + 1
     });
-    const outcome = await streamAnswer({
+    const answering = streamAnswer({
       conversationId: id,
       messageId: answer.id,
       request: (signal) => apiFetch(apiUrl("chat"), {
@@ -338,6 +427,11 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
         signal
       })
     });
+    // The answer has marked the app busy by now, so the composer does not open in between.
+    endCopy?.();
+    const outcome = await answering;
+    if (started !== era) return;
+    if (outcome === "complete") stored.add(id);
     if (outcome === "unauthorized") set({ drafts: { ...state.drafts, [id]: question } });
   }
 
@@ -345,6 +439,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const id = state.activeId;
     const target = find(id)?.messages.find((message) => message.id === messageId);
     if (!id || !target || !session) return;
+    const started = era;
     updateMessage(id, messageId, (message) => ({ ...message, feedback: value, feedbackReason: value === message.feedback ? reason ?? message.feedbackReason : reason }));
     try {
       const response = await apiFetch(apiUrl("feedback"), {
@@ -356,6 +451,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       const data: unknown = await response.json().catch(() => null);
       throw new Error(typeof data === "object" && data && "error" in data && typeof data.error === "string" ? data.error : text.feedback);
     } catch (failure) {
+      if (started !== era) return;
       updateMessage(id, messageId, (message) => ({ ...message, feedback: target.feedback, feedbackReason: target.feedbackReason }));
       setError(readableFailure(failure, text.feedback));
     }
@@ -363,8 +459,10 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
 
   // Adds a chat the server just created or joined. `messagesLoaded` is true when it is known to be empty.
   function upsertConversation(conversation: Conversation, messagesLoaded = false): void {
-    if (messagesLoaded) loaded.add(conversation.id);
-    else loaded.delete(conversation.id);
+    if (messagesLoaded) {
+      loaded.add(conversation.id);
+      stored.add(conversation.id);
+    } else loaded.delete(conversation.id);
     set({ conversations: newestFirst([conversation, ...state.conversations.filter((item) => item.id !== conversation.id)]) });
   }
 
@@ -381,8 +479,9 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const next = cleanConversationTitle(title);
     const previous = find(id)?.title;
     if (!next || !previous || next === previous) return;
+    const started = era;
     updateConversation(id, (item) => ({ ...item, title: next }));
-    if (!state.cloudAvailable || !session || await renameCloudConversation(session.token, id, next)) return;
+    if (!state.cloudAvailable || !session || await renameCloudConversation(session.token, id, next) || started !== era) return;
     updateConversation(id, (item) => (item.title === next ? { ...item, title: previous } : item));
     setError(text.rename);
   }
@@ -392,32 +491,100 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!removed) return;
     const onServer = !state.pendingImport.some((item) => item.id === id);
     chosen = true;
+    const started = era;
     dropConversation(id);
-    if (!onServer || !state.cloudAvailable || !session || await deleteCloudConversation(session.token, id)) return;
-    set({ conversations: newestFirst([removed, ...state.conversations]) });
+    if (!onServer || !state.cloudAvailable || !session || await deleteCloudConversation(session.token, id) || started !== era) return;
+    set({ conversations: newestFirst([removed, ...state.conversations.filter((item) => item.id !== id)]) });
     setError(text.remove);
   }
 
-  // Deletes every listed chat from the account and this phone. For a study group that means leaving it, as on the web.
+  // Deletes every chat of the account, not only the ones kept here. For a study group that means leaving it, as on the web.
   async function clearHistory(): Promise<void> {
-    const ids = state.conversations.map((item) => item.id);
+    const before = state.conversations;
+    const onlyHere = new Set(state.pendingImport.map((item) => item.id));
+    const forget = (items: Conversation[]) => items.forEach(({ id }) => removedListeners.forEach((notify) => notify(id)));
     writable = true;
     chosen = true;
+    cancelLoading();
+    // A list requested earlier would bring the chats back.
+    cancelSync();
     loaded.clear();
     set({ conversations: [], pendingImport: [], storageError: "" });
     show(null);
     saveNow();
-    ids.forEach((id) => removedListeners.forEach((notify) => notify(id)));
-    const token = session?.token;
-    if (token && state.cloudAvailable) await Promise.all(ids.map((id) => deleteCloudConversation(token, id)));
+    if (!session || !state.cloudAvailable) return forget(before);
+
+    const started = era;
+    const { token } = session;
+    let stopped = false;
+    let done = false;
+    let left = before.filter((item) => !onlyHere.has(item.id));
+    // Marks the app busy, so a question asked meanwhile cannot start a chat that would be deleted too.
+    const end = beginWork("clear-history", () => { stopped = true; });
+    for (let round = 0; round < maxClearRounds && !stopped; round += 1) {
+      const result = await fetchCloudConversations(token);
+      if (started !== era) return;
+      if (!result?.available) break;
+      left = result.conversations.map((item) => fromSummary(item, before.find(({ id }) => id === item.id)?.messages));
+      done = left.length === 0;
+      if (done) break;
+      const deleted = new Set<string>();
+      await forEachLimited(left, async ({ id }) => {
+        if (!stopped && await deleteCloudConversation(token, id)) deleted.add(id);
+      });
+      if (started !== era) return;
+      left = left.filter((item) => !deleted.has(item.id));
+      if (!deleted.size) break;
+    }
+    end();
+    const kept = new Set(left.map((item) => item.id));
+    forget(before.filter((item) => !kept.has(item.id)));
+    if (!done) set({ conversations: newestFirst(left), error: text.clear });
   }
 
+  const isOnlyHere = (chat: Conversation) => chat.type !== "group" && chat.messages.length > 0 && !stored.has(chat.id);
+
+  // The first question creates its chat on the server. If the chat has earlier messages that exist only here, they must be
+  // copied first: the server skips a later import, and its shorter copy would replace this one. Resolves to whether the
+  // chat can be added to.
+  async function copyToAccount(id: string): Promise<boolean> {
+    const chat = find(id);
+    if (!chat || !isOnlyHere(chat)) return true;
+    if (!session) return false;
+    const started = era;
+    const { token } = session;
+    if (!state.cloudAvailable) {
+      const result = await fetchCloudConversations(token);
+      if (started !== era || !result) return false;
+      if (!result.available) return true;
+    }
+    return importChat(token, chat);
+  }
+
+  async function importChat(token: string, chat: Conversation): Promise<boolean> {
+    const started = era;
+    const result = await importLocalConversations(token, [chat]);
+    if (started !== era || !result) return false;
+    // The server only counts what it imported. It also skips chats it already has, and those are safe.
+    if (!result.imported && !await fetchConversationMessages(token, chat.id, { limit: 1 })) return false;
+    if (started !== era) return false;
+    stored.add(chat.id);
+    loaded.add(chat.id);
+    set({ pendingImport: state.pendingImport.filter((item) => item.id !== chat.id) });
+    return true;
+  }
+
+  // One request per chat, because the server's reply does not say which chats it skipped.
   async function importLocalChats(): Promise<void> {
-    const waiting = state.pendingImport;
-    if (!session || !waiting.length) return;
-    if (!await importLocalConversations(session.token, waiting)) return setError(text.import);
-    waiting.forEach((item) => loaded.add(item.id));
-    set({ pendingImport: [] });
+    if (!session || !state.pendingImport.length) return;
+    const started = era;
+    const { token } = session;
+    let failed = false;
+    await forEachLimited(state.pendingImport, async ({ id }) => {
+      const waiting = state.pendingImport.find((item) => item.id === id);
+      if (started === era && waiting && !await importChat(token, find(id) ?? waiting)) failed = true;
+    });
+    if (failed && started === era) setError(text.import);
   }
 
   function forgetDeletedCases(ids: string[]): void {
@@ -438,8 +605,8 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     onStarted: (listener: (id: string) => void) => subscribeTo(startedListeners, listener),
     onRemoved: (listener: (id: string) => void) => subscribeTo(removedListeners, listener),
     setSession, refresh, reset, saveNow,
-    openConversation, newCase, renameConversation, deleteConversation, clearHistory, importLocalChats,
-    setDraft, insertText, setIncludeWeb: (includeWeb: boolean) => set({ includeWeb }), setError, send, stop, sendFeedback,
+    openConversation, newCase, renameConversation, deleteConversation, clearHistory, importLocalChats, copyToAccount,
+    setDraft, insertText, setIncludeWeb, setError, send, stop, sendFeedback,
     streamAnswer, beginWork, upsertConversation, dropConversation, updateConversation, updateMessages, forgetDeletedCases,
     reveal: (id: string) => set({ reveal: { id } }),
     showEnd: () => set({ endRequests: state.endRequests + 1 })
