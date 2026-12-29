@@ -36,7 +36,7 @@ jobs:
         github.event.pull_request.head.repo.full_name == github.repository
       )
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     outputs:
@@ -45,8 +45,9 @@ jobs:
     env:
       ANDROID_VERSION_CODE: ${{ github.run_number }}
       ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || 'pluto-release' }}
-      NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
-      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+      # The web app's repository variables, under the names that Expo puts into the JavaScript bundle.
+      EXPO_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -67,15 +68,15 @@ jobs:
           }
           require ANDROID_KEYSTORE_BASE64 "Add the repository secret with this name."
           require ANDROID_KEYSTORE_PASSWORD "Add the repository secret with this name."
-          require NEXT_PUBLIC_API_BASE_URL "Set the repository variable NEXT_PUBLIC_API_BASE_URL."
-          require NEXT_PUBLIC_GOOGLE_CLIENT_ID "Set the repository variable NEXT_PUBLIC_GOOGLE_CLIENT_ID."
+          require EXPO_PUBLIC_API_BASE_URL "Set the repository variable NEXT_PUBLIC_API_BASE_URL."
+          require EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID "Set the repository variable NEXT_PUBLIC_GOOGLE_CLIENT_ID."
           api_origin_pattern='^https://[^/[:space:]]+/?$'
-          if [ -n "${NEXT_PUBLIC_API_BASE_URL:-}" ] && [[ ! "$NEXT_PUBLIC_API_BASE_URL" =~ $api_origin_pattern ]]; then
-            echo "::error title=Invalid API address::NEXT_PUBLIC_API_BASE_URL must be an https origin with no path, for example https://api.example.com."
+          if [ -n "${EXPO_PUBLIC_API_BASE_URL:-}" ] && [[ ! "$EXPO_PUBLIC_API_BASE_URL" =~ $api_origin_pattern ]]; then
+            echo "::error title=Invalid API address::The repository variable NEXT_PUBLIC_API_BASE_URL must be an https origin with no path, for example https://api.example.com."
             failed=1
           fi
-          if [ -n "${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}" ] && [[ "$NEXT_PUBLIC_GOOGLE_CLIENT_ID" != *.apps.googleusercontent.com ]]; then
-            echo "::error title=Invalid Google client ID::NEXT_PUBLIC_GOOGLE_CLIENT_ID must be a Google OAuth Web client ID ending in .apps.googleusercontent.com."
+          if [ -n "${EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID:-}" ] && [[ "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID" != *.apps.googleusercontent.com ]]; then
+            echo "::error title=Invalid Google client ID::The repository variable NEXT_PUBLIC_GOOGLE_CLIENT_ID must be a Google OAuth Web client ID ending in .apps.googleusercontent.com."
             failed=1
           fi
           if [ "$failed" -ne 0 ]; then
@@ -133,20 +134,20 @@ jobs:
           fi
           echo "Release keystore decoded and verified."
 
-      - name: Build static web app
-        run: bun run build
-
-      - name: Prepare Capacitor Android project
-        run: bun run --filter @pluto/mobile android:prepare -- --clean
+      - name: Generate Android project
+        run: bun run --filter @pluto/mobile prebuild:android
 
       - name: Build release APK
         working-directory: apps/frontend/mobile/android
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NODE_ENV: production
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          # Current phones use arm64-v8a. The smoke test runs this same APK on an x86_64 emulator. The verify step below
+          # fails if the APK holds anything else.
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
 
       - name: Name and verify APK
         id: package
@@ -173,6 +174,30 @@ jobs:
             echo "::error::Unexpected APK package metadata: $badging (expected com.medeula.app versionCode ${GITHUB_RUN_NUMBER})."
             exit 1
           fi
+
+          native_abis="$(unzip -Z1 "$RUNNER_TEMP/apk/$apk_name" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
+          if [ "$native_abis" != "arm64-v8a,x86_64" ]; then
+            echo "::error::The APK has native libraries for '${native_abis:-none}'. Expected arm64-v8a,x86_64."
+            exit 1
+          fi
+
+          # The JavaScript must hold this build's settings and nothing from the demo app, whose test sign-in needs no account.
+          bundle="$RUNNER_TEMP/index.android.bundle"
+          unzip -p "$RUNNER_TEMP/apk/$apk_name" assets/index.android.bundle > "$bundle"
+          for expected in "$EXPO_PUBLIC_API_BASE_URL" "$EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID"; do
+            if ! grep -qaF -- "$expected" "$bundle"; then
+              echo "::error::The app bundle does not contain $expected."
+              exit 1
+            fi
+          done
+          for forbidden in pluto-test-sig medeula.test localhost:7071; do
+            if grep -qaF -- "$forbidden" "$bundle"; then
+              echo "::error::The app bundle contains demo code ($forbidden)."
+              exit 1
+            fi
+          done
+          rm -f "$bundle"
+          echo "The app bundle has the release settings and no demo code."
 
           # The APK must be signed with the pinned release key. A debug-signed or unsigned APK fails here.
           expected_release_sha256="d91ae912595a923799aedcd9eb3088903743386723a7316456e9d5d41614570e"
