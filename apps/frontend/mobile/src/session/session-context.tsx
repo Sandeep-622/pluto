@@ -73,7 +73,7 @@ export function useSession(): SessionValue {
   return value;
 }
 
-// Message to show on the sign-in screen when the last session ended on its own, otherwise null.
+// Message to show on the sign-in screen when the last session ended on its own or could not end cleanly, otherwise null.
 export function useSessionNotice(): string | null {
   return useContext(SessionNoticeContext);
 }
