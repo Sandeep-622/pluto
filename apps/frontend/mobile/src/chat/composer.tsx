@@ -61,6 +61,7 @@ export function Composer({ busy, includeWeb, onIncludeWebChange, onSend, onStop,
           selectionColor={colors.accent}
           cursorColor={colors.accent}
           keyboardAppearance={scheme}
+          testID="composer-input"
           accessibilityLabel="Your medical book question"
           style={[styles.input, { color: colors.ink }]}
         />

@@ -86,7 +86,7 @@ const expo: ExpoConfig = {
       }
     ],
     ...googleSignIn,
-    "expo-secure-store",
+    ["expo-secure-store", { faceIDPermission: false }],
     "expo-sqlite",
     "expo-document-picker",
     "expo-image",

@@ -1,4 +1,4 @@
-import type { TextStyle } from "react-native";
+import { Platform, type TextStyle } from "react-native";
 
 // Each weight is its own embedded font file, so styles pick a family and never set fontWeight.
 export const fonts = {
@@ -17,10 +17,17 @@ export const fonts = {
 
 export type FontName = keyof typeof fonts;
 
+// iOS treats a font file's name as its family and picks an upright face unless told otherwise. Android looks for a
+// separate "_italic" file when fontStyle is set, so it must not get one.
+export function fontFace(font: FontName): TextStyle {
+  if (Platform.OS !== "ios") return { fontFamily: fonts[font] };
+  return { fontFamily: fonts[font], fontStyle: fonts[font].endsWith("Italic") ? "italic" : "normal" };
+}
+
 // Turns CSS-style values into React Native's: line height as a multiple and letter spacing in em.
 export function textStyle(font: FontName, fontSize: number, lineHeight = 1.5, letterSpacingEm = 0): TextStyle {
   return {
-    fontFamily: fonts[font],
+    ...fontFace(font),
     fontSize,
     lineHeight: Math.round(fontSize * lineHeight * 100) / 100,
     letterSpacing: fontSize * letterSpacingEm,

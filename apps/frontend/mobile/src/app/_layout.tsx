@@ -46,7 +46,10 @@ function AppNavigator() {
   return (
     <>
       <StatusBar style={statusBarStyle} />
-      <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
+      {/* On iOS the visible screen decides the status bar style, so the StatusBar component alone is not enough. */}
+      <Stack
+        screenOptions={{ headerShown: false, animation: "fade", statusBarStyle, contentStyle: { backgroundColor: colors.canvas } }}
+      >
         <Stack.Protected guard={stage === "chat"}>
           <Stack.Screen name="index" />
         </Stack.Protected>

@@ -1,5 +1,5 @@
 import { Text, type TextProps } from "react-native";
-import { fonts, textVariants, useTheme, type FontName, type TextVariant, type ThemeColors } from "@/theme";
+import { fontFace, textVariants, useTheme, type FontName, type TextVariant, type ThemeColors } from "@/theme";
 
 export type TextTone = "default" | "soft" | "copy" | "muted" | "faint" | "accent" | "onAccent" | "danger";
 
@@ -26,7 +26,7 @@ export function AppText({ variant = "body", tone = "default", font, style, ...re
   return (
     <Text
       maxFontSizeMultiplier={1.4}
-      style={[textVariants[variant], { color: colors[toneColors[tone]] }, style, font && { fontFamily: fonts[font] }]}
+      style={[textVariants[variant], { color: colors[toneColors[tone]] }, style, font && fontFace(font)]}
       {...rest}
     />
   );
