@@ -1,19 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { createObservable, useObservable } from "./observable";
 
-let open = false;
-const listeners = new Set<() => void>();
+const open = createObservable(false);
 
-function setOpen(next: boolean): void {
-  open = next;
-  listeners.forEach((notify) => notify());
-}
-
-export const openCreateGroup = () => setOpen(true);
-export const closeCreateGroup = () => setOpen(false);
-
-export function useCreateGroupOpen(): boolean {
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => void listeners.delete(listener);
-  }, () => open);
-}
+export const openCreateGroup = () => open.set(true);
+export const closeCreateGroup = () => open.set(false);
+export const useCreateGroupOpen = () => useObservable(open, (value) => value);
