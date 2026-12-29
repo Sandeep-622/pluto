@@ -1,23 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { resolveTheme, THEME_STORAGE_KEY, themeOf, type ResolvedTheme, type ThemePreference } from "@pluto/shared/theme";
 
-export type ThemePreference = "light" | "dark" | "system";
-export type ResolvedTheme = "light" | "dark";
+export { resolveTheme, THEME_STORAGE_KEY, themeOf, type ResolvedTheme, type ThemePreference };
 
-export const THEME_STORAGE_KEY = "pluto-theme-v1";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const listeners = new Set<() => void>();
 
 export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(THEME_STORAGE_KEY)});var d=t==="dark"||(t!=="light"&&matchMedia(${JSON.stringify(DARK_QUERY)}).matches);document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();`;
-
-export function themeOf(value: unknown): ThemePreference {
-  return value === "light" || value === "dark" || value === "system" ? value : "system";
-}
-
-export function resolveTheme(preference: ThemePreference, prefersDark: boolean): ResolvedTheme {
-  return preference === "dark" || (preference === "system" && prefersDark) ? "dark" : "light";
-}
 
 function readStoredPreference(): ThemePreference {
   try {
