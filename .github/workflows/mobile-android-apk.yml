@@ -144,10 +144,14 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           NODE_ENV: production
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          # Current phones use arm64-v8a. The smoke test runs this same APK on an x86_64 emulator. The verify step below
-          # fails if the APK holds anything else.
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+          # Phones need arm64-v8a and the smoke test's emulator needs x86_64. One APK for both would be 29 MB larger, so the
+          # same code is packaged twice. The verify step fails if anything but the native libraries differs.
+          for abi in x86_64 arm64-v8a; do
+            ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$abi"
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-$abi.apk"
+          done
 
       - name: Name and verify APK
         id: package
@@ -155,14 +159,10 @@ jobs:
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           set -euo pipefail
-          built="$GITHUB_WORKSPACE/apps/frontend/mobile/android/app/build/outputs/apk/release/app-release.apk"
-          if [ ! -s "$built" ]; then
-            echo "::error::Gradle did not produce app-release.apk."
-            exit 1
-          fi
           apk_name="medeula-android-${VERSION_NAME}-${GITHUB_RUN_NUMBER}.apk"
-          mkdir -p "$RUNNER_TEMP/apk"
-          cp "$built" "$RUNNER_TEMP/apk/$apk_name"
+          mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/apk-emulator"
+          cp "$RUNNER_TEMP/app-arm64-v8a.apk" "$RUNNER_TEMP/apk/$apk_name"
+          cp "$RUNNER_TEMP/app-x86_64.apk" "$RUNNER_TEMP/apk-emulator/$apk_name"
           echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
 
           # Verify package ID and versionCode in the built APK.
@@ -176,8 +176,17 @@ jobs:
           fi
 
           native_abis="$(unzip -Z1 "$RUNNER_TEMP/apk/$apk_name" | awk -F/ '$1 == "lib" { print $2 }' | sort -u | paste -sd, -)"
-          if [ "$native_abis" != "arm64-v8a,x86_64" ]; then
-            echo "::error::The APK has native libraries for '${native_abis:-none}'. Expected arm64-v8a,x86_64."
+          if [ "$native_abis" != "arm64-v8a" ]; then
+            echo "::error::The APK has native libraries for '${native_abis:-none}'. Expected only arm64-v8a."
+            exit 1
+          fi
+
+          # The smoke test runs the emulator APK, so apart from native libraries it must hold the same files.
+          checksums() { unzip -v "$1" | awk 'NF == 8 && $8 !~ /^(lib|META-INF)\// { print $7, $8 }' | sort; }
+          checksums "$RUNNER_TEMP/apk/$apk_name" > "$RUNNER_TEMP/phone-files.txt"
+          checksums "$RUNNER_TEMP/apk-emulator/$apk_name" > "$RUNNER_TEMP/emulator-files.txt"
+          if ! grep -q ' classes.dex$' "$RUNNER_TEMP/phone-files.txt" || ! diff "$RUNNER_TEMP/phone-files.txt" "$RUNNER_TEMP/emulator-files.txt"; then
+            echo "::error::The phone and emulator APKs do not hold the same app."
             exit 1
           fi
 
@@ -229,6 +238,15 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+      - name: Upload the emulator APK for the smoke test
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: medeula-android-apk-emulator
+          path: ${{ runner.temp }}/apk-emulator/*.apk
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
       - name: Remove decoded keystore
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
@@ -254,7 +272,7 @@ jobs:
       - name: Download APK artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: medeula-android-apk
+          name: medeula-android-apk-emulator
           path: ${{ runner.temp }}/apk
 
       - name: Enable KVM for Android emulator

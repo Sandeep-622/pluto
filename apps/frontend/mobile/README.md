@@ -92,9 +92,9 @@ Credential Manager cannot renew from a timer: [Google's migration guide](https:/
 - **On `main`:** a change under `apps/frontend` or `packages/shared` also publishes a GitHub prerelease.
 - **Official release:** push a `mobile-v<version>` tag that matches `package.json`. To publish a prerelease by hand, run the workflow with `publish` checked.
 
-Before the upload it checks the app ID, version code, signing key, processor types, and that the JavaScript has the release settings and no demo code. It then installs the same APK on an Android 15 emulator and runs `scripts/smoke-test-apk.mjs`, which signs in as far as a phone without a Google account can. You can run that script against any emulator that has no account; it reinstalls `com.medeula.app`.
+Before the upload it checks the app ID, version code, signing key, processor type, and that the JavaScript has the release settings and no demo code.
 
-The APK holds `arm64-v8a` for phones and `x86_64` for that emulator. Old 32-bit phones cannot install it.
+The APK is for 64-bit ARM phones (`arm64-v8a`). Old 32-bit phones cannot install it. GitHub's emulator has an x86_64 processor, so the workflow packages the same code a second time for it, checks that only the native libraries differ, and runs `scripts/smoke-test-apk.mjs` there on Android 15. The script goes as far as a phone without a Google account can: the sign-in screen, dark mode, Google's sign-in, and the message after leaving it. You can run it against any emulator that has no account; it reinstalls `com.medeula.app`.
 
 The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the optional `ANDROID_KEY_ALIAS`, and the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
 
