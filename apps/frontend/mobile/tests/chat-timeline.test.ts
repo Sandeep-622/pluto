@@ -16,6 +16,12 @@ describe("buildTimeline", () => {
   it("puts a calculator at the end when its message is gone", () => {
     expect(ids([message("m1")], [calculator("c1", "deleted")])).toEqual(["m1", "c1"]);
   });
+
+  it("leaves out calculators that were saved in a broken form", () => {
+    const good = calculator("c1", "m1");
+    const broken: unknown[] = [null, "text", 7, [], {}, { ...good, id: 5 }, { ...good, toolId: undefined }, { ...good, state: null }, { ...good, state: { weight: 70 } }, { ...good, afterId: undefined }, { ...good, result: {} }];
+    expect(ids([message("m1")], [...broken, good] as CalcItem[])).toEqual(["m1", "c1"]);
+  });
 });
 
 describe("nextFollowing", () => {
