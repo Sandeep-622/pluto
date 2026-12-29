@@ -18,7 +18,7 @@ The two apps install side by side. A `name.demo.ts` file replaces `name.ts` in t
 
 Use Node 24 and Bun 1.4.0, then run `bun install` from the repository root. Android builds need the Android SDK (`ANDROID_HOME`) and Java 21. iPhone builds need Xcode and CocoaPods.
 
-For the real app, copy `.env.example` to `.env` and fill in the public values. The demo app needs no `.env`.
+For the real app, copy `.env.example` to `.env` and fill in the public values. Its API and web addresses must be HTTPS, or the build stops. The demo app needs no `.env`.
 
 Google sign-in is a native module, so Expo Go cannot run this app.
 
@@ -118,6 +118,6 @@ The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_
 | `src/tools`, `src/documents`, `src/groups` | Calculators, document upload and study groups |
 | `src/session`, `src/auth`, `src/profile` | Session storage and renewal, sign-in, and the profile check |
 | `modules/google-credentials` | Android module for Google's sign-in sheet |
-| `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore` |
+| `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore`. |
 | `src/demo` | The demo app's API address, sample people and test sign-in |
 | `tests` | Unit tests, run by `bun run test` from the root. Test files cannot import modules that use `@/` paths or React Native |
