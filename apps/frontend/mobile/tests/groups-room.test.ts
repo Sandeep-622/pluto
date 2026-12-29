@@ -4,6 +4,7 @@ import type { ChatEvent, CloudMessage, RoomRealtimeEvent } from "@pluto/shared/c
 import type { Conversation } from "@pluto/shared/history";
 import { activeDraft, activeMessages } from "../src/conversations/state";
 import { createConversationStore } from "../src/conversations/store";
+import { createAccount } from "../src/groups/account";
 import { createCalcSaves, saveDelayMs } from "../src/groups/calc-saves";
 import { createRoomLive } from "../src/groups/room-live";
 import { createRoomSender } from "../src/groups/room-send";
@@ -55,9 +56,11 @@ async function openRoom() {
   store.setSession({ token, email: "doc@example.com" });
   await settle();
   const onMembersChanged = vi.fn();
-  const live = createRoomLive({ store, token: () => token, onMembersChanged });
-  const sender = createRoomSender({ store, live, account: () => ({ token, name: "Doc" }), newId: () => `sent-${++next}`, sessionId: () => "session-1" });
-  const saves = createCalcSaves({ token: () => token, onSaved: live.add, onError: (_id, error) => store.setError(error) });
+  const account = createAccount();
+  account.set({ email: "doc@example.com", token, name: "Doc" });
+  const live = createRoomLive({ store, account, onMembersChanged });
+  const sender = createRoomSender({ store, live, account, newId: () => `sent-${++next}`, sessionId: () => "session-1" });
+  const saves = createCalcSaves({ account, onSaved: live.add, onError: (_id, error) => store.setError(error) });
   live.open(room);
   await settle();
   const texts = () => activeMessages(store.getState()).map((message) => message.id);

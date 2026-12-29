@@ -1,6 +1,8 @@
 import { createObservable } from "./observable";
 
-type KeyValueStore = { get: (key: string) => string | null; set: (key: string, value: string) => boolean; remove: (key: string) => void };
+export type KeyValueStore = { get: (key: string) => string | null; set: (key: string, value: string) => boolean; remove: (key: string) => void };
+
+type Invite = { code: string; at: number; owner: string | null };
 
 const pendingKey = "pending-join-code";
 // Long enough to sign in and answer the profile questions. An older link is not followed by surprise.
@@ -14,29 +16,50 @@ export function joinCodeFrom(path: string): string | null {
 
 /*
  * An invite that waits until this person is signed in and their chats have loaded. It is kept on the phone, because the
- * system can close the app while the sign-in window is open.
+ * system can close the app while the sign-in window is open. An invite opened while signed out belongs to the first
+ * person who signs in; one opened while signed in belongs to that person.
  */
-export function createPendingJoin(storage: KeyValueStore, now: () => number = Date.now) {
-  function read(): string | null {
+export function createPendingJoin(storage: KeyValueStore, signedInEmail: () => string | null, now: () => number = () => Date.now()) {
+  const isFresh = ({ at }: Invite) => Math.abs(now() - at) < keptForMs;
+
+  function read(): Invite | null {
     try {
-      const saved = JSON.parse(storage.get(pendingKey) ?? "null") as { code?: unknown; at?: unknown } | null;
-      const fresh = typeof saved?.at === "number" && Math.abs(now() - saved.at) < keptForMs;
-      return fresh && typeof saved?.code === "string" ? saved.code : null;
+      const saved = JSON.parse(storage.get(pendingKey) ?? "null") as Partial<Invite> | null;
+      if (typeof saved?.code !== "string" || typeof saved.at !== "number") return null;
+      return { code: saved.code, at: saved.at, owner: typeof saved.owner === "string" ? saved.owner : null };
     } catch {
       return null;
     }
   }
 
-  const code = createObservable(read());
+  const saved = read();
+  let invite = saved && isFresh(saved) ? saved : null;
+  const code = createObservable(invite?.code ?? null);
+
+  function set(next: Invite | null): void {
+    invite = next;
+    if (next) storage.set(pendingKey, JSON.stringify(next));
+    else storage.remove(pendingKey);
+    code.set(next?.code ?? null);
+  }
+
   return {
     code,
-    keep(next: string): void {
-      storage.set(pendingKey, JSON.stringify({ code: next, at: now() }));
-      code.set(next);
+    keep: (next: string) => set({ code: next, at: now(), owner: signedInEmail() }),
+    clear: () => set(null),
+    // The code to join with now, or null when it is too old or someone else's.
+    codeFor(email: string): string | null {
+      if (invite && (!isFresh(invite) || (invite.owner !== null && invite.owner !== email))) set(null);
+      return invite?.code ?? null;
     },
-    clear(): void {
-      storage.remove(pendingKey);
-      code.set(null);
+    // Call when someone signs in.
+    claim(email: string): void {
+      if (!invite || invite.owner === email) return;
+      set(invite.owner === null ? { ...invite, owner: email } : null);
+    },
+    // Call on sign-out.
+    dropClaimed(): void {
+      if (invite && invite.owner !== null) set(null);
     }
   };
 }

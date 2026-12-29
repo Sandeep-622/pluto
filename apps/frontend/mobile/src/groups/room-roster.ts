@@ -1,6 +1,7 @@
 import { createRoomInvite, fetchRoomBlocks, fetchRoomMembers, leaveRoom, removeRoomMember, unblockRoomMember } from "@pluto/shared/chats-api";
 import type { RoomBlock, RoomMember } from "@pluto/shared/contract";
 import type { ConversationStore } from "../conversations/store";
+import type { Account } from "./account";
 import { createObservable } from "./observable";
 
 const copiedForMs = 2500;
@@ -22,7 +23,7 @@ export type Roster = {
 
 type RosterOptions = {
   store: ConversationStore;
-  token: () => string | null;
+  account: Account;
   // The public address of the web app, or undefined when the build has none.
   webOrigin: string | undefined;
   copy: (text: string) => Promise<unknown>;
@@ -37,7 +38,7 @@ export const canRemoveMember = (viewerIsOwner: boolean, member: RoomMember) => v
 export const inviteLink = (webOrigin: string, code: string) => `${webOrigin}/join?code=${encodeURIComponent(code)}`;
 
 // Who is in the open study group, and what the members panel does.
-export function createRoster({ store, token, webOrigin, copy, checkAccess }: RosterOptions) {
+export function createRoster({ store, account, webOrigin, copy, checkAccess }: RosterOptions) {
   const roster = createObservable<Roster>(empty);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const patch = (next: Partial<Roster>) => roster.set({ ...roster.get(), ...next });
@@ -53,18 +54,21 @@ export function createRoster({ store, token, webOrigin, copy, checkAccess }: Ros
   }
 
   async function load(roomId: string): Promise<void> {
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!accessToken) return;
     const members = await fetchRoomMembers(accessToken, roomId);
+    if (!here()) return;
     if (members) setMembers(roomId, members);
     else await checkAccess(roomId);
   }
 
   async function loadBlocks(roomId: string): Promise<void> {
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!accessToken || !isOwner(roomId)) return;
     const blocks = await fetchRoomBlocks(accessToken, roomId);
-    if (blocks) patchRoom(roomId, { blocks });
+    if (blocks && here()) patchRoom(roomId, { blocks });
   }
 
   function open(roomId: string): void {
@@ -84,10 +88,12 @@ export function createRoster({ store, token, webOrigin, copy, checkAccess }: Ros
 
   async function removeMember(member: RoomMember): Promise<void> {
     const { roomId, busyUserId } = roster.get();
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!roomId || !accessToken || busyUserId || !canRemoveMember(isOwner(roomId), member)) return;
     patch({ busyUserId: member.userId, notice: "", error: "" });
     const result = await removeRoomMember(accessToken, roomId, member.userId);
+    if (!here()) return;
     patchRoom(roomId, { busyUserId: null });
     if (!result.ok) {
       patchRoom(roomId, { error: result.error });
@@ -104,10 +110,12 @@ export function createRoster({ store, token, webOrigin, copy, checkAccess }: Ros
 
   async function unblock({ userId, displayName }: RoomBlock): Promise<void> {
     const { roomId, busyUserId } = roster.get();
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!roomId || !accessToken || busyUserId || !isOwner(roomId)) return;
     patch({ busyUserId: userId, notice: "", error: "" });
     const result = await unblockRoomMember(accessToken, roomId, userId);
+    if (!here()) return;
     patchRoom(roomId, { busyUserId: null });
     if (!result.ok) return patchRoom(roomId, { error: result.error });
     patchRoom(roomId, { blocks: roster.get().blocks.filter((item) => item.userId !== userId), notice: `${displayName} can join with an invite link again.` });
@@ -115,18 +123,21 @@ export function createRoster({ store, token, webOrigin, copy, checkAccess }: Ros
 
   // Resolves to whether the link is on the clipboard.
   async function copyInvite(roomId: string): Promise<boolean> {
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!accessToken) return false;
     if (!webOrigin) {
       store.setError("Invite links are not set up in this version of the app.");
       return false;
     }
     const invite = await createRoomInvite(accessToken, roomId);
+    if (!here()) return false;
     if (!invite) {
       store.setError("Could not generate an invite link.");
       return false;
     }
     await copy(inviteLink(webOrigin, invite.code));
+    if (!here()) return false;
     clearTimeout(copiedTimer);
     patch({ copiedId: roomId });
     copiedTimer = setTimeout(() => patch({ copiedId: null }), copiedForMs);
@@ -135,11 +146,19 @@ export function createRoster({ store, token, webOrigin, copy, checkAccess }: Ros
 
   // Ask the person first.
   async function leave(roomId: string): Promise<void> {
-    const accessToken = token();
+    const accessToken = account.token();
+    const here = account.stay();
     if (!accessToken) return;
-    if (await leaveRoom(accessToken, roomId)) store.dropConversation(roomId);
+    const left = await leaveRoom(accessToken, roomId);
+    if (!here()) return;
+    if (left) store.dropConversation(roomId);
     else store.setError("Could not leave this group.");
   }
 
-  return { roster, open, load, setPanelOpen, removeMember, unblock, copyInvite, leave, reset: () => roster.set(empty) };
+  function reset(): void {
+    clearTimeout(copiedTimer);
+    roster.set(empty);
+  }
+
+  return { roster, open, load, setPanelOpen, removeMember, unblock, copyInvite, leave, reset };
 }

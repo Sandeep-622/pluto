@@ -5,7 +5,7 @@ import type { Conversation } from "@pluto/shared/history";
 import { layout, radius, textStyle, useTheme } from "@/theme";
 import { AppText, Button, IconButton, useConfirm } from "@/ui";
 import { canRemoveMember } from "./room-roster";
-import { members as actions, useRoster } from "./runtime";
+import { members as actions, stay, useRoster } from "./runtime";
 import { TopPanel } from "./top-panel";
 import { useLeaveGroup } from "./use-leave-group";
 
@@ -36,13 +36,14 @@ export function GroupPanel({ conversation }: GroupProps) {
   if (!open) return null;
 
   async function remove(member: RoomMember) {
+    const here = stay();
     const agreed = await confirm({
       title: `Remove ${member.displayName} from this study group?`,
       message: "They lose access now and can rejoin only after you unblock them.",
       confirmLabel: "Remove",
       danger: true
     });
-    if (agreed) await actions.removeMember(member);
+    if (agreed && here()) await actions.removeMember(member);
   }
 
   return (

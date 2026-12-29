@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { createGroupRoom } from "@pluto/shared/chats-api";
 import { AppText, Button, IconButton, Notice, TextField } from "@/ui";
 import { closeCreateGroup, useCreateGroupOpen } from "./create-group-state";
 import { createGroup } from "./runtime";
@@ -22,8 +21,9 @@ function OpenForm() {
     if (!title || saving) return;
     setSaving(true);
     setError("");
-    const created = await createGroup((token) => createGroupRoom(token, title));
-    if (created) return closeCreateGroup();
+    const outcome = await createGroup(title);
+    if (outcome === "created") return closeCreateGroup();
+    if (outcome === "ended") return;
     setSaving(false);
     setError("Could not create study group. Please retry.");
   }

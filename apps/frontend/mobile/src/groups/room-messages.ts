@@ -60,20 +60,33 @@ export function mergePage(messages: Message[], page: Message[], recent: Readonly
 
 /*
  * The chat store loads a group by itself when it opens. That list can land after live events, so anything it turned back
- * is restored. `before` is the list as last seen here, and `live` the messages this phone heard about since connecting.
+ * is restored. `before` is the list as last seen here, `live` the messages this phone heard about since connecting, and
+ * `settled` those the server has given in full, so a copy that is still loading must be old.
  */
-export function restoreNewer(before: Message[], after: Message[], live: ReadonlySet<string>): Message[] {
+export function restoreNewer(before: Message[], after: Message[], live: ReadonlySet<string>, settled: ReadonlySet<string>): Message[] {
   const previous = byId(before);
   const present = byId(after);
   const next = after.map((message) => {
-    const known = live.has(message.id) ? previous.get(message.id) : undefined;
+    const known = live.has(message.id) || settled.has(message.id) ? previous.get(message.id) : undefined;
     return known && known !== message && isOlder(message, known) ? newest(known, message, null) : message;
   });
   const lost = before.filter((message) => live.has(message.id) && !present.has(message.id));
   return !lost.length && unchanged(next, after) ? after : inOrder([...next, ...lost]);
 }
 
+export type BotDone = Extract<RoomRealtimeEvent, { type: "bot.done" }>;
 export type MessageEvent = Exclude<RoomRealtimeEvent, { type: "members.changed" | "case.deleted" }>;
+
+// Ends the answers whose end came before the answer itself. Each ending is used once.
+export function applyEndings(messages: Message[], endings: Map<string, BotDone>, streamingId: string | null): Message[] {
+  if (!endings.size) return messages;
+  return messages.reduce((list, { id }) => {
+    const ending = endings.get(id);
+    if (!ending) return list;
+    endings.delete(id);
+    return applyRoomEvent(list, ending, streamingId);
+  }, messages);
+}
 
 export function applyRoomEvent(messages: Message[], event: MessageEvent, streamingId: string | null): Message[] {
   if (event.type === "message.created") return addMessage(messages, toLocalMessage(event.message), streamingId);
