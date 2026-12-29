@@ -1,62 +1,78 @@
-import { useCallback, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import Animated, { FadeOut } from "react-native-reanimated";
+import type { CalcItem } from "@pluto/shared/calculators/history";
+import { activeConversation, activeMessages, conversationStore, useConversations } from "@/conversations";
 import { DrawerContent } from "@/drawer/drawer-content";
 import { DrawerLayout } from "@/drawer/drawer-layout";
-import { DotGrid, KeyboardFrame, Screen } from "@/ui";
+import { AppText, Button, DotGrid, KeyboardFrame, Notice, Screen, Spinner, useMotion } from "@/ui";
 import { Composer } from "./composer";
 import { EmptyChatGreeting } from "./empty-chat";
 import { MessageList } from "./message-list";
 import { ParticleField } from "./particle-field";
+import { chatSlots } from "./slots";
+import { buildTimeline } from "./timeline";
 import { TopBar } from "./top-bar";
-import { useChat } from "./use-chat";
-import { useMessageFeedback } from "./use-feedback";
 
 const backdropFade = FadeOut.duration(1800);
+const noCalculators: CalcItem[] = [];
+const useCalculators = chatSlots.calculators?.useItems ?? (() => noCalculators);
 
 export function ChatScreen() {
-  const chat = useChat();
-  const sendFeedback = useMessageFeedback({ conversationId: chat.conversationId, updateMessage: chat.updateMessage });
+  const ready = useConversations((state) => state.ready);
+  const activeId = useConversations((state) => state.activeId);
+  const conversation = useConversations(activeConversation);
+  const messages = useConversations(activeMessages);
+  const status = useConversations((state) => state.messagesStatus);
+  const storageError = useConversations((state) => state.storageError);
+  const calculators = useCalculators(activeId);
+  const items = useMemo(() => buildTimeline(messages, calculators), [messages, calculators]);
+  const composerFocused = useRef(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
-  const empty = chat.messages.length === 0;
+  const exiting = useMotion(backdropFade);
 
-  function openDrawer() {
-    Keyboard.dismiss();
-    setDrawerOpen(true);
-  }
+  useEffect(() => {
+    const stops = [
+      conversationStore.onStarted((id) => chatSlots.calculators?.keepNewChatItems(id)),
+      conversationStore.onRemoved((id) => chatSlots.calculators?.deleteItems(id))
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, []);
 
-  function startNewChat() {
-    chat.startNewChat();
-    closeDrawer();
-  }
+  if (!ready) return null;
+  const empty = items.length === 0 && status === "ready";
+  const { GroupPanel, GroupWelcome } = chatSlots;
 
   return (
-    <DrawerLayout
-      open={drawerOpen}
-      onClose={closeDrawer}
-      drawer={<DrawerContent newChatSelected={empty} busy={chat.busy} onNewChat={startNewChat} />}
-    >
+    <DrawerLayout open={drawerOpen} onClose={() => setDrawerOpen(false)} drawer={<DrawerContent onClose={() => setDrawerOpen(false)} />}>
       {/* KeyboardFrame clears the bottom inset itself, so it can shrink under the keyboard. */}
       <Screen style={styles.screen}>
         {empty ? (
-          <Animated.View exiting={backdropFade} style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Animated.View exiting={exiting} style={StyleSheet.absoluteFill} pointerEvents="none">
             <DotGrid />
             <ParticleField />
           </Animated.View>
         ) : null}
-        <TopBar onOpenDrawer={openDrawer} />
+        <TopBar
+          conversation={conversation}
+          onOpenDrawer={() => {
+            Keyboard.dismiss();
+            setDrawerOpen(true);
+          }}
+        />
+        {conversation?.type === "group" && GroupPanel ? <GroupPanel conversation={conversation} /> : null}
+        {storageError ? <View style={styles.warning}><Notice message={storageError} /></View> : null}
         <KeyboardFrame>
           <View style={empty ? styles.greeting : styles.messages}>
-            {empty ? <EmptyChatGreeting /> : <MessageList messages={chat.messages} onFeedback={sendFeedback} />}
+            {items.length > 0 ? (
+              <MessageList key={activeId ?? "new"} items={items} conversation={conversation} composerFocused={composerFocused} />
+            ) : empty ? (
+              conversation?.type === "group" && GroupWelcome ? <GroupWelcome conversation={conversation} /> : <EmptyChatGreeting />
+            ) : (
+              <ChatPlaceholder failed={status === "failed"} />
+            )}
           </View>
-          <Composer
-            busy={chat.busy}
-            includeWeb={chat.includeWeb}
-            onIncludeWebChange={chat.setIncludeWeb}
-            onSend={chat.send}
-            onStop={chat.stop}
-          />
+          <Composer conversation={conversation} focusedRef={composerFocused} />
           {empty ? <View style={styles.below} /> : null}
         </KeyboardFrame>
       </Screen>
@@ -64,10 +80,28 @@ export function ChatScreen() {
   );
 }
 
+function ChatPlaceholder({ failed }: { failed: boolean }) {
+  return (
+    <View style={styles.placeholder}>
+      {failed ? (
+        <>
+          <AppText tone="copy" style={styles.centered}>This chat is not saved on this phone and could not be loaded.</AppText>
+          <Button variant="secondary" title="Try again" testID="retry-chat" onPress={conversationStore.refresh} />
+        </>
+      ) : (
+        <Spinner label="Loading chat" />
+      )}
+    </View>
+  );
+}
+
 // The empty chat keeps the composer about two thirds down, within thumb reach, like the web at phone width.
 const styles = StyleSheet.create({
   screen: { paddingBottom: 0 },
+  warning: { marginTop: 10, marginHorizontal: 26 },
   greeting: { flexGrow: 2.2, flexBasis: 0, justifyContent: "flex-end", paddingBottom: 2 },
   below: { flexGrow: 1, flexBasis: 0 },
-  messages: { flex: 1 }
+  messages: { flex: 1 },
+  placeholder: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, paddingHorizontal: 40 },
+  centered: { textAlign: "center" }
 });

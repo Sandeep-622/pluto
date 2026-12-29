@@ -4,10 +4,14 @@ import Animated, { Easing, FadeIn, FadeOut, SlideInDown } from "react-native-rea
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { layout, radius, useTheme } from "@/theme";
 import { IconButton } from "./icon-button";
+import { useMotion } from "./motion";
 import { Overlay } from "./overlay";
 import { AppText } from "./text";
 
 const slide = SlideInDown.duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1));
+
+const scrimIn = FadeIn.duration(200);
+const scrimOut = FadeOut.duration(150);
 
 export type SheetProps = { open: boolean; onClose: () => void; title: string; children: ReactNode };
 
@@ -21,12 +25,12 @@ function OpenSheet({ onClose, title, children }: Omit<SheetProps, "open">) {
   const insets = useSafeAreaInsets();
   return (
     <Overlay onClose={onClose}>
-      <Animated.View entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}>
+      <Animated.View entering={useMotion(scrimIn)} exiting={useMotion(scrimOut)} style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} />
       </Animated.View>
       <View style={styles.dock} pointerEvents="box-none">
         <Animated.View
-          entering={slide}
+          entering={useMotion(slide)}
           style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.line, paddingBottom: Math.max(insets.bottom, 16) }]}
         >
           <View style={styles.head}>

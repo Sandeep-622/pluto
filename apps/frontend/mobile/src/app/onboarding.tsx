@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { roleOptions, type AgeBand, type Role } from "@pluto/shared/contract";
-import { ApiError, isUnauthorizedError } from "@/api/client";
 import { AgeField } from "@/profile/age-field";
 import { useProfile } from "@/profile/profile-context";
 import { parseProfileDraft } from "@/profile/profile-model";
@@ -10,10 +9,10 @@ import { useSession } from "@/session/session-context";
 import { textStyle } from "@/theme";
 import { AppText, Brand, Button, Card, Notice, Screen, ThemeToggle } from "@/ui";
 
-const saveFailed = "Your profile could not be saved. Check your connection and try again.";
+const saveFailed = "Your profile could not be saved.";
 
 export default function OnboardingScreen() {
-  const { user, expireSession } = useSession();
+  const { user } = useSession();
   const { submit } = useProfile();
   const [role, setRole] = useState<Role | null>(null);
   const [ageBand, setAgeBand] = useState<AgeBand | null>(null);
@@ -29,8 +28,7 @@ export default function OnboardingScreen() {
     try {
       await submit(draft);
     } catch (failure) {
-      if (isUnauthorizedError(failure)) return void (await expireSession());
-      setError(failure instanceof ApiError ? failure.message : saveFailed);
+      setError(failure instanceof Error ? failure.message : saveFailed);
       setSaving(false);
     }
   }

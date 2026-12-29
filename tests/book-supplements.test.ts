@@ -3,7 +3,7 @@ import { bookCatalog, indexedMetadata } from "@api/server/book-catalog";
 import { planQuery, type QueryPlan } from "@api/server/query-planner";
 import type { BookVisual, ChatEvent } from "@pluto/shared/contract";
 import { applyChatEventToSections, bookVisualSchema, sectionStateSchema } from "@pluto/shared/contract";
-import { boundedVisualSections } from "@/components/answer";
+import { boundedVisualSections } from "@pluto/shared/messages";
 import type { BookReleaseRegistry } from "@api/server/book-releases";
 
 const config = vi.hoisted(() => ({

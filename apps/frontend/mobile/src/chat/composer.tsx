@@ -1,62 +1,101 @@
-import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import Svg, { Rect } from "react-native-svg";
+import type { Conversation } from "@pluto/shared/history";
+import { activeDraft, conversationStore, maxQuestionLength, useConversations } from "@/conversations";
 import { fonts, layout, radius, useTheme } from "@/theme";
-import { AppText, Icon, Notice, type IconName } from "@/ui";
+import { AppText, Icon, Notice, useMotion, type InputRef } from "@/ui";
+import { ComposerPill } from "./composer-pill";
 import { OnlyBooksToggle } from "./only-books-toggle";
-import { MAX_QUESTION_LENGTH } from "./request";
+import { chatSlots } from "./slots";
 
 const countFrom = 1600;
+const sendAppears = FadeIn.duration(140);
 
-type ComposerProps = {
-  busy: boolean;
-  includeWeb: boolean;
-  onIncludeWebChange: (value: boolean) => void;
-  onSend: (question: string) => void;
-  onStop: () => void;
-  // Without a handler the button is shown disabled.
-  onAttach?: () => void;
-  onOpenTools?: () => void;
-  notice?: string;
-  onDismissNotice?: () => void;
-};
+type ComposerProps = { conversation: Conversation | undefined; focusedRef: RefObject<boolean> };
 
-export function Composer({ busy, includeWeb, onIncludeWebChange, onSend, onStop, onAttach, onOpenTools, notice, onDismissNotice }: ComposerProps) {
+export function Composer({ conversation, focusedRef }: ComposerProps) {
   const { colors, scheme, shadows } = useTheme();
-  const [draft, setDraft] = useState("");
+  const input = useRef<InputRef>(null);
+  const draft = useConversations(activeDraft);
+  const busy = useConversations((state) => state.busy);
+  const waiting = useConversations((state) => state.messagesStatus === "loading");
+  const error = useConversations((state) => state.error);
+  const webAvailable = useConversations((state) => state.webAvailable);
+  const onlyBooks = useConversations((state) => !state.includeWeb || !state.webAvailable);
+  const focusRequests = useConversations((state) => state.focusRequests);
   const [focused, setFocused] = useState(false);
-  const question = draft.trim();
+  const [caret, setCaret] = useState(0);
+  const isGroup = conversation?.type === "group";
+  const conversationId = conversation?.id ?? null;
+  const { AttachButton, Attachment, GroupSuggestions, ToolsButton } = chatSlots;
 
-  function submit() {
-    if (busy || !question) return;
-    setDraft("");
-    onSend(question);
+  const handledFocus = useRef(focusRequests);
+  useEffect(() => {
+    if (handledFocus.current === focusRequests) return;
+    handledFocus.current = focusRequests;
+    // Android drops the focus when it is requested while the screen is still changing from one chat to another.
+    const timer = setTimeout(() => input.current?.focus(), 100);
+    return () => clearTimeout(timer);
+  }, [focusRequests]);
+
+  function changeFocus(next: boolean) {
+    focusedRef.current = next;
+    setFocused(next);
   }
 
+  function submit() {
+    const text = draft.trim();
+    if (busy || waiting || !text) return;
+    Keyboard.dismiss();
+    const sender = chatSlots.senders?.find((item) => item.accepts(conversationStore.getState()));
+    if (sender) sender.send(text);
+    else void conversationStore.send(text);
+  }
+
+  const glowing = focused || isGroup;
   return (
     <View style={styles.area}>
-      {notice ? <View style={styles.notice}><Notice message={notice} onDismiss={onDismissNotice} /></View> : null}
+      {error ? <View style={styles.above}><Notice message={error} onDismiss={() => conversationStore.setError("")} /></View> : null}
+      {Attachment && !isGroup ? <Attachment conversationId={conversationId} /> : null}
+      {GroupSuggestions && isGroup ? (
+        <GroupSuggestions
+          text={draft}
+          caret={caret}
+          onReplace={(text, next) => {
+            conversationStore.setDraft(text);
+            setCaret(next);
+          }}
+        />
+      ) : null}
       <View
         style={[
           styles.composer,
           {
             backgroundColor: colors.surface,
-            borderColor: focused ? colors.focusBorder : colors.lineStrong,
-            boxShadow: focused ? shadows.composerFocus : shadows.card
+            borderColor: glowing ? colors.focusBorder : colors.lineStrong,
+            boxShadow: glowing ? shadows.composerFocus : shadows.card
           }
         ]}
       >
         <TextInput
+          ref={input}
+          testID="composer-input"
           value={draft}
-          onChangeText={setDraft}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onChangeText={conversationStore.setDraft}
+          onSelectionChange={isGroup ? ({ nativeEvent }) => setCaret(nativeEvent.selection.end) : undefined}
+          onFocus={() => changeFocus(true)}
+          onBlur={() => changeFocus(false)}
           editable={!busy}
           multiline
-          maxLength={MAX_QUESTION_LENGTH}
+          // Return sends the question, as it does on the web.
+          submitBehavior="submit"
+          returnKeyType="send"
+          onSubmitEditing={submit}
+          maxLength={maxQuestionLength}
           maxFontSizeMultiplier={1.4}
-          placeholder="What would you like to understand?"
+          placeholder={isGroup ? "Text the group... type @medeula to ask AI" : "What would you like to understand?"}
           placeholderTextColor={colors.placeholder}
           selectionColor={colors.accent}
           cursorColor={colors.accent}
@@ -66,45 +105,55 @@ export function Composer({ busy, includeWeb, onIncludeWebChange, onSend, onStop,
           style={[styles.input, { color: colors.ink }]}
         />
         <View style={styles.sendControls}>
-          {draft.length > countFrom ? (
-            <AppText variant="mono" tone="muted">{`${draft.length}/${MAX_QUESTION_LENGTH}`}</AppText>
-          ) : null}
-          {busy ? <StopButton onPress={onStop} /> : question ? <SendButton onPress={submit} /> : null}
+          {draft.length > countFrom ? <AppText variant="mono" tone="muted" testID="character-count">{`${draft.length}/${maxQuestionLength}`}</AppText> : null}
+          {busy ? <StopButton /> : draft.trim() ? <SendButton disabled={waiting} onPress={submit} /> : null}
         </View>
       </View>
       <View style={styles.below}>
-        <Pill icon="paperclip" label="Attach" accessibilityLabel="Attach document" onPress={busy ? undefined : onAttach} />
-        <Pill icon="calculator" label="Tools" accessibilityLabel="Tools" onPress={busy ? undefined : onOpenTools} />
+        {isGroup ? null : AttachButton ? (
+          <AttachButton conversationId={conversationId} disabled={busy} />
+        ) : (
+          <ComposerPill icon="paperclip" label="Attach" accessibilityLabel="Attach document" disabled />
+        )}
+        {ToolsButton ? <ToolsButton conversationId={conversationId} disabled={busy} /> : <ComposerPill icon="calculator" label="Tools" disabled />}
         <View style={styles.spacer} />
-        <OnlyBooksToggle value={!includeWeb} disabled={busy} onChange={(onlyBooks) => onIncludeWebChange(!onlyBooks)} />
+        <OnlyBooksToggle value={onlyBooks} disabled={busy || !webAvailable} onChange={(value) => conversationStore.setIncludeWeb(!value)} />
       </View>
     </View>
   );
 }
 
-function SendButton({ onPress }: { onPress: () => void }) {
+function SendButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
   const { colors, shadows } = useTheme();
+  const fill = (pressed: boolean) =>
+    disabled
+      ? { backgroundColor: colors.buttonDisabledBg }
+      : { backgroundColor: pressed ? colors.accentDeep : colors.accentSolid, boxShadow: pressed ? undefined : shadows.keyAccent };
   return (
-    <Animated.View entering={FadeIn.duration(140)}>
+    <Animated.View entering={useMotion(sendAppears)}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Send question"
+        accessibilityState={{ disabled }}
+        testID="send-button"
+        disabled={disabled}
         onPress={onPress}
-        style={({ pressed }) => [styles.send, { backgroundColor: pressed ? colors.accentDeep : colors.accentSolid, boxShadow: pressed ? undefined : shadows.keyAccent }]}
+        style={({ pressed }) => [styles.send, fill(pressed)]}
       >
-        <Icon name="arrow" color={colors.onAccent} />
+        <Icon name="arrow" color={disabled ? colors.buttonDisabledFg : colors.onAccent} />
       </Pressable>
     </Animated.View>
   );
 }
 
-function StopButton({ onPress }: { onPress: () => void }) {
+function StopButton() {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Stop response"
-      onPress={onPress}
+      testID="stop-button"
+      onPress={conversationStore.stop}
       style={({ pressed }) => [styles.send, { backgroundColor: colors.ink, transform: [{ scale: pressed ? 0.94 : 1 }] }]}
     >
       <Svg width={20} height={20} viewBox="0 0 20 20" accessible={false}>
@@ -114,29 +163,9 @@ function StopButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-type PillProps = { icon: IconName; label: string; accessibilityLabel: string; onPress?: () => void };
-
-function Pill({ icon, label, accessibilityLabel, onPress }: PillProps) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !onPress }}
-      disabled={!onPress}
-      hitSlop={{ top: 4, bottom: 4 }}
-      onPress={onPress}
-      style={({ pressed }) => [styles.pill, { opacity: onPress ? 1 : 0.48 }, pressed && { backgroundColor: colors.surfaceHover }]}
-    >
-      <Icon name={icon} size={14} color={colors.muted} />
-      <AppText variant="label" tone="muted">{label}</AppText>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   area: { width: "100%", maxWidth: layout.contentMaxWidth + layout.chatPadding * 2, alignSelf: "center", paddingHorizontal: layout.chatPadding, paddingTop: 8, paddingBottom: 12 },
-  notice: { marginBottom: 8 },
+  above: { marginBottom: 8 },
   composer: {
     minHeight: 54,
     flexDirection: "row",
@@ -162,6 +191,5 @@ const styles = StyleSheet.create({
   sendControls: { flexDirection: "row", alignItems: "center", alignSelf: "flex-end", gap: 8 },
   send: { width: layout.touch, height: layout.touch, alignItems: "center", justifyContent: "center", borderRadius: radius.xl },
   below: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8, paddingHorizontal: 6 },
-  spacer: { flex: 1 },
-  pill: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 10, borderRadius: radius.lg }
+  spacer: { flex: 1 }
 });
