@@ -6,6 +6,7 @@ const sampleImages = "https://images.medeula.test/";
 
 export const demo: DemoVariant | null = {
   apiBaseUrl,
+  webOrigin: "http://localhost:3201",
   identity: {
     label: "Continue as demo user",
     unavailableReason: null,

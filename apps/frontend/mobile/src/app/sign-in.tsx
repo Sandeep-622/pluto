@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "re
 import { identity, isDemoApp } from "@/auth/identity";
 import { signInFailureMessage } from "@/auth/sign-in-rules";
 import { GoogleLogo } from "@/auth/google-logo";
+import { useInviteWaiting } from "@/groups";
 import { useSession, useSessionNotice } from "@/session/session-context";
 import { greetingStyle, radius, useTheme } from "@/theme";
 import { AppText, Brand, Card, Icon, Notice, Screen, ThemeToggle } from "@/ui";
@@ -11,6 +12,7 @@ export default function SignInScreen() {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const { signIn } = useSession();
+  const invited = useInviteWaiting();
   const sessionNotice = useSessionNotice();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +47,12 @@ export default function SignInScreen() {
             <AppText font="lightItalic" style={[greeting, { color: colors.accentHi }]}>radar?</AppText>
           </AppText>
           <Card>
-            <AppText variant="eyebrow" tone="accent">{isDemoApp ? "DEMO APP" : "GOOGLE AUTHENTICATION"}</AppText>
-            <AppText variant="title" accessibilityRole="header" style={styles.title}>Sign in to continue</AppText>
+            <AppText variant="eyebrow" tone="accent">{invited ? "STUDY GROUP INVITE" : isDemoApp ? "DEMO APP" : "GOOGLE AUTHENTICATION"}</AppText>
+            <AppText variant="title" accessibilityRole="header" style={styles.title}>{invited ? "Join your study group" : "Sign in to continue"}</AppText>
             <AppText variant="copy" tone="copy" style={styles.copy}>
-              {isDemoApp
+              {invited
+                ? "Sign in to open the study group chat directly."
+                : isDemoApp
                 ? "Sample chats and answers from a server on this computer. No account needed."
                 : "Sign in with your Google account to open the reading room and start asking questions."}
             </AppText>
