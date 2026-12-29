@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { PanResponder, Pressable, StyleSheet, View } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { radius, useTheme } from "@/theme";
 import { useBackHandler } from "@/ui";
+import { DrawerOpenContext } from "./drawer-open";
+import { useDrawerWidth } from "./drawer-width";
 
 const slide = { duration: 420, easing: Easing.bezier(0.32, 0.72, 0, 1) };
 
@@ -16,8 +18,7 @@ type DrawerLayoutProps = {
 // Slides the drawer over the screen. It closes on a tap outside, a swipe to the left or the Android back button.
 export function DrawerLayout({ open, onClose, drawer, children }: DrawerLayoutProps) {
   const { colors, shadows } = useTheme();
-  const { width: screenWidth } = useWindowDimensions();
-  const width = Math.min(screenWidth * 0.82, 380);
+  const width = useDrawerWidth();
   const progress = useSharedValue(open ? 1 : 0);
   // The drawer mounts on first use and then stays, so its scroll position survives closing.
   const [mounted, setMounted] = useState(open);
@@ -69,7 +70,7 @@ export function DrawerLayout({ open, onClose, drawer, children }: DrawerLayoutPr
             panelStyle
           ]}
         >
-          {mounted ? drawer : null}
+          {mounted ? <DrawerOpenContext value={open}>{drawer}</DrawerOpenContext> : null}
         </Animated.View>
       </View>
     </View>
