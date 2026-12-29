@@ -31,10 +31,16 @@ const followUps: [string, Topic][] = [
   ["Which tasks can run in parallel?", stroke], ["Go back to anaemia: what is the next step?", anaemia], ["Make that into a short checklist.", anaemia]
 ];
 
+// Long enough to test opening at the newest answer, so both people have it.
+const longChat = {
+  title: "Exam revision: mixed topics",
+  turns: [answered(anaemia.question, anaemia), ...followUps.map(([question, topic], index) => answered(question, topic, { short: index % 4 !== 0 }))]
+};
+
 const userChats: Omit<Chat, "number">[] = [
   { title: "Iron deficiency anaemia approach", hoursAgo: 0.2, turns: [answered(anaemia.question, anaemia, { feedback: "helpful" }), answered("Which blood test should I ask for first?", anaemia, { short: true })] },
   { title: "Stroke: first hour flowchart", hoursAgo: 2, turns: [answered(stroke.question, stroke)] },
-  { title: "Exam revision: mixed topics", hoursAgo: 5, turns: [answered(anaemia.question, anaemia), ...followUps.map(([question, topic], index) => answered(question, topic, { short: index % 4 !== 0 }))] },
+  { ...longChat, hoursAgo: 5 },
   { title: "Heart failure types compared", hoursAgo: 26, turns: [answered(heart.question, heart)] },
   { title: "CURB-65 limits", hoursAgo: 50, turns: [answered(pneumonia.question, pneumonia, { includeWeb: false }), answered("What does CURB-65 leave out?", pneumonia, { includeWeb: false, short: true })] },
   { title: "Blood gas method", hoursAgo: 75, turns: [answered(gas.question, gas)] },
@@ -52,7 +58,8 @@ const rohanChats: Omit<Chat, "number">[] = [
   { title: "Stroke pathway for finals", hoursAgo: 8, turns: [answered(stroke.question, stroke)] },
   { title: "When to calculate the anion gap", hoursAgo: 28, turns: [answered("When should I calculate the anion gap?", gas, { includeWeb: false })] },
   { title: "Low ferritin, normal haemoglobin", hoursAgo: 52, turns: [answered("What does a low ferritin with a normal haemoglobin mean?", anaemia, { short: true })] },
-  { title: "Thyroid tests in one page", hoursAgo: 120, turns: [answered(thyroid.question, thyroid)] }
+  { title: "Thyroid tests in one page", hoursAgo: 120, turns: [answered(thyroid.question, thyroid)] },
+  { ...longChat, hoursAgo: 170 }
 ];
 
 // The number fixes the chat's ID, so each person has a range of their own.

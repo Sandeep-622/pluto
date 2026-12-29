@@ -52,12 +52,12 @@ passed("seeded chats and groups", "12 chats, 2 groups, 50 messages in the long c
 
 const rohanList = await json("conversations", { as: rohan });
 const ids = (from, type) => from.conversations.filter((item) => item.type === type).map((item) => item.id).sort();
-assert.equal(ids(rohanList, "direct").length, 6);
+assert.equal(ids(rohanList, "direct").length, 7);
 assert.deepEqual(ids(rohanList, "group"), ids(list, "group"));
 assert.equal(ids(rohanList, "direct").some((id) => ids(list, "direct").includes(id)), false);
 assert.equal((await json(`conversations/${chat(101)}/messages`, { as: rohan })).messages.length, 4);
 await call(`conversations/${chat(101)}/messages`, { status: 404 });
-passed("second person", "6 chats of his own, the same 2 groups");
+passed("second person", "7 chats of his own, the same 2 groups");
 
 const members = (await json(`rooms/${group(1)}/members`)).members;
 assert.equal(members.length, 5);
