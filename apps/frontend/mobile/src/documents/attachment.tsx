@@ -18,6 +18,7 @@ export function Attachment() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, marginBottom: 8 },
+  // The negative margin puts the icon, not its larger button, at the edge.
+  row: { flexDirection: "row", alignItems: "center", gap: 8, marginRight: -9 },
   name: { flex: 1 }
 });
