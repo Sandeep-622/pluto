@@ -73,16 +73,20 @@ export function lastWebChoice(messages: Message[]): boolean {
   return messages.findLast((message) => message.role === "user")?.includeWeb ?? true;
 }
 
+export const fromSummary = ({ id, title, updatedAt, type, role, memberCount }: ConversationSummary, messages = notLoaded): Conversation =>
+  ({ id, title, updatedAt, type, role, memberCount, messages });
+
 // The server decides which chats exist. Direct chats it does not know stay as chats on this phone only. A study group it
-// does not list is dropped, because this person is no longer a member.
-export function mergeCloudList(items: Conversation[], summaries: ConversationSummary[]): { conversations: Conversation[]; localOnly: Conversation[] } {
+// does not list is dropped, because this person is no longer a member. The open chat is kept even when it is too old for
+// this phone's list, because a link can open any chat.
+export function mergeCloudList(items: Conversation[], summaries: ConversationSummary[], openId: string | null): { conversations: Conversation[]; localOnly: Conversation[] } {
   const known = new Map(items.map((item) => [item.id, item]));
   const listed = new Set(summaries.map((item) => item.id));
   const localOnly = items.filter((item) => item.type !== "group" && !listed.has(item.id) && item.messages.length > 0);
-  const listedItems = summaries.map(({ id, title, updatedAt, type, role, memberCount }): Conversation => (
-    { id, title, updatedAt, type, role, memberCount, messages: known.get(id)?.messages ?? notLoaded }
-  ));
-  return { conversations: newestFirst([...listedItems, ...localOnly]), localOnly };
+  const all = [...summaries.map((item) => fromSummary(item, known.get(item.id)?.messages)), ...localOnly];
+  const newest = newestFirst(all);
+  const open = all.find((item) => item.id === openId);
+  return { conversations: open && !newest.includes(open) ? [...newest.slice(0, -1), open] : newest, localOnly };
 }
 
 const comparedKeys = ["seq", "text", "status", "includeWeb", "feedback", "feedbackReason", "senderId", "senderName", "sections", "mentions", "calc", "caseReference"] as const;

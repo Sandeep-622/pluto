@@ -305,6 +305,8 @@ function held() {
 const refused = (status = 500) => Response.json({ error: "Refused for the first person." }, { status });
 const list = (...conversations: ConversationSummary[]) => Response.json({ available: true, conversations, viewerId: "me" });
 const page = (...messages: ReturnType<typeof cloudMessage>[]) => Response.json({ messages });
+const ids = (store: ReturnType<typeof createStore>) => store.getState().conversations.map((item) => item.id);
+const countOf = (route: string) => calls.filter((call) => call.route === route).length;
 
 describe("a request that ends after the next person signed in", () => {
   type Store = ReturnType<typeof createStore>;
@@ -406,6 +408,175 @@ describe("a request that ends after the next person signed in", () => {
     store.refresh();
     await settle();
     expect(store.getState().error).toBe("The first person was offline.");
+  });
+});
+
+describe("the Only books choice", () => {
+  const sentWeb = () => calls.filter((call) => call.route === "POST chat").map((call) => (call.body as { includeWeb: boolean }).includeWeb);
+
+  it("survives a chat that finishes loading after it was changed", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Hello"));
+    await signedInStore();
+    const { reply, release } = held();
+    routes[`GET conversations/${chatA}/messages`] = () => reply;
+    // The chat is on screen from the phone's copy while the server is asked.
+    const store = await signedInStore();
+    expect(store.getState().messagesStatus).toBe("ready");
+    store.setIncludeWeb(false);
+    release(page(cloudMessage("m1", "user", "Hello")));
+    await settle();
+    expect(store.getState().includeWeb).toBe(false);
+    await store.send("Next");
+    expect(sentWeb()).toEqual([false]);
+  });
+
+  it("survives in a chat that was just opened and is still loading", async () => {
+    routes["GET conversations"] = () => list(summary(chatA), summary(chatB, now - 5));
+    routes[`GET conversations/${chatA}/messages`] = () => page();
+    const { reply, release } = held();
+    routes[`GET conversations/${chatB}/messages`] = () => reply;
+    const store = await signedInStore();
+    store.openConversation(chatB);
+    store.setIncludeWeb(false);
+    release(page(cloudMessage("m1", "user", "Hello")));
+    await settle();
+    expect(store.getState()).toMatchObject({ messagesStatus: "ready", includeWeb: false });
+  });
+
+  it("keeps New case open when it is made there before the first list arrives", async () => {
+    const { reply, release } = held();
+    routes["GET conversations"] = () => reply;
+    const store = createStore();
+    store.setSession(person);
+    store.setIncludeWeb(false);
+    release(list(summary(chatA)));
+    await settle();
+    expect(store.getState()).toMatchObject({ activeId: null, includeWeb: false });
+  });
+
+  it("ends when the chat is left, and follows the last question again", async () => {
+    routes["GET conversations"] = () => list(summary(chatA), summary(chatB, now - 5));
+    routes[`GET conversations/${chatA}/messages`] = () => page({ ...cloudMessage("m1", "user", "Books"), includeWeb: false });
+    routes[`GET conversations/${chatB}/messages`] = () => page({ ...cloudMessage("m2", "user", "Books"), includeWeb: false });
+    const store = await signedInStore();
+    expect(store.getState().includeWeb).toBe(false);
+    store.setIncludeWeb(true);
+    store.openConversation(chatB);
+    await settle();
+    expect(store.getState().includeWeb).toBe(false);
+    store.openConversation(chatA);
+    await settle();
+    expect(store.getState().includeWeb).toBe(false);
+  });
+});
+
+describe("the Only books choice after a question", () => {
+  it("follows a newer question from another device", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Hello"));
+    const store = await signedInStore();
+    store.setIncludeWeb(false);
+    await store.send("Next");
+    const [, asked, answer] = activeMessages(store.getState());
+    routes["GET conversations"] = () => list(summary(chatA, now + 10));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Hello"), { ...cloudMessage(asked.id, "user", "Next"), includeWeb: false }, cloudMessage(answer.id, "assistant", ""), cloudMessage("m9", "user", "With web"));
+    store.refresh();
+    await settle();
+    expect(store.getState().includeWeb).toBe(true);
+  });
+});
+
+describe("chats that changed or cannot be loaded", () => {
+  it("asks again when the chat changed while it was loading", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    const { reply, release } = held();
+    routes[`GET conversations/${chatA}/messages`] = () => reply;
+    const store = await signedInStore();
+    routes["GET conversations"] = () => list(summary(chatA, now + 10));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Newer"));
+    store.refresh();
+    await settle();
+    release(page(cloudMessage("m1", "user", "Older")));
+    await settle();
+    expect(activeMessages(store.getState()).map((message) => message.text)).toEqual(["Newer"]);
+  });
+
+  it("puts a chat back only once when the list returned it before its delete failed", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    const store = await signedInStore();
+    const { reply, release } = held();
+    routes[`DELETE conversations/${chatA}`] = () => reply;
+    const deleting = store.deleteConversation(chatA);
+    store.refresh();
+    await settle();
+    release(refused());
+    await deleting;
+    expect(ids(store)).toEqual([chatA]);
+  });
+
+  it("loads an open chat again when another device added to it", async () => {
+    routes["GET conversations"] = () => list(summary(chatA, now));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "First"));
+    const store = await signedInStore();
+    store.refresh();
+    await settle();
+    expect(countOf(`GET conversations/${chatA}/messages`)).toBe(1);
+    routes["GET conversations"] = () => list(summary(chatA, now + 10));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "First"), cloudMessage("m2", "user", "From the web"));
+    store.refresh();
+    await settle();
+    expect(activeMessages(store.getState()).map((message) => message.text)).toEqual(["First", "From the web"]);
+  });
+
+  it("ends in a failure when a chat is opened after the list failed, and Try again loads it", async () => {
+    const saved = (id: string, updatedAt: number) => ({ id, title: id, updatedAt, messages: [] });
+    storage.set(historyKey, JSON.stringify({ version: 1, conversations: [saved(chatA, now), saved(chatB, now - 5)] }));
+    routes["GET conversations"] = () => refused();
+    const store = await signedInStore();
+    store.openConversation(chatB);
+    await settle();
+    expect(store.getState().messagesStatus).toBe("failed");
+    routes["GET conversations"] = () => list(summary(chatA), summary(chatB, now - 5));
+    routes[`GET conversations/${chatB}/messages`] = () => page(cloudMessage("m1", "user", "Loaded"));
+    store.refresh();
+    await settle();
+    expect(activeMessages(store.getState())[0]?.text).toBe("Loaded");
+  });
+
+  it("says that a linked chat was not found", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Hello"));
+    const store = await signedInStore();
+    store.openConversation("chat-unknown-1");
+    expect(store.getState().messagesStatus).toBe("loading");
+    await settle();
+    expect(store.getState()).toMatchObject({ activeId: chatA, messagesStatus: "ready", error: expect.stringContaining("could not be found") });
+  });
+
+  it("opens a linked chat that is too old for this phone's list", async () => {
+    const many = Array.from({ length: 40 }, (_, index) => summary(`chat-number-${index}`, now - index));
+    routes["GET conversations"] = () => list(...many);
+    routes["GET conversations/chat-number-39/messages"] = () => page(cloudMessage("m1", "user", "Old"));
+    const store = await signedInStore();
+    store.openConversation("chat-number-39");
+    await settle();
+    expect(activeMessages(store.getState())[0]?.text).toBe("Old");
+    expect(store.getState().conversations).toHaveLength(30);
+  });
+
+  it("loads the chat after work that started while it was loading", async () => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    const { reply, release } = held();
+    routes[`GET conversations/${chatA}/messages`] = () => reply;
+    const store = await signedInStore();
+    const end = store.beginWork("document-1", () => undefined);
+    release(page(cloudMessage("m1", "user", "Hello")));
+    await settle();
+    routes[`GET conversations/${chatA}/messages`] = () => page(cloudMessage("m1", "user", "Hello"));
+    end();
+    await settle();
+    expect(store.getState().messagesStatus).toBe("ready");
   });
 });
 
