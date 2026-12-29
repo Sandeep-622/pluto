@@ -43,10 +43,18 @@ export const deviceStore = createStore("");
 // Anything about the signed-in person: chats, pins, profile. Signing out erases all of it.
 export const userStore = createStore(userPrefix);
 
+const clearListeners = new Set<() => void>();
+
+// Runs `listener` after the store is erased, so copies in memory and other caches can be dropped too.
+export function onUserStoreCleared(listener: () => void): void {
+  clearListeners.add(listener);
+}
+
 export function clearUserStore(): void {
   try {
     for (const key of Storage.getAllKeysSync()) if (key.startsWith(userPrefix)) Storage.removeItemSync(key);
   } catch {
     // Nothing more can be done on this device; the session itself is stored separately.
   }
+  clearListeners.forEach((notify) => notify());
 }

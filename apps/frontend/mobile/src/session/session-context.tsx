@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, type AuthSession } from "@pluto/shared/auth";
+import { setUnauthorizedListener } from "@/api/configure";
 import { identity } from "@/auth/identity";
 import { sessionForRenewal } from "@/auth/sign-in-rules";
 import { initialSessionState, sessionReducer, type SessionStatus } from "@/auth/session-state";
@@ -26,8 +27,6 @@ export type SessionValue = {
   token: string | null;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
-  // Call when the API answers 401. Clears the session and returns the user to sign-in.
-  expireSession: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -93,6 +92,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await identity.signOut();
   }, []);
 
+  // Any API call answered with 401 ends the session. An answer to an older token must not end a renewed one.
+  useEffect(() => {
+    setUnauthorizedListener((token) => {
+      if (token === session?.token) void expireSession();
+    });
+    return () => setUnauthorizedListener(null);
+  }, [session, expireSession]);
+
   const renewing = useRef(false);
 
   // Runs until the token is renewed or really expires, so a renewal that fails offline does not end a working session.
@@ -144,10 +151,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user: session ? userOf(session) : null,
       token: session?.token ?? null,
       signIn,
-      signOut,
-      expireSession
+      signOut
     }),
-    [state.status, session, signIn, signOut, expireSession]
+    [state.status, session, signIn, signOut]
   );
 
   return (

@@ -4,6 +4,7 @@ import Animated, { Easing, FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radius, useTheme } from "@/theme";
 import { placePopover, type AnchorBox, type PopoverAlign, type PopoverSide } from "./popover-position";
+import { useMotion } from "./motion";
 import { Overlay, useOverlayHostRef } from "./overlay";
 import type { ViewRef } from "./refs";
 
@@ -17,6 +18,8 @@ export type PopoverProps = {
   side?: PopoverSide;
   align?: PopoverAlign;
   width?: number;
+  // Larger corners, for a card of text instead of a menu.
+  rounded?: boolean;
   accessibilityLabel?: string;
   children: ReactNode;
 };
@@ -26,8 +29,9 @@ export function Popover({ open, ...rest }: PopoverProps) {
   return open ? <OpenPopover {...rest} /> : null;
 }
 
-function OpenPopover({ onClose, anchor, side = "bottom", align = "start", width, accessibilityLabel, children }: Omit<PopoverProps, "open">) {
+function OpenPopover({ onClose, anchor, side = "bottom", align = "start", width, rounded = false, accessibilityLabel, children }: Omit<PopoverProps, "open">) {
   const { colors, shadows } = useTheme();
+  const entering = useMotion(appear);
   const hostRef = useOverlayHostRef();
   const insets = useSafeAreaInsets();
   const screen = useWindowDimensions();
@@ -57,8 +61,8 @@ function OpenPopover({ onClose, anchor, side = "bottom", align = "start", width,
       >
         {position ? (
           <Animated.View
-            entering={appear}
-            style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }]}
+            entering={entering}
+            style={[styles.panel, rounded && styles.rounded, { backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }]}
           >
             {children}
           </Animated.View>
@@ -73,5 +77,6 @@ function OpenPopover({ onClose, anchor, side = "bottom", align = "start", width,
 const styles = StyleSheet.create({
   frame: { position: "absolute" },
   measuring: { left: 0, top: 0, opacity: 0 },
-  panel: { borderWidth: 1, borderRadius: radius.lg, padding: 5 }
+  panel: { borderWidth: 1, borderRadius: radius.lg, padding: 5 },
+  rounded: { borderRadius: radius.card }
 });

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const appDir = fileURLToPath(new URL("..", import.meta.url));
 const outDir = mkdtempSync(join(tmpdir(), "medeula-export-"));
-const forbidden = ["pluto-test-sig", "google-demo-", "localhost:7071"];
+const forbidden = ["pluto-test-sig", "demo@medeula.test", "images.medeula.test", "localhost:7071"];
 
 const env = { ...process.env };
 delete env.APP_VARIANT;

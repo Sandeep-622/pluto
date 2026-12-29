@@ -17,6 +17,7 @@ export function OnlyBooksToggle({ value, disabled, onChange }: OnlyBooksTogglePr
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel="Only books"
+      testID="only-books"
       accessibilityHint="When off, web search is included and your question goes to a public web service. Do not include patient details."
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}

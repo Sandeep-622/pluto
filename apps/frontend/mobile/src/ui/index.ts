@@ -7,6 +7,7 @@ export { DotGrid } from "./dot-grid";
 export { Icon, MedeulaMark, type IconName } from "./icon";
 export { IconButton, type IconButtonProps } from "./icon-button";
 export { Menu, type MenuItem, type MenuProps } from "./menu";
+export { useMotion } from "./motion";
 export { Notice } from "./notice";
 export { Overlay, OverlayHost, useBackHandler } from "./overlay";
 export { Popover, type PopoverProps } from "./popover";
