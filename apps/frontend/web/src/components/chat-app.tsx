@@ -5,7 +5,7 @@ import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { isNativeCapacitor, refreshNativeGoogleSilently, registerNativeBackButton, signOutNativeGoogle } from "@/lib/capacitor";
-import { historyKey, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
+import { cleanConversationTitle, historyKey, maxConversationTitleLength, requestHistory, restoreHistory, type Conversation, type Message } from "@/lib/history";
 import {
   createGroupRoom,
   createRoomInvite,
@@ -1102,7 +1102,7 @@ export function ChatApp() {
   function deleteCase(id: string) { track("conversation_deleted"); if (cloudAvailable && auth?.token) void deleteCloudConversation(auth.token, id); cloudLoadedIds.current.delete(id); setPendingImport((prev) => prev.filter((entry) => entry.id !== id)); setConversations((items) => items.filter((entry) => entry.id !== id)); if (activeId === id) { setActiveId(null); syncChatUrl(null); setIncludeWeb(true); } }
 
   function renameCase(id: string, title: string) {
-    const next = title.trim().slice(0, 120);
+    const next = cleanConversationTitle(title);
     if (!next) return;
     setConversations((items) => items.map((entry) => entry.id === id ? { ...entry, title: next } : entry));
     if (cloudAvailable && auth?.token) void renameCloudConversation(auth.token, id, next);
@@ -1612,7 +1612,7 @@ export function ChatApp() {
             {directConversations.map((item) => <div className={`history-item ${item.id === activeId && calcView === null ? "active" : ""}`} key={item.id}>
               <button disabled={busy} {...longPressHandlers(item.id, "case")} aria-pressed={selecting ? selectedIds.includes(item.id) : undefined} onClick={() => { if (pressFired.current) { pressFired.current = false; return; } if (selecting && !selectionLeaving) { toggleSelected(item.id, "case"); return; } track("conversation_opened"); setCalcView(null); setActiveId(item.id); syncChatUrl(item.id); setMembersOpen(false); setGroupPanelOpen(false); setIncludeWeb(item.messages.findLast((message) => message.role === "user")?.includeWeb ?? true); setSidebarOpen(false); setError(""); }} title={item.title}>{selecting && selectKind === "case" && <span className={`select-mark${selectedIds.includes(item.id) ? " on" : ""}${selectionLeaving ? " out" : ""}`} aria-hidden="true">{selectedIds.includes(item.id) && <svg viewBox="0 0 20 20" width="20" height="20" fill="none" aria-hidden="true"><path d="M6.1 10.2l2.7 2.7 5.2-5.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}</span>}<span>{item.title}</span>{pinnedIds.includes(item.id) && <span className="pin-mark" aria-label="Pinned"><Icon name="pin" size={12}/></span>}</button>
               {renamingId === item.id && <form className="case-rename select-rename" onSubmit={(event) => { event.preventDefault(); commitRename(); }}>
-                <input autoFocus aria-label="Case name" value={renameDraft} maxLength={120} onChange={(event) => setRenameDraft(event.target.value)} onBlur={commitRename} onKeyDown={(event) => { if (event.key === "Escape") setRenamingId(null); }}/>
+                <input autoFocus aria-label="Case name" value={renameDraft} maxLength={maxConversationTitleLength} onChange={(event) => setRenameDraft(event.target.value)} onBlur={commitRename} onKeyDown={(event) => { if (event.key === "Escape") setRenamingId(null); }}/>
               </form>}
               {!selecting && <CaseMenu title={item.title} disabled={busy} onRename={(title) => renameCase(item.id, title)} onDelete={() => deleteCase(item.id)} pinned={pinnedIds.includes(item.id)} onTogglePin={() => togglePin(item.id)}/>}
             </div>)}
@@ -1817,7 +1817,7 @@ function CaseMenu({ title, disabled, onRename, onDelete, label, pinned, onToggle
   function commit() { setEditing(false); if (draft.trim() && draft.trim() !== title) onRename(draft); }
   return <>
     {editing && <form className="case-rename" onSubmit={(event) => { event.preventDefault(); commit(); }}>
-      <input autoFocus aria-label="Case name" value={draft} maxLength={120} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Escape") { setDraft(title); setEditing(false); } }}/>
+      <input autoFocus aria-label="Case name" value={draft} maxLength={maxConversationTitleLength} onChange={(event) => setDraft(event.target.value)} onBlur={commit} onKeyDown={(event) => { if (event.key === "Escape") { setDraft(title); setEditing(false); } }}/>
     </form>}
     <div className={`case-menu${open ? " open" : ""}`} ref={ref}>
       <button type="button" className="case-menu-trigger" aria-label={label ?? `Options for ${title}`} aria-expanded={open} disabled={disabled} onClick={() => setOpen((value) => !value)}><Icon name="more" size={16}/></button>

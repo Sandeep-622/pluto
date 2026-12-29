@@ -100,6 +100,14 @@ Install Chromium with `bunx playwright install chromium` only if the browser run
 
 The focused tests mock provider calls. Host integration tests use **real Core Tools v4** with a separate test-only entrypoint, synthetic answers, and blocked external provider fetches. Browser tests serve `apps\frontend\web\out` on port 3100 and call the test Functions host on port 7071. They need no Azure credentials. Test fixtures never enter the production API build or deployment package; there is no production mock-mode switch.
 
+### Demo with sample data
+
+`bun run demo:api` starts the same local test host with sample chats, study groups, streamed answers and live group updates. It binds to loopback only (ports 7071, 7072 and 10010-10012), blocks external calls, and resets the data each time it starts. Add `--port-check` to test the ports without starting. `bun run demo:check` exercises every demo feature against a freshly started demo and changes its data, so restart the demo afterwards.
+
+`bun run demo:web` builds the web app for that API and serves it on **http://localhost:3201** (`--no-build` reuses the last build). Open `/demo-sign-in?user=demo-user` for the seeded account or `/demo-sign-in?user=demo-new` for onboarding. The build stays in `apps/frontend/web/out`, so run `bun run build` again before using that folder for anything else.
+
+Asking `fail` returns an error and `slow` streams for about 30 seconds. Web images use `https://images.medeula.test/<name>`, because the answer contract accepts only public HTTPS images; demo clients must load them from `http://localhost:7071/api/demo-images/<name>`. On an Android emulator, run `adb reverse` for both 7071 and 7072.
+
 The accessibility gate in `tests/browser/accessibility.spec.ts` runs axe on the signed-out landing page, chat, case intake, a study group, a phone-sized chat and the developer review portal. It fails on serious or critical WCAG 2.0/2.1/2.2 A and AA violations. Moderate and minor findings are attached to the test report without failing the run.
 
 The current stable Core Tools/Azurite development dependency trees report npm advisories (including Core Tools' archive-extraction dependency). These are development/build-only dependencies, Azurite binds to loopback, and production installation must omit development dependencies. Do not apply forced audit fixes blindly: the suggested changes include preview Core Tools and an older major Azurite. Review supported tool updates separately from deployment setup.
