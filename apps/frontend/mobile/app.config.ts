@@ -98,7 +98,8 @@ const expo: ExpoConfig = {
     "expo-image",
     ["./plugins/with-app-variant.js", { variant }],
     isDemo ? "./plugins/with-local-cleartext.js" : "./plugins/with-android-release-signing.js",
-    "./plugins/with-gradle-heap.js"
+    "./plugins/with-gradle-heap.js",
+    "./plugins/with-database-backup-exclusion.js"
   ]
 };
 
