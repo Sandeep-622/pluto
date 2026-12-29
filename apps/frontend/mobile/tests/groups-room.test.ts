@@ -186,6 +186,45 @@ describe("live updates", () => {
   });
 });
 
+describe("Medeula's answers", () => {
+  const sections = [{ kind: "combined" as const, text: "Iron is low.", sources: [], status: "complete" as const }];
+  const placeholder = cloud("bot", "2", { role: "assistant", senderType: "assistant", senderId: "medeula", text: "", status: "loading" });
+  const finished: CloudMessage = { ...placeholder, sections, status: "complete" };
+  const done: RoomRealtimeEvent = { type: "bot.done", roomId: room, messageId: "bot", sections, status: "complete" };
+  const listRoute = `GET conversations/${room}/messages`;
+
+  it("stay finished when the first, older list arrives last", async () => {
+    const first = held();
+    routes[listRoute] = () => first.reply;
+    const { store } = await openRoom();
+    routes[listRoute] = () => json({ messages: [cloud("a", "1"), finished] });
+    socket().emit("open");
+    await settle();
+    expect(activeMessages(store.getState())[1].status).toBe("complete");
+    first.release(json({ messages: [cloud("a", "1"), placeholder] }));
+    await settle();
+    expect(activeMessages(store.getState())[1]).toMatchObject({ status: "complete", sections: [{ text: "Iron is low." }] });
+  });
+
+  it("are finished when the end arrives before the beginning", async () => {
+    const { store } = await openRoom();
+    socket().receive(done);
+    socket().receive({ type: "message.created", roomId: room, message: placeholder });
+    expect(activeMessages(store.getState())[1]).toMatchObject({ id: "bot", status: "complete", sections: [{ text: "Iron is low." }] });
+  });
+
+  it("are finished when the end arrives before an older list with the beginning", async () => {
+    const { store } = await openRoom();
+    const list = held();
+    routes[listRoute] = () => list.reply;
+    socket().emit("open");
+    socket().receive(done);
+    list.release(json({ messages: [cloud("a", "1"), placeholder] }));
+    await settle();
+    expect(activeMessages(store.getState())[1]).toMatchObject({ id: "bot", status: "complete" });
+  });
+});
+
 describe("sending", () => {
   it("shows a message at once, and once only", async () => {
     const { sender, texts } = await openRoom();
