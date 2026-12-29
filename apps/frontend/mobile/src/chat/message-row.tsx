@@ -10,11 +10,11 @@ import { UserBubble } from "./user-bubble";
 type MessageRowProps = { message: Message; conversation: Conversation | undefined };
 
 export function MessageRow({ message, conversation }: MessageRowProps) {
-  const { DocumentMessage, GroupMessage } = chatSlots;
+  const { CaseLink, DocumentMessage, GroupMessage } = chatSlots;
   const isGroup = conversation?.type === "group";
   if (message.caseReference) {
     if (DocumentMessage && message.caseReference.extractedTextOnly && !isGroup && !message.caseReference.groupId) return <DocumentMessage message={message} />;
-    return <UserBubble text="Case analysis. Open it on the Medeula website." />;
+    return CaseLink ? <CaseLink reference={message.caseReference} /> : <UserBubble text="Case analysis. Open it on the Medeula website." />;
   }
   if (isGroup && conversation && GroupMessage) return <GroupMessage message={message} conversation={conversation} />;
   return message.role === "user" ? <UserBubble text={message.text} /> : <MessageAnswer message={message} />;
