@@ -25,6 +25,7 @@ This educational PoC is not for diagnosis or prescribing. Sources can be incompl
 | Location | Purpose |
 | --- | --- |
 | `apps\frontend\web\src\app`, `apps\frontend\web\src\components` | Static frontend |
+| `apps\frontend\mobile` | Android and iPhone app (Expo). See its [README](apps/frontend/mobile/README.md) for builds, sign-in and releases |
 | `packages\shared\src\contract.ts` | Single shared request, event, and source contract |
 | `apps\api\src` | Functions entrypoint, HTTP boundary, retrieval, model integration, and instructions |
 | `apps\frontend\web\out` | Generated frontend deployment artifact |
@@ -102,9 +103,9 @@ The focused tests mock provider calls. Host integration tests use **real Core To
 
 ### Demo with sample data
 
-`bun run demo:api` starts the same local test host with sample chats, study groups, streamed answers and live group updates. It binds to loopback only (ports 7071, 7072 and 10010-10012), blocks external calls, and resets the data each time it starts. Add `--port-check` to test the ports without starting. `bun run demo:check` exercises every demo feature against a freshly started demo and changes its data, so restart the demo afterwards.
+`bun run demo:api` starts the same local test host with sample chats, study groups, streamed answers and live group updates. It binds to loopback only (ports 7071, 7072 and 10010-10012), blocks external calls, and resets the data each time it starts. Add `--port-check` to test the ports without starting. `bun run demo:check` exercises every demo feature against a freshly started demo and changes its data, so restart the demo afterwards. Set `DEMO_PORT_OFFSET=100` for all three commands to run a second demo on ports 100 higher.
 
-`bun run demo:web` builds the web app for that API and serves it on **http://localhost:3201** (`--no-build` reuses the last build). Open `/demo-sign-in?user=demo-user` for the seeded account or `/demo-sign-in?user=demo-new` for onboarding. The build stays in `apps/frontend/web/out`, so run `bun run build` again before using that folder for anything else.
+`bun run demo:web` builds the web app for that API and serves it on **http://localhost:3201** (`--no-build` reuses the last build). Open `/demo-sign-in?user=demo-user` for the main seeded account, `?user=demo-rohan` for a second person in the same study groups, or `?user=demo-new` for onboarding. The build stays in `apps/frontend/web/out`, so run `bun run build` again before using that folder for anything else.
 
 Asking `fail` returns an error and `slow` streams for about 30 seconds. Web images use `https://images.medeula.test/<name>`, because the answer contract accepts only public HTTPS images; demo clients must load them from `http://localhost:7071/api/demo-images/<name>`. On an Android emulator, run `adb reverse` for both 7071 and 7072.
 
@@ -138,6 +139,8 @@ Web research uses a separate bounded Responses call only when requested. It requ
 - No automatic generation retries, durable server-side history, uploads, or agent framework.
 
 ## GitHub Actions deployment
+
+`.github\workflows\mobile-android-apk.yml` builds and releases the Android app, and is described in the [mobile README](apps/frontend/mobile/README.md#release-workflow). The rest of this section is about the website and API.
 
 `.github\workflows\deploy-production.yml` is a **deployment-only** workflow. It runs when `main` changes, or through **Actions > Deploy production > Run workflow** with `main` selected. It does not run lint, unit, browser, host, or billable model/Search tests, and does not make CI a merge requirement. Perform correctness checks yourself before approving publication. After publication, the **Smoke test production** job runs read-only infrastructure checks, described below.
 
