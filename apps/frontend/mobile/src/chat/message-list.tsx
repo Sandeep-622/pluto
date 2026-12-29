@@ -142,7 +142,11 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
         onScroll={handleScroll}
         onScrollBeginDrag={() => { dragging.current = true; }}
         onScrollEndDrag={endDrag}
-        onLayout={followEnd}
+        // Android can report the new size before it applies it, so the jump is repeated one frame later.
+        onLayout={() => {
+          followEnd();
+          requestAnimationFrame(followEnd);
+        }}
         onContentSizeChange={() => {
           followEnd();
           setPlaced(true);
