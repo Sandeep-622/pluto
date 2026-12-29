@@ -18,6 +18,8 @@ type Handler = (init: RequestInit | undefined) => Response | Promise<Response>;
 let routes: Record<string, Handler>;
 let calls: string[];
 let bodies: Record<string, unknown>;
+let sent: { requestId: string; conversationId: string }[];
+let ignoreAborts: boolean;
 let status: CaseStatus;
 let removed: string[];
 let uploads: (UploadRequest & { finish: () => void; fail: (failure: Error) => void })[];
@@ -72,6 +74,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now });
   calls = [];
   bodies = {};
+  sent = [];
+  ignoreAborts = false;
   removed = [];
   uploads = [];
   started = [];
@@ -91,7 +95,8 @@ beforeEach(() => {
       const route = `${init?.method ?? "GET"} ${new URL(url).pathname.replace("/api/", "")}`;
       calls.push(route);
       if (typeof init?.body === "string") bodies[route] = JSON.parse(init.body);
-      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      if (route === "POST cases/chat" && typeof init?.body === "string") sent.push(JSON.parse(init.body));
+      init?.signal?.addEventListener("abort", () => { if (!ignoreAborts) reject(new Error("aborted")); });
       const handler = routes[route] ?? (() => Response.json({ error: "Not found." }, { status: 404 }));
       Promise.resolve().then(() => handler(init)).then(resolve, reject);
     })
@@ -214,14 +219,6 @@ describe("asking about a document", () => {
     expect(activeConversation(store.getState())).toMatchObject({ id: oldChat, title: "Old", messages: [{ id: "m1" }, { id: uuid(1) }] });
   });
 
-  it("shows why the case could not be created and deletes the file", async () => {
-    routes["POST cases/chat"] = () => Response.json({ error: "Document processing is paused." }, { status: 503 });
-    const { store } = await asked();
-    expect(store.getState()).toMatchObject({ busy: false, activeId: null, error: "Document processing is paused." });
-    expect(uploads).toEqual([]);
-    expect(removed).toEqual([pdf.uri]);
-  });
-
   it("shows why the server refused the file", async () => {
     const { store, documents, caseId } = await asked();
     documents.open(caseId);
@@ -252,6 +249,100 @@ describe("asking about a document", () => {
     await settle(readingLimitMs + pollMs);
     expect(store.getState().busy).toBe(false);
     expect(documents.getState().statuses[caseId]).toMatchObject({ processing: false });
+  });
+});
+
+describe("a document that could not be created", () => {
+  const lost = () => { throw new Error("Could not reach Medeula."); };
+  const requests = () => sent.map(({ requestId, conversationId }) => ({ requestId, conversationId }));
+
+  async function refused(handler: Handler) {
+    const app = await signedIn();
+    await app.documents.choose("files");
+    app.store.setDraft("What is this?");
+    routes["POST cases/chat"] = handler;
+    await app.documents.send("What is this?");
+    return app;
+  }
+
+  it.each([400, 401, 409, 429, 503])("gives the question and the file back after a %i", async (code) => {
+    const { store, documents } = await refused(() => Response.json({ error: "Refused." }, { status: code }));
+    expect(store.getState()).toMatchObject({ busy: false, activeId: null, error: "Refused." });
+    expect(activeDraft(store.getState())).toBe("What is this?");
+    expect(documents.getState().attachment).toEqual({ uri: pdf.uri, name: pdf.name });
+    expect(uploads).toEqual([]);
+    expect(removed).toEqual([]);
+    documents.removeAttachment();
+    expect(removed).toEqual([pdf.uri]);
+  });
+
+  it("asks again with the same request after a lost connection, and with a new one after a refusal", async () => {
+    const { store, documents } = await refused(lost);
+    expect(activeDraft(store.getState())).toBe("What is this?");
+    await documents.send("What is this?");
+    expect(requests()[1]).toEqual(requests()[0]);
+    routes["POST cases/chat"] = () => Response.json({ error: "Refused." }, { status: 409 });
+    await documents.send("What is this?");
+    expect(requests()[2]).toEqual(requests()[0]);
+    await documents.send("What is this?");
+    expect(requests()[3].requestId).not.toBe(requests()[0].requestId);
+  });
+
+  it("uses a new request when the question, the choice of sources or enough time has changed", async () => {
+    const { store, documents } = await refused(lost);
+    await documents.send("Something else?");
+    store.setIncludeWeb(false);
+    await documents.send("Something else?");
+    await settle(10 * 60_000);
+    await documents.send("Something else?");
+    expect(new Set(requests().map((item) => item.requestId)).size).toBe(4);
+  });
+
+  it("does not add the message twice when the first attempt had reached the server", async () => {
+    const { store, documents } = await refused(lost);
+    const { requestId, conversationId } = requests()[0];
+    store.upsertConversation({
+      id: conversationId, type: "direct", title: "Document conversation", updatedAt: now,
+      messages: [{ id: requestId, role: "user", text: "Document question", includeWeb: true, sections: [], status: "complete", caseReference: { id: requestId, extractedTextOnly: true } }]
+    }, true);
+    routes["POST cases/chat"] = () => Response.json({ case: caseView(requestId) }, { status: 201 });
+    void documents.send("What is this?");
+    await settle();
+    expect(activeConversation(store.getState())?.messages.map((item) => item.id)).toEqual([requestId]);
+    uploads[0].finish();
+    await settle();
+    expect(removed).toEqual([pdf.uri]);
+  });
+
+  it("keeps what was typed meanwhile", async () => {
+    let refuse: (response: Response) => void = () => undefined;
+    const { store, documents } = await signedIn();
+    await documents.choose("files");
+    routes["POST cases/chat"] = () => new Promise((resolve) => { refuse = resolve; });
+    const sending = documents.send("What is this?");
+    await settle();
+    store.setDraft("Something new");
+    refuse(Response.json({ error: "Refused." }, { status: 503 }));
+    await sending;
+    expect(activeDraft(store.getState())).toBe("Something new");
+    expect(documents.getState().attachment?.uri).toBe(pdf.uri);
+  });
+
+  it("deletes the file when the chat was left meanwhile", async () => {
+    let refuse: (response: Response) => void = () => undefined;
+    const { store, documents } = await signedIn();
+    store.upsertConversation({ id: oldChat, title: "Old", updatedAt: now, messages: [], type: "direct" }, true);
+    store.openConversation(oldChat);
+    await documents.choose("files");
+    routes["POST cases/chat"] = () => new Promise((resolve) => { refuse = resolve; });
+    const sending = documents.send("What is this?");
+    await settle();
+    store.dropConversation(oldChat);
+    refuse(Response.json({ error: "Refused." }, { status: 503 }));
+    await sending;
+    expect(activeDraft(store.getState())).toBe("");
+    expect(documents.getState().attachment).toBeNull();
+    expect(removed).toEqual([pdf.uri]);
   });
 });
 
@@ -366,6 +457,46 @@ describe("following a document", () => {
     expect(store.getState().busy).toBe(false);
   });
 
+  const refusal = (code: number) => () => Response.json({ error: "Unavailable." }, { status: code });
+  const connectionLost = () => { throw new Error("Unavailable."); };
+
+  it.each([["503", refusal(503)], ["401", refusal(401)], ["lost connection", connectionLost]])("lets the app go when checking ends with a %s, and takes it back when a new check finds work", async (_name, broken) => {
+    const { store, documents } = await signedIn();
+    const get = `GET cases/${uuid(1)}`;
+    const working = routes[get];
+    status = "research";
+    documents.open(uuid(1));
+    await settle();
+    expect(store.getState().busy).toBe(true);
+    routes[get] = broken;
+    await settle(pollMs * 3);
+    expect(documents.getState().statuses[uuid(1)]).toEqual({ error: "Unavailable." });
+    expect(store.getState().busy).toBe(false);
+    const checks = count(get);
+    await settle(60_000);
+    expect(count(get)).toBe(checks);
+
+    routes[get] = working;
+    documents.reload(uuid(1));
+    await settle();
+    expect(documents.getState().statuses[uuid(1)]).toMatchObject({ processing: true });
+    expect(store.getState().busy).toBe(true);
+    status = "complete";
+    await settle(pollMs);
+    expect(store.getState().busy).toBe(false);
+  });
+
+  it("keeps the app busy when a check fails while the file is still being sent", async () => {
+    const { store, documents, caseId, get } = await asked();
+    routes[get] = refusal(503);
+    documents.open(caseId);
+    await settle();
+    expect(store.getState().busy).toBe(true);
+    uploads[0].finish();
+    await settle();
+    expect(store.getState().busy).toBe(false);
+  });
+
   it("removes the message of a document that no longer exists", async () => {
     const { store, documents, caseId, get } = await asked();
     documents.open(caseId);
@@ -396,6 +527,74 @@ describe("ending", () => {
     await settle(60_000);
     expect(calls.length).toBe(after);
     expect(store.getState()).toMatchObject({ busy: false, error: "" });
+  });
+
+  // The first person's requests ignore the abort and answer only after the second person has signed in.
+  async function handOver(app: Awaited<ReturnType<typeof signedIn>>) {
+    app.store.reset();
+    app.documents.reset();
+    app.store.setSession({ token: "token-b", email: "other@example.com" });
+    app.documents.setToken("token-b");
+    await settle();
+    app.store.setDraft("Mine");
+    const before = { chat: app.store.getState(), documents: app.documents.getState() };
+    return () => {
+      expect(app.documents.getState()).toEqual(before.documents);
+      expect(app.store.getState()).toEqual(before.chat);
+    };
+  }
+
+  it.each(["answers", "fails"])("shows the next person nothing when an old request %s late", async (ending) => {
+    const steps = ["GET cases/capabilities", "POST cases/chat", `GET cases/${uuid(1)}`, `POST cases/${uuid(1)}/cancel`];
+    for (const step of steps) {
+      const app = await signedIn();
+      await app.documents.choose("files");
+      const real = routes[step];
+      let end: () => void = () => undefined;
+      ignoreAborts = true;
+      routes[step] = (init) => new Promise((resolve, reject) => {
+        end = () => (ending === "answers" ? resolve(real(init)) : reject(new Error("First person's error")));
+      });
+      status = "research";
+      if (step.includes("capabilities")) app.documents.setToken("token-1b");
+      else if (step.startsWith("POST cases/chat")) void app.documents.send("First person's question");
+      else app.documents.open(uuid(1));
+      await settle();
+      if (step.endsWith("cancel")) app.store.stop();
+      await settle();
+      routes[step] = real;
+      const unchanged = await handOver(app);
+      end();
+      await settle(10_000);
+      unchanged();
+      ignoreAborts = false;
+    }
+  });
+
+  it("does not hand a file or a picker error to the next person", async () => {
+    const endings: { resolve: (file: PickedFile) => void; reject: (failure: Error) => void }[] = [];
+    const app = await signedIn(() => new Promise((resolve, reject) => { endings.push({ resolve, reject }); }));
+    void app.documents.choose("files");
+    void app.documents.choose("camera");
+    const unchanged = await handOver(app);
+    endings[0].resolve(pdf);
+    endings[1].reject(new Error("First person's error"));
+    await settle();
+    unchanged();
+    expect(removed).toEqual([pdf.uri]);
+  });
+
+  // iPhone names the copy after the original, so two people can get the same path.
+  it("does not delete the next person's file when the first upload ends late", async () => {
+    const app = await asked();
+    app.store.reset();
+    app.documents.reset();
+    app.store.setSession({ token: "token-b", email: "other@example.com" });
+    app.documents.setToken("token-b");
+    await app.documents.choose("files");
+    await settle();
+    expect(app.documents.getState().attachment?.uri).toBe(pdf.uri);
+    expect(removed).toEqual([]);
   });
 
   it("an expired session ends the work, and a renewed one keeps the attached file", async () => {

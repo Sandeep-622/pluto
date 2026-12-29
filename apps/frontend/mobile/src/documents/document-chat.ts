@@ -1,6 +1,6 @@
 import { CaseApiError, caseApiPath, caseCapabilities, mutateCase, readCase } from "@pluto/shared/cases-api";
 import type { Message } from "@pluto/shared/history";
-import { activeConversation, fullChatLength, type ConversationState } from "../conversations/state";
+import { activeConversation, activeDraft, fullChatLength, type ConversationState } from "../conversations/state";
 import type { ConversationStore } from "../conversations/store";
 import { createDocumentWatch, readableFailure, type DocumentStatus } from "./document-watch";
 import { isSupportedFile, unsupportedFile, type PickedFile } from "./file-rules";
@@ -10,8 +10,9 @@ export type UploadRequest = { url: string; token: string; uri: string; signal: A
 // The whole file was sent, but the connection ended before the server replied.
 export class UploadUnanswered extends Error {}
 
+type Attachment = { uri: string; name: string };
 export type DocumentState = {
-  attachment: { uri: string; name: string } | null;
+  attachment: Attachment | null;
   enabled: boolean;
   // Why Attach is off. Empty while it is on.
   availability: string;
@@ -30,6 +31,8 @@ type Options = {
   onStarted: (conversationId: string) => void;
   now?: () => number;
 };
+// A request whose result is unknown, because the connection was lost or the server failed on the way.
+type Unconfirmed = { caseId: string; conversationId: string; question: string; includeWeb: boolean; at: number };
 type Run = { caseId: string; conversationId: string; controller: AbortController; created: boolean };
 
 const text = {
@@ -42,6 +45,8 @@ const text = {
   notCancelled: "The server could not confirm document cancellation. Check its saved status.",
   notOpened: "The file could not be opened. Please try again."
 };
+// The server recognises a repeated request and returns the same case. It recognises the chat message for five minutes.
+const repeatableMs = 4 * 60_000;
 const initialState: DocumentState = { attachment: null, enabled: false, availability: text.checking, statuses: {} };
 
 // Attaching one document, asking about it, following its answer and stopping it. The web's sendDocument, stopResponse
@@ -50,6 +55,7 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
   let state = initialState;
   let token: string | null = null;
   let run: Run | null = null;
+  let unconfirmed: Unconfirmed | null = null;
   let capabilities: AbortController | null = null;
   // Goes up when the session ends, so work that is still finishing cannot touch the next person's session.
   let session = 0;
@@ -131,8 +137,15 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
 
     const sender = token;
     const includeWeb = chat.includeWeb && chat.webAvailable;
-    const work: Run = { caseId: newId(), conversationId: chat.activeId ?? newId(), controller: new AbortController(), created: false };
-    const { caseId, conversationId, controller: { signal } } = work;
+    const startedIn = session;
+    // Asking the same thing again repeats the unconfirmed request, so the server cannot end up with two cases.
+    const repeated = unconfirmed?.question === question && unconfirmed.includeWeb === includeWeb && now() - unconfirmed.at < repeatableMs ? unconfirmed : null;
+    const request = repeated ?? { caseId: newId(), conversationId: chat.activeId ?? newId(), question, includeWeb, at: now() };
+    const { caseId, conversationId } = request;
+    const work: Run = { caseId, conversationId, controller: new AbortController(), created: false };
+    const { signal } = work.controller;
+    unconfirmed = null;
+    let keepFile = false;
     run = work;
     setProcessing(caseId, true);
     store.setError("");
@@ -150,13 +163,28 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
     } catch (failure) {
       // `stop` and `reset` finish the work they interrupt.
       if (signal.aborted) return;
+      if (!work.created) {
+        // Below 500 the server refused the request. Anything else may have created the case.
+        if (!(failure instanceof CaseApiError && failure.status < 500)) unconfirmed = request;
+        keepFile = giveBack(attachment, question, chat.activeId);
+      }
       const unanswered = failure instanceof UploadUnanswered;
       if (!unanswered) store.setError(readableFailure(failure, text.notStarted));
       watch.endUpload(caseId, unanswered);
     } finally {
-      files.remove(attachment.uri);
+      // Signing out has already deleted every file, and the next person's file can have the same path.
+      if (!keepFile && startedIn === session) files.remove(attachment.uri);
       if (run === work) run = null;
     }
+  }
+
+  // Returns false when the chat was left meanwhile. The file is then no longer wanted.
+  function giveBack(attachment: Attachment, question: string, chatId: string | null): boolean {
+    const chat = store.getState();
+    if (chat.activeId !== chatId) return false;
+    if (!activeDraft(chat)) store.setDraft(question);
+    set({ attachment });
+    return true;
   }
 
   // The question itself stays on the server. The chat keeps only a neutral message that points to the document.
@@ -166,10 +194,12 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
     const message: Message = {
       id: caseId, role: "user", text: "Document question", includeWeb, sections: [], status: "complete", caseReference: { id: caseId, extractedTextOnly: true }
     };
+    // A repeated request may find the message already loaded from the server.
+    const earlier = (existing?.messages ?? []).filter((item) => item.id !== caseId);
     const isNew = chat.activeId === null;
     if (isNew) onStarted(conversationId);
     store.upsertConversation({
-      ...existing, id: conversationId, type: "direct", title: existing?.title ?? "Document conversation", updatedAt: now(), messages: [...(existing?.messages ?? []), message]
+      ...existing, id: conversationId, type: "direct", title: existing?.title ?? "Document conversation", updatedAt: now(), messages: [...earlier, message]
     }, chat.messagesStatus === "ready");
     if (isNew) {
       // The store opens no chat while it is busy.
@@ -213,6 +243,7 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
     session += 1;
     run?.controller.abort();
     run = null;
+    unconfirmed = null;
     capabilities?.abort();
     capabilities = null;
     token = null;
@@ -231,6 +262,7 @@ export function createDocumentChat({ store, newId, pick, upload, files, onStarte
     const { activeId } = store.getState();
     if (activeId === openChat) return;
     openChat = activeId;
+    unconfirmed = null;
     removeAttachment();
   });
   store.onRemoved((conversationId) => {
