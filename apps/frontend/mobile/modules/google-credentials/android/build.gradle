@@ -19,5 +19,6 @@ dependencies {
   // Reaches Google Play services on Android 13 and older. It must not raise play-services-auth to 22, which removed the
   // API that @react-native-google-signin/google-signin uses for silent renewal.
   implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
-  implementation "com.google.android.libraries.identity.googleid:googleid:1.2.1"
+  // 1.2 needs a newer Kotlin than React Native 0.88 compiles with.
+  implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"
 }
