@@ -2,18 +2,18 @@ import type { AuthSession } from "@pluto/shared/auth";
 
 export type SessionStatus = "loading" | "signedOut" | "signedIn";
 
-type SessionState = {
+export type SessionState = {
   status: SessionStatus;
   session: AuthSession | null;
-  // Set when an active session ended on its own (renewal failed, or the API rejected it).
+  // Why there is no session, when the person did not simply sign out.
   notice: string | null;
 };
 
-type SessionAction =
+export type SessionAction =
   | { type: "restored"; session: AuthSession | null }
   | { type: "signedIn"; session: AuthSession }
-  | { type: "signedOut" }
-  | { type: "expired" };
+  | { type: "signedOut"; notice?: string }
+  | { type: "expired"; notice?: string };
 
 const sessionEndedNotice = "Your session ended. Sign in again.";
 const signedOut: SessionState = { status: "signedOut", session: null, notice: null };
@@ -27,9 +27,9 @@ export function sessionReducer(state: SessionState, action: SessionAction): Sess
     case "signedIn":
       return { status: "signedIn", session: action.session, notice: null };
     case "signedOut":
-      return signedOut;
+      return { ...signedOut, notice: action.notice ?? null };
     case "expired":
       // Only an active session can expire. A late 401 after sign-out must not show the notice.
-      return state.session ? { status: "signedOut", session: null, notice: sessionEndedNotice } : state;
+      return state.session ? { status: "signedOut", session: null, notice: action.notice ?? sessionEndedNotice } : state;
   }
 }

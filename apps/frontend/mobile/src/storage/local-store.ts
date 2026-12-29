@@ -45,16 +45,45 @@ export const userStore = createStore(userPrefix);
 
 const clearListeners = new Set<() => void>();
 
-// Runs `listener` after the store is erased, so copies in memory and other caches can be dropped too.
+// Runs `listener` when the store is erased, so copies in memory and other caches can be dropped too.
 export function onUserStoreCleared(listener: () => void): void {
   clearListeners.add(listener);
 }
 
-export function clearUserStore(): void {
+const succeeds = (step: () => unknown): boolean => {
   try {
-    for (const key of Storage.getAllKeysSync()) if (key.startsWith(userPrefix)) Storage.removeItemSync(key);
+    step();
+    return true;
   } catch {
-    // Nothing more can be done on this device; the session itself is stored separately.
+    return false;
   }
-  clearListeners.forEach((notify) => notify());
+};
+
+function eraseUserKeys(): boolean {
+  let keys: string[] = [];
+  if (!succeeds(() => { keys = Storage.getAllKeysSync(); })) return false;
+  // Every key is tried, so one that fails does not keep the rest on the phone.
+  return keys.filter((key) => key.startsWith(userPrefix) && !succeeds(() => Storage.removeItemSync(key))).length === 0;
+}
+
+// Returns whether everything is gone. The copies in memory are dropped either way.
+export function clearUserStore(): boolean {
+  const erased = eraseUserKeys();
+  const forgotten = [...clearListeners].filter((notify) => !succeeds(notify)).length === 0;
+  return erased && forgotten;
+}
+
+const ownerKey = `${userPrefix}owner`;
+
+// Makes `owner` the person whose data is on this phone, and erases the data of anyone else first. Returns false when that
+// could not be done or checked. The data must not be shown then.
+export function claimUserStore(owner: string): boolean {
+  try {
+    if (Storage.getItemSync(ownerKey) === owner) return true;
+    if (!clearUserStore()) return false;
+    Storage.setItemSync(ownerKey, owner);
+    return Storage.getItemSync(ownerKey) === owner;
+  } catch {
+    return false;
+  }
 }

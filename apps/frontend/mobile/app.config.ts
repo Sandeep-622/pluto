@@ -1,11 +1,17 @@
 import type { ExpoConfig } from "expo/config";
 import { version } from "./package.json";
+import { httpsAddress } from "./src/https-address.ts";
 
 const variant = process.env.APP_VARIANT || "production";
 if (variant !== "production" && variant !== "demo") {
   throw new Error(`APP_VARIANT must be "demo" or unset, got "${variant}".`);
 }
 const isDemo = variant === "demo";
+if (!isDemo) {
+  // Checked here as well as in src/config.ts, so the build stops instead of the finished app.
+  httpsAddress("EXPO_PUBLIC_API_BASE_URL", process.env.EXPO_PUBLIC_API_BASE_URL);
+  httpsAddress("EXPO_PUBLIC_WEB_ORIGIN", process.env.EXPO_PUBLIC_WEB_ORIGIN);
+}
 
 const identity = isDemo
   ? { name: "Medeula Demo", id: "com.medeula.app.demo", scheme: "medeula-demo", iconColor: "#2F6BFF" }
@@ -92,7 +98,8 @@ const expo: ExpoConfig = {
     "expo-image",
     ["./plugins/with-app-variant.js", { variant }],
     isDemo ? "./plugins/with-local-cleartext.js" : "./plugins/with-android-release-signing.js",
-    "./plugins/with-gradle-heap.js"
+    "./plugins/with-gradle-heap.js",
+    "./plugins/with-database-backup-exclusion.js"
   ]
 };
 

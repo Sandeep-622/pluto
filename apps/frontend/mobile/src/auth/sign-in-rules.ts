@@ -6,7 +6,8 @@ const messages = {
   offline: "You are offline. Connect to the internet and try again.",
   notConfigured: "Google sign-in is not set up for this version of Medeula. Install the latest version, or contact Medeula if this continues.",
   playServices: "Update Google Play services and try again.",
-  accountRejected: "Google could not confirm this account. Sign in to it again in your phone's Settings, or choose another account."
+  accountRejected: "Google could not confirm this account. Sign in to it again in your phone's Settings, or choose another account.",
+  storage: "Medeula could not open its storage on this phone, so you are not signed in. Restart the app and try again."
 } as const;
 const genericFailure = "Could not complete Google sign-in. Try again.";
 
