@@ -8,6 +8,7 @@
  * Act from anywhere with `conversationStore`:
  *   Chats       openConversation(id), newCase(), renameConversation(id, title), deleteConversation(id), clearHistory(),
  *               importLocalChats() for state.pendingImport, refresh()
+ *               copyToAccount(id) before anything but send() adds to a chat on the server. If it resolves to false, do not go on
  *   Composer    setDraft(text), insertText(text) adds a line and focuses, setIncludeWeb(bool), send(), stop(), setError(text)
  *   Answers     sendFeedback(messageId, value, reason?), reveal(id) scrolls to a message or calculator,
  *               showEnd() scrolls to the newest message; send() does this itself

@@ -76,7 +76,7 @@ export function DrawerContent({ onClose }: { onClose: () => void }) {
   async function clearHistory() {
     const confirmed = await confirm({
       title: "Clear history?",
-      message: `Delete all saved chats from ${cloudAvailable ? "your account and this phone" : "this phone"}?${groups.length ? " You will also leave your study groups." : ""}`,
+      message: `Delete all saved chats from ${cloudAvailable ? "your account and this phone" : "this phone"}?${cloudAvailable ? " You will also leave any study groups you are in." : ""}`,
       confirmLabel: "Delete all",
       danger: true
     });

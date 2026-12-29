@@ -317,9 +317,13 @@ describe("a request that ends after the next person signed in", () => {
   const cases: { name: string; route: string; start: (store: Store) => unknown; reply: () => Response | Promise<Response> }[] = [
     { name: "a failed delete", route: `DELETE conversations/${chatA}`, start: (store) => store.deleteConversation(chatA), reply: refused },
     { name: "a failed rename", route: `PATCH conversations/${chatA}`, start: (store) => store.renameConversation(chatA, "New name"), reply: refused },
+    { name: "a failed clear, while listing", route: "GET conversations", start: (store) => store.clearHistory(), reply: refused },
     { name: "a failed clear, while deleting", route: `DELETE conversations/${chatA}`, start: (store) => store.clearHistory(), reply: refused },
     { name: "a failed import", route: "POST conversations", start: (store) => store.importLocalChats(), reply: refused },
     { name: "a finished import", route: "POST conversations", start: (store) => store.importLocalChats(), reply: () => Response.json({ imported: 1 }) },
+    { name: "a skipped import", route: "POST conversations", start: (store) => store.importLocalChats(), reply: () => Response.json({ imported: 0 }) },
+    { name: "the check after a skipped import", route: `GET conversations/${localChat.id}/messages`, start: (store) => store.importLocalChats(), reply: () => page() },
+    { name: "a copy made before a question", route: "POST conversations", start: (store) => { store.openConversation(localChat.id); return store.send("Private question"); }, reply: refused },
     { name: "refused feedback", route: "POST feedback", start: (store) => store.sendFeedback("m2", "helpful"), reply: refused },
     { name: "a chat list", route: "GET conversations", start: (store) => store.refresh(), reply: () => list(summary(chatA)) },
     { name: "a failed health check", route: "GET health", start: (store) => store.refresh(), reply: offline },
@@ -396,6 +400,32 @@ describe("a request that ends after the next person signed in", () => {
     late.release(page(...answered));
     await settle();
     expect(store.getState()).toEqual(again.state);
+  });
+
+  it("a long import or clear makes no further requests", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => `chat-many-000${index}`);
+    for (const route of ["POST conversations", "DELETE conversations"]) {
+      const waiting = held();
+      routes["GET conversations"] = () => list();
+      const store = await signedInStore();
+      if (route.startsWith("POST")) many.forEach((id) => store.upsertConversation({ ...localChat, id }));
+      else routes["GET conversations"] = () => list(...many.map((id) => summary(id)));
+      store.refresh();
+      await settle();
+      routes["POST conversations"] = () => waiting.reply.then((response) => response.clone());
+      for (const id of many) routes[`DELETE conversations/${id}`] = () => waiting.reply.then((response) => response.clone());
+      const work = route.startsWith("POST") ? store.importLocalChats() : store.clearHistory();
+      await settle();
+      expect(calls.filter((call) => call.route.startsWith(route))).toHaveLength(5);
+      const before = await signInNext(store);
+      const made = calls.length;
+      waiting.release(Response.json({ imported: 1 }));
+      await work;
+      await settle();
+      expect(calls.slice(made)).toEqual([]);
+      expect(store.getState()).toEqual(before.state);
+      storage.entries.clear();
+    }
   });
 
   it("an earlier connection error is forgotten", async () => {
@@ -484,6 +514,238 @@ describe("the Only books choice after a question", () => {
     store.refresh();
     await settle();
     expect(store.getState().includeWeb).toBe(true);
+  });
+});
+
+describe("clearing history", () => {
+  // Lists 50 chats at a time, as the server does.
+  function account(size: number, refuse: (id: string) => boolean = () => false) {
+    const kept = new Map(Array.from({ length: size }, (_, index) => [`chat-number-${index}`, summary(`chat-number-${index}`, now - index)]));
+    let running = 0;
+    const seen = { kept, most: 0 };
+    routes["GET conversations"] = () => list(...[...kept.values()].slice(0, 50));
+    for (const id of kept.keys()) {
+      routes[`DELETE conversations/${id}`] = async () => {
+        seen.most = Math.max(seen.most, ++running);
+        await new Promise((resolve) => { setTimeout(resolve, 10); });
+        running -= 1;
+        if (refuse(id)) return refused();
+        kept.delete(id);
+        return Response.json({ ok: true });
+      };
+    }
+    return seen;
+  }
+  async function clear(store: ReturnType<typeof createStore>) {
+    const clearing = store.clearHistory();
+    await vi.advanceTimersByTimeAsync(20_000);
+    await clearing;
+  }
+
+  it("deletes every chat of the account, a few at a time", async () => {
+    const server = account(120);
+    const store = await signedInStore();
+    const removed = vi.fn();
+    store.onRemoved(removed);
+    await clear(store);
+    expect(server.kept.size).toBe(0);
+    expect(server.most).toBeGreaterThan(1);
+    expect(server.most).toBeLessThanOrEqual(5);
+    expect(store.getState()).toMatchObject({ conversations: [], error: "", busy: false });
+    expect(removed).toHaveBeenCalledWith("chat-number-0");
+  });
+
+  it("keeps chats the server did not delete and says so", async () => {
+    const server = account(60, (id) => id === "chat-number-3" || id === "chat-number-55");
+    const store = await signedInStore();
+    const removed = vi.fn();
+    store.onRemoved(removed);
+    await clear(store);
+    expect([...server.kept.keys()]).toEqual(["chat-number-3", "chat-number-55"]);
+    expect(ids(store)).toEqual(["chat-number-3", "chat-number-55"]);
+    expect(store.getState().error).toContain("could not be deleted");
+    expect(removed).not.toHaveBeenCalledWith("chat-number-3");
+    // Two rounds that deleted something, then one that did not.
+    expect(countOf("DELETE conversations/chat-number-3")).toBeLessThanOrEqual(3);
+  });
+
+  it("can be stopped, and shows what is left", async () => {
+    const server = account(20);
+    const store = await signedInStore();
+    const clearing = store.clearHistory();
+    await vi.advanceTimersByTimeAsync(15);
+    store.stop();
+    await vi.advanceTimersByTimeAsync(1000);
+    await clearing;
+    expect(server.kept.size).toBe(10);
+    expect(ids(store)).toEqual([...server.kept.keys()]);
+    expect(store.getState()).toMatchObject({ busy: false, error: expect.stringContaining("could not be deleted") });
+  });
+
+  it("keeps the chats when the account cannot be reached, except those only on this phone", async () => {
+    account(2);
+    const store = await signedInStore();
+    store.upsertConversation({ id: chatA, title: "Local", updatedAt: now, messages: [question("m1")] });
+    store.refresh();
+    await settle();
+    routes = {};
+    await clear(store);
+    expect(ids(store)).toEqual(["chat-number-0", "chat-number-1"]);
+    expect(store.getState().error).toContain("could not be deleted");
+  });
+
+  it("gives up after a number of rounds", async () => {
+    let next = 0;
+    account(0);
+    const store = await signedInStore();
+    routes["GET conversations"] = () => {
+      const id = `chat-endless-${++next}`;
+      routes[`DELETE conversations/${id}`] = () => Response.json({ ok: true });
+      return list(summary(id));
+    };
+    await clear(store);
+    expect(next).toBeLessThanOrEqual(50);
+    expect(store.getState()).toMatchObject({ busy: false, error: expect.stringContaining("could not be deleted") });
+  });
+
+  it("does not let an older list bring the chats back", async () => {
+    account(2);
+    const store = await signedInStore();
+    const { reply, release } = held();
+    const current = routes["GET conversations"];
+    routes["GET conversations"] = () => reply;
+    store.refresh();
+    routes["GET conversations"] = current;
+    await clear(store);
+    release(list(summary(chatA)));
+    await settle();
+    expect(ids(store)).toEqual([]);
+  });
+});
+
+describe("a chat that exists only on this phone", () => {
+  type Import = { conversations: { id: string; messages: { id: string }[] }[] };
+  const earlier = [question("m1", "Earlier")];
+  const local = (id = chatA) => ({ id, title: "Local", updatedAt: now, messages: earlier });
+
+  // Stores chats the way the server does: an import skips the chats it already has, and a question creates its chat.
+  function server(accepts: (id: string) => boolean = () => true) {
+    const stored = new Map<string, ReturnType<typeof cloudMessage>[]>();
+    routes["GET conversations"] = () => list(...[...stored.keys()].map((id) => summary(id)));
+    routes["POST conversations"] = (init) => {
+      const fresh = (JSON.parse(String(init?.body)) as Import).conversations.filter((item) => accepts(item.id) && !stored.has(item.id));
+      fresh.forEach((item) => stored.set(item.id, item.messages.map((message) => cloudMessage(message.id, "user", "Earlier"))));
+      return Response.json({ imported: fresh.length });
+    };
+    routes["POST chat"] = (init) => {
+      const { conversationId, userMessageId, messageId } = JSON.parse(String(init?.body)) as Record<string, string>;
+      stored.set(conversationId, [...(stored.get(conversationId) ?? []), cloudMessage(userMessageId, "user", "Next"), cloudMessage(messageId, "assistant", "")]);
+      return stream(finished);
+    };
+    for (const id of [chatA, chatB]) routes[`GET conversations/${id}/messages`] = () => { const found = stored.get(id); return found ? page(...found) : refused(404); };
+    return stored;
+  }
+  async function openLocal() {
+    const store = await signedInStore();
+    store.upsertConversation(local());
+    store.refresh();
+    await settle();
+    store.openConversation(chatA);
+    return store;
+  }
+
+  it("is copied to the account before a question is added, so a restart keeps every message", async () => {
+    server();
+    const store = await openLocal();
+    store.setDraft("Next");
+    await store.send();
+    expect(calls.filter((call) => call.route.startsWith("POST")).map((call) => call.route)).toEqual(["POST conversations", "POST chat"]);
+    expect(store.getState().pendingImport).toEqual([]);
+    store.saveNow();
+    const restarted = await signedInStore();
+    expect(activeMessages(restarted.getState()).map((message) => message.text)).toEqual(["Earlier", "Next", ""]);
+  });
+
+  it("gets no question when the copy fails, and the text stays in the composer", async () => {
+    server();
+    routes["POST conversations"] = () => refused();
+    const store = await openLocal();
+    store.setDraft("Next");
+    await store.send();
+    expect(countOf("POST chat")).toBe(0);
+    expect(activeDraft(store.getState())).toBe("Next");
+    expect(activeMessages(store.getState())).toHaveLength(1);
+    expect(store.getState()).toMatchObject({ busy: false, error: expect.stringContaining("not sent") });
+  });
+
+  it("can be stopped while it is being copied", async () => {
+    server();
+    const { reply, release } = held();
+    routes["POST conversations"] = () => reply;
+    const store = await openLocal();
+    store.setDraft("Next");
+    const sending = store.send();
+    expect(store.getState().busy).toBe(true);
+    store.stop();
+    release(Response.json({ imported: 1 }));
+    await sending;
+    expect(countOf("POST chat")).toBe(0);
+    expect(activeDraft(store.getState())).toBe("Next");
+    expect(store.getState()).toMatchObject({ busy: false, error: "" });
+  });
+
+  it("gets no question when it was removed while being copied", async () => {
+    server();
+    const { reply, release } = held();
+    routes["POST conversations"] = () => reply;
+    const store = await openLocal();
+    const sending = store.send("Next");
+    store.dropConversation(chatA);
+    release(Response.json({ imported: 1 }));
+    await sending;
+    expect(countOf("POST chat")).toBe(0);
+    expect(store.getState()).toMatchObject({ busy: false, conversations: [] });
+  });
+
+  it("is checked before the first list has arrived", async () => {
+    server();
+    storage.set(historyKey, JSON.stringify({ version: 1, conversations: [{ ...local(), messages: [] }] }));
+    storage.set(`${historyKey}:${chatA}`, JSON.stringify({ version: 1, conversations: [local()] }));
+    const current = routes["GET conversations"];
+    routes["GET conversations"] = () => refused();
+    const store = await signedInStore();
+    routes["GET conversations"] = current;
+    await store.send("Next");
+    expect(calls.filter((call) => call.route.startsWith("POST")).map((call) => call.route)).toEqual(["POST conversations", "POST chat"]);
+  });
+
+  it("is not copied when the server keeps no chats", async () => {
+    server();
+    routes["GET conversations"] = () => Response.json({ available: false, conversations: [] });
+    const store = await openLocal();
+    await store.send("Next");
+    expect(countOf("POST conversations")).toBe(0);
+    expect(countOf("POST chat")).toBe(1);
+  });
+
+  it("accepts questions when an earlier copy did arrive", async () => {
+    const stored = server();
+    const store = await openLocal();
+    stored.set(chatA, [cloudMessage("m1", "user", "Earlier")]);
+    await store.send("Next");
+    expect(stored.get(chatA)).toHaveLength(3);
+  });
+
+  it("stays offered for import when the server skipped it", async () => {
+    server((id) => id !== chatB);
+    const store = await signedInStore();
+    store.upsertConversation(local());
+    store.upsertConversation(local(chatB));
+    store.refresh();
+    await settle();
+    await store.importLocalChats();
+    expect(store.getState().pendingImport.map((item) => item.id)).toEqual([chatB]);
+    expect(store.getState().error).toContain("Could not sync");
   });
 });
 
