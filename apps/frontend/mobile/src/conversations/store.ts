@@ -7,8 +7,8 @@ import { readChatStream } from "@pluto/shared/stream";
 import { createConversationCache, type KeyValueStore } from "./cache";
 import { createEventBatcher } from "./event-batcher";
 import {
-  activeConversation, activeDraft, appendToDraft, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList, mergeServerMessages,
-  newCaseKey, newestFirst, notLoaded, settleAnswer, type ConversationState
+  activeConversation, activeDraft, appendToDraft, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList,
+  mergeServerMessages, newCaseKey, newestFirst, notLoaded, settleAnswer, type ConversationState
 } from "./state";
 
 export type ChatSession = { token: string; email: string };
@@ -57,6 +57,8 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   let chosen = false;
   // A link can ask for a chat before anyone is signed in.
   let requested: string | null = null;
+  // Goes up on reset. Work that began before belongs to the previous person, so it checks this after every wait.
+  let era = 0;
   let syncRun = 0;
   let loading: { id: string; controller: AbortController } | null = null;
   const cache = createConversationCache(storage);
@@ -133,6 +135,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!id || !session || !state.cloudAvailable || state.busy || loaded.has(id) || !find(id)) return;
     if (loading?.id === id) return;
     loading?.controller.abort();
+    const started = era;
     const run = { id, controller: new AbortController() };
     loading = run;
     const page = await fetchConversationMessages(session.token, id, { limit: 100 }, run.controller.signal);
@@ -140,6 +143,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     loading = null;
     if (!page) {
       if (find(id)?.type === "group") await closeRevokedRoom(id);
+      if (started !== era) return;
       if (state.activeId === id && find(id)?.messages === notLoaded) set({ messagesStatus: "failed" });
       return;
     }
@@ -153,10 +157,10 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   }
 
   async function closeRevokedRoom(id: string): Promise<void> {
-    if (session && await isRoomRevoked(session.token, id)) {
-      dropConversation(id);
-      setError(text.roomEnded);
-    }
+    const started = era;
+    if (!session || !await isRoomRevoked(session.token, id) || started !== era) return;
+    dropConversation(id);
+    setError(text.roomEnded);
   }
 
   async function sync(): Promise<void> {
@@ -192,12 +196,15 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   }
 
   async function checkHealth(): Promise<void> {
+    const started = era;
     try {
       const response = await apiFetch(apiUrl("health"));
       if (!response.ok) return;
       const health: unknown = await response.json();
+      if (started !== era) return;
       if (typeof health === "object" && health && "webAvailable" in health) set({ webAvailable: health.webAvailable === true });
     } catch (failure) {
+      if (started !== era) return;
       connectionError = readableFailure(failure, "");
       if (session && !state.error) setError(connectionError);
     }
@@ -238,14 +245,16 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
 
   // Forgets everything in memory. The caller has erased the phone's storage.
   function reset(): void {
+    era += 1;
     clearTimeout(saveTimer);
     loading?.controller.abort();
     loading = null;
+    syncRun += 1;
     session = null;
     owner = null;
     writable = true;
+    connectionError = "";
     chosen = false;
-    syncRun += 1;
     stop();
     work.clear();
     loaded.clear();
@@ -278,9 +287,12 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   }
 
   async function streamAnswer({ conversationId, messageId, request }: AnswerRequest): Promise<AnswerOutcome> {
+    const started = era;
     const controller = new AbortController();
     const end = beginWork(messageId, () => controller.abort());
-    const batch = createEventBatcher((events) => updateMessage(conversationId, messageId, (message) => events.reduce(applyEvent, message)));
+    const batch = createEventBatcher((events) => {
+      if (started === era) updateMessage(conversationId, messageId, (message) => events.reduce(applyEvent, message));
+    });
     let status = 0;
     try {
       const response = await request(controller.signal);
@@ -290,6 +302,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       return "complete";
     } catch (failure) {
       batch.flush();
+      if (started !== era) return "stopped";
       const stopped = controller.signal.aborted;
       const notice = stopped ? text.stopped : readableFailure(failure, text.failed);
       updateMessage(conversationId, messageId, (message) => settleAnswer(message, stopped ? "stopped" : "error", notice));
@@ -311,6 +324,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const current = activeConversation(state);
     if (current?.type === "group") return;
     if ((current?.messages.length ?? 0) >= fullChatLength) return setError(text.full);
+    const started = era;
     const { token } = session;
     const id = state.activeId ?? newId();
     const draftKey = state.activeId ?? newCaseKey;
@@ -338,6 +352,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
         signal
       })
     });
+    if (started !== era) return;
     if (outcome === "unauthorized") set({ drafts: { ...state.drafts, [id]: question } });
   }
 
@@ -345,6 +360,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const id = state.activeId;
     const target = find(id)?.messages.find((message) => message.id === messageId);
     if (!id || !target || !session) return;
+    const started = era;
     updateMessage(id, messageId, (message) => ({ ...message, feedback: value, feedbackReason: value === message.feedback ? reason ?? message.feedbackReason : reason }));
     try {
       const response = await apiFetch(apiUrl("feedback"), {
@@ -356,6 +372,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       const data: unknown = await response.json().catch(() => null);
       throw new Error(typeof data === "object" && data && "error" in data && typeof data.error === "string" ? data.error : text.feedback);
     } catch (failure) {
+      if (started !== era) return;
       updateMessage(id, messageId, (message) => ({ ...message, feedback: target.feedback, feedbackReason: target.feedbackReason }));
       setError(readableFailure(failure, text.feedback));
     }
@@ -381,8 +398,9 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const next = cleanConversationTitle(title);
     const previous = find(id)?.title;
     if (!next || !previous || next === previous) return;
+    const started = era;
     updateConversation(id, (item) => ({ ...item, title: next }));
-    if (!state.cloudAvailable || !session || await renameCloudConversation(session.token, id, next)) return;
+    if (!state.cloudAvailable || !session || await renameCloudConversation(session.token, id, next) || started !== era) return;
     updateConversation(id, (item) => (item.title === next ? { ...item, title: previous } : item));
     setError(text.rename);
   }
@@ -392,9 +410,10 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!removed) return;
     const onServer = !state.pendingImport.some((item) => item.id === id);
     chosen = true;
+    const started = era;
     dropConversation(id);
-    if (!onServer || !state.cloudAvailable || !session || await deleteCloudConversation(session.token, id)) return;
-    set({ conversations: newestFirst([removed, ...state.conversations]) });
+    if (!onServer || !state.cloudAvailable || !session || await deleteCloudConversation(session.token, id) || started !== era) return;
+    set({ conversations: newestFirst([removed, ...state.conversations.filter((item) => item.id !== id)]) });
     setError(text.remove);
   }
 
@@ -415,7 +434,10 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   async function importLocalChats(): Promise<void> {
     const waiting = state.pendingImport;
     if (!session || !waiting.length) return;
-    if (!await importLocalConversations(session.token, waiting)) return setError(text.import);
+    const started = era;
+    const result = await importLocalConversations(session.token, waiting);
+    if (started !== era) return;
+    if (!result) return setError(text.import);
     waiting.forEach((item) => loaded.add(item.id));
     set({ pendingImport: [] });
   }

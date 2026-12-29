@@ -296,6 +296,119 @@ describe("changes to saved chats", () => {
   });
 });
 
+// A reply the test sends later.
+function held() {
+  let release: (response: Response | Promise<Response>) => void = () => undefined;
+  const reply = new Promise<Response>((resolve) => { release = resolve; });
+  return { reply, release };
+}
+const refused = (status = 500) => Response.json({ error: "Refused for the first person." }, { status });
+const list = (...conversations: ConversationSummary[]) => Response.json({ available: true, conversations, viewerId: "me" });
+const page = (...messages: ReturnType<typeof cloudMessage>[]) => Response.json({ messages });
+
+describe("a request that ends after the next person signed in", () => {
+  type Store = ReturnType<typeof createStore>;
+  const offline = () => Promise.reject<Response>(new Error("The first person was offline."));
+  const answered = [cloudMessage("m1", "user", "Private"), cloudMessage("m2", "assistant", "")];
+  const localChat = { id: "chat-local-0009", title: "Private local chat", updatedAt: now, messages: [question("p1", "Private")] };
+
+  const cases: { name: string; route: string; start: (store: Store) => unknown; reply: () => Response | Promise<Response> }[] = [
+    { name: "a failed delete", route: `DELETE conversations/${chatA}`, start: (store) => store.deleteConversation(chatA), reply: refused },
+    { name: "a failed rename", route: `PATCH conversations/${chatA}`, start: (store) => store.renameConversation(chatA, "New name"), reply: refused },
+    { name: "a failed clear, while deleting", route: `DELETE conversations/${chatA}`, start: (store) => store.clearHistory(), reply: refused },
+    { name: "a failed import", route: "POST conversations", start: (store) => store.importLocalChats(), reply: refused },
+    { name: "a finished import", route: "POST conversations", start: (store) => store.importLocalChats(), reply: () => Response.json({ imported: 1 }) },
+    { name: "refused feedback", route: "POST feedback", start: (store) => store.sendFeedback("m2", "helpful"), reply: refused },
+    { name: "a chat list", route: "GET conversations", start: (store) => store.refresh(), reply: () => list(summary(chatA)) },
+    { name: "a failed health check", route: "GET health", start: (store) => store.refresh(), reply: offline },
+    { name: "a health check", route: "GET health", start: (store) => store.refresh(), reply: () => Response.json({ webAvailable: false }) },
+    { name: "a refused question", route: "POST chat", start: (store) => store.send("Private question"), reply: refused },
+    { name: "a question sent with an expired session", route: "POST chat", start: (store) => store.send("Private question"), reply: () => refused(401) },
+    { name: "an answer", route: "POST chat", start: (store) => store.send("Private question"), reply: () => stream(finished) }
+  ];
+
+  async function signInNext(store: Store) {
+    storage.entries.clear();
+    store.reset();
+    routes = {
+      "GET health": () => Response.json({ webAvailable: true }),
+      // The same chat ID, so a change meant for the first person's chat would show.
+      "GET conversations": () => list(summary(chatB), summary(chatA, now - 5)),
+      [`GET conversations/${chatB}/messages`]: () => page(cloudMessage("b1", "user", "Mine"))
+    };
+    store.setSession({ token: "token-2", email: "next@example.com" });
+    store.upsertConversation({ ...localChat, title: "Next local chat" });
+    store.refresh();
+    await settle();
+    store.saveNow();
+    return { state: store.getState(), saved: new Map(storage.entries) };
+  }
+
+  it.each(cases)("$name changes nothing", async ({ route, start, reply }) => {
+    routes["GET conversations"] = () => list(summary(chatA));
+    routes[`GET conversations/${chatA}/messages`] = () => page(...answered);
+    routes["POST conversations"] = () => Response.json({ imported: 0 });
+    const store = await signedInStore();
+    store.upsertConversation(localChat);
+    store.refresh();
+    await settle();
+    expect(store.getState().pendingImport).toHaveLength(1);
+    const { reply: waiting, release } = held();
+    routes[route] = () => waiting;
+    const work = start(store);
+    await settle();
+    const before = await signInNext(store);
+    expect(before.state.pendingImport).toHaveLength(1);
+    const made = calls.length;
+    release(reply());
+    await work;
+    await settle();
+    store.saveNow();
+    expect(store.getState()).toEqual(before.state);
+    expect(storage.entries).toEqual(before.saved);
+    expect(calls.slice(made)).toEqual([]);
+  });
+
+  it("messages and the check for a closed study group change nothing", async () => {
+    routes["GET conversations"] = () => list(summary(chatA, now, "group"));
+    const messages = held();
+    const membership = held();
+    routes[`GET conversations/${chatA}/messages`] = () => messages.reply;
+    const store = await signedInStore();
+    routes["GET conversations"] = () => membership.reply;
+    messages.release(refused(404));
+    await settle();
+    await signInNext(store);
+    routes[`GET conversations/${chatA}/messages`] = () => held().reply;
+    store.openConversation(chatA);
+    const before = store.getState();
+    expect(before.messagesStatus).toBe("loading");
+    membership.release(list());
+    await settle();
+    expect(store.getState()).toEqual(before);
+
+    const late = held();
+    routes[`GET conversations/${chatA}/messages`] = () => late.reply;
+    store.openConversation(chatA);
+    const again = await signInNext(store);
+    late.release(page(...answered));
+    await settle();
+    expect(store.getState()).toEqual(again.state);
+  });
+
+  it("an earlier connection error is forgotten", async () => {
+    routes["GET health"] = offline;
+    routes["GET conversations"] = offline;
+    const store = await signedInStore();
+    expect(store.getState().error).toBe("The first person was offline.");
+    await signInNext(store);
+    store.setError("The first person was offline.");
+    store.refresh();
+    await settle();
+    expect(store.getState().error).toBe("The first person was offline.");
+  });
+});
+
 describe("mergeServerMessages", () => {
   it("keeps unchanged messages as they are", () => {
     const local = [question("a"), question("b")];
