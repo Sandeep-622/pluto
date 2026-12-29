@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, TextInput, type StyleProp, type TextStyle } from "react-native";
 import { maxConversationTitleLength } from "@pluto/shared/history";
 import { fonts, useTheme } from "@/theme";
+import type { InputRef } from "@/ui";
 
 type RenameFieldProps = { title: string; onFinish: (title: string) => void; style?: StyleProp<TextStyle> };
 
@@ -9,11 +10,17 @@ type RenameFieldProps = { title: string; onFinish: (title: string) => void; styl
 export function RenameField({ title, onFinish, style }: RenameFieldProps) {
   const { colors, scheme } = useTheme();
   const [draft, setDraft] = useState(title);
+  const input = useRef<InputRef>(null);
+  // Not `autoFocus`: Android takes the focus back while the menu that opened this field closes, which ended the renaming.
+  useEffect(() => {
+    const timer = setTimeout(() => input.current?.focus(), 100);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <TextInput
+      ref={input}
       testID="rename-field"
       accessibilityLabel="Case name"
-      autoFocus
       // Not `value`: writing the text back while someone types fast makes the iPhone's caret fall behind the letters.
       defaultValue={title}
       onChangeText={setDraft}
