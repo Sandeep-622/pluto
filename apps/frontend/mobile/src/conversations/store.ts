@@ -417,7 +417,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!current) startedListeners.forEach((notify) => notify(id));
     set({
       conversations: newestFirst([sent, ...state.conversations.filter((item) => item.id !== id)]),
-      activeId: id, error: "", messagesStatus: "ready", drafts: { ...state.drafts, [draftKey]: "" }, endRequests: state.endRequests + 1
+      activeId: id, error: "", reveal: null, messagesStatus: "ready", drafts: { ...state.drafts, [draftKey]: "" }, endRequests: state.endRequests + 1
     });
     const answering = streamAnswer({
       conversationId: id,

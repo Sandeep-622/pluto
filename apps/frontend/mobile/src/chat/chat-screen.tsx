@@ -16,7 +16,7 @@ import { TopBar } from "./top-bar";
 
 const backdropFade = FadeOut.duration(1800);
 const noCalculators: CalcItem[] = [];
-const useCalculators = chatSlots.calculators?.useItems ?? (() => noCalculators);
+const useNoCalculators = () => noCalculators;
 
 export function ChatScreen() {
   const ready = useConversations((state) => state.ready);
@@ -25,6 +25,8 @@ export function ChatScreen() {
   const messages = useConversations(activeMessages);
   const status = useConversations((state) => state.messagesStatus);
   const storageError = useConversations((state) => state.storageError);
+  // Slots are filled before the first render and never change after it, so this is always the same hook.
+  const useCalculators = chatSlots.calculators?.useItems ?? useNoCalculators;
   const calculators = useCalculators(activeId);
   const items = useMemo(() => buildTimeline(messages, calculators), [messages, calculators]);
   const composerFocused = useRef(false);

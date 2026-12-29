@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, TextInput } from "react-native";
+import { StyleSheet, TextInput, View } from "react-native";
 import { fonts, radius, useTheme } from "@/theme";
 import { dateHint, datePartOrder, dateTextOf, dateValueOf, formatDateText } from "./date-value";
 
@@ -34,33 +34,34 @@ export function DateField({ label, value, onChange, onFocus, testID }: DateField
   }
 
   return (
-    <TextInput
-      testID={testID}
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      value={draft.text}
-      onChangeText={type}
-      onFocus={() => {
-        setFocused(true);
-        onFocus?.();
-      }}
-      onBlur={() => setFocused(false)}
-      keyboardType="number-pad"
-      returnKeyType="done"
-      keyboardAppearance={scheme}
-      placeholder={hint}
-      placeholderTextColor={colors.faint}
-      selectionColor={colors.accent}
-      cursorColor={colors.accent}
-      maxFontSizeMultiplier={1.4}
-      style={[
-        styles.input,
-        { color: colors.ink, backgroundColor: colors.surface, borderColor: focused ? colors.chipActiveBorder : colors.lineStrong, boxShadow: focused ? shadows.focus : undefined }
-      ]}
-    />
+    <View style={[styles.box, { backgroundColor: colors.surface, borderColor: focused ? colors.chipActiveBorder : colors.lineStrong, boxShadow: focused ? shadows.focus : undefined }]}>
+      <TextInput
+        testID={testID}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        value={draft.text}
+        onChangeText={type}
+        onFocus={() => {
+          setFocused(true);
+          onFocus?.();
+        }}
+        onBlur={() => setFocused(false)}
+        keyboardType="number-pad"
+        returnKeyType="done"
+        keyboardAppearance={scheme}
+        placeholder={hint}
+        placeholderTextColor={colors.faint}
+        selectionColor={colors.accent}
+        cursorColor={colors.accent}
+        maxFontSizeMultiplier={1.4}
+        style={[styles.input, { color: colors.ink }]}
+      />
+    </View>
   );
 }
 
+// The padding is on the box: Android scrolls it out of view when it belongs to the input itself.
 const styles = StyleSheet.create({
-  input: { width: "100%", maxWidth: 260, minHeight: 40, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 0, fontFamily: fonts.regular, fontSize: 14, includeFontPadding: false }
+  box: { width: "100%", maxWidth: 260, minHeight: 40, justifyContent: "center", borderWidth: 1, borderRadius: radius.md, paddingHorizontal: 12 },
+  input: { minHeight: 38, paddingVertical: 0, paddingHorizontal: 0, fontFamily: fonts.regular, fontSize: 14, includeFontPadding: false }
 });

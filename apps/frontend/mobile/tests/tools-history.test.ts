@@ -65,13 +65,15 @@ describe("calculator history", () => {
     expect(other).not.toHaveBeenCalled();
   });
 
-  it("forgets everything once storage is erased at sign-out and the chat has closed", () => {
+  it("forgets everything when storage is erased at sign-out", () => {
     const storage = memoryStorage();
     const store = createCalcHistoryStore(storage);
-    const close = store.subscribe("c1", () => undefined);
     store.add("c1", "a", null, 1);
+    const changed = vi.fn();
+    store.subscribe("c1", changed);
     storage.saved.clear();
-    close();
+    store.reset();
+    expect(changed).toHaveBeenCalledTimes(1);
     expect(store.read("c1")).toEqual([]);
   });
 
@@ -79,6 +81,14 @@ describe("calculator history", () => {
     const storage = memoryStorage();
     storage.get = () => '{"c1":"oops"}';
     expect(createCalcHistoryStore(storage).read("c1")).toEqual([]);
+  });
+
+  it("leaves out calculators that were saved in a broken form", () => {
+    const good = { id: "c1", toolId: "a", state: { weight: "70" }, afterId: "m1", at: 1, result: null };
+    const broken = [null, "text", 7, [], {}, { ...good, id: 5 }, { ...good, toolId: undefined }, { ...good, state: null }, { ...good, state: { weight: 70 } }, { ...good, afterId: undefined }, { ...good, result: {} }];
+    const storage = memoryStorage();
+    storage.get = () => JSON.stringify({ c1: [...broken, good] });
+    expect(createCalcHistoryStore(storage).read("c1")).toEqual([good]);
   });
 });
 

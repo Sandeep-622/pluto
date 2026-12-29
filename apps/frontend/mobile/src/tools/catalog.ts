@@ -43,9 +43,11 @@ function useLoaded<T>(loader: Loader<T>, enabled: boolean): T | null {
   return value;
 }
 
-// Null until the tools are loaded. With `enabled` false nothing is loaded.
+// Null until the tools are loaded. The descriptions follow, so that a card opened next has its full height at once. With `enabled` false nothing is loaded.
 export function useCatalog(enabled = true): Catalog | null {
-  return useLoaded(catalogLoader, enabled);
+  const catalog = useLoaded(catalogLoader, enabled);
+  useLoaded(infoLoader, catalog !== null);
+  return catalog;
 }
 
 export function useToolInfo(toolId: string): ToolInfo | undefined {

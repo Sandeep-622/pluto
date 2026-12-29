@@ -14,7 +14,7 @@ export type ToolsMenuProps = {
   open: boolean;
   onClose: () => void;
   // A picked tool opens as a card in the chat. The menu closes itself first.
-  onOpenTool: (toolId: string) => void;
+  onOpenTool: (toolId: string, toolName: string) => void;
 };
 
 type Level = { step: "root" } | { step: "kind"; kind: ToolKind } | { step: "list"; kind: ToolKind; specialty: Specialty };
@@ -69,10 +69,10 @@ function Panel({ onClose, onOpenTool }: Omit<ToolsMenuProps, "open">) {
   const back = () => go(level.step === "list" ? { step: "kind", kind: level.kind } : { step: "root" });
   useBackHandler(back, level.step !== "root");
 
-  function run({ next }: Row) {
+  function run({ next, label }: Row) {
     if (next.step !== "tool") return go(next);
     onClose();
-    onOpenTool(next.id);
+    onOpenTool(next.id, label);
   }
 
   return (
