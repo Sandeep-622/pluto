@@ -4,6 +4,7 @@ import type { AnswerSection, BookVisual, Source, WebImage } from "../../../packa
 export type DemoPerson = { sub: string; email: string; name: string };
 
 const person = (sub: string, name: string): DemoPerson => ({ sub, email: `${sub}@medeula.test`, name });
+// The Android and web demos sign in as demoUser, and the iPhone demo as members.rohan (scripts/demo-users.mjs).
 export const demoUser: DemoPerson = { sub: "demo-user", email: "demo@medeula.test", name: "Demo Doctor" };
 export const members = {
   asha: person("demo-asha", "Asha Menon"),
@@ -13,7 +14,8 @@ export const members = {
   nadia: person("demo-nadia", "Nadia Rahman"),
   kabir: person("demo-kabir", "Kabir Das")
 };
-export const simulatedMembers = new Map(Object.values(members).map((item) => [userIdFor(item.sub), item]));
+// The members who answer on their own. Rohan is left out because a person may be signed in as him.
+export const simulatedMembers = new Map(Object.values(members).filter((item) => item !== members.rohan).map((item) => [userIdFor(item.sub), item]));
 
 export const chatId = (index: number) => `d0000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
 export const groupId = (index: number) => `d1000000-0000-4000-8000-${String(index).padStart(12, "0")}`;

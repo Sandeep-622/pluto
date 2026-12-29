@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AuthSession } from "@pluto/shared/auth";
 import {
-  PlayServicesUnavailableError,
+  renewedSession,
   sessionForRenewal,
+  SignInError,
   signInFailureMessage
 } from "../src/auth/sign-in-rules";
 
@@ -45,9 +46,40 @@ describe("sessionForRenewal", () => {
   });
 });
 
+describe("renewedSession", () => {
+  const seconds = Math.floor(Date.now() / 1000);
+  const active: AuthSession = { ...previous, exp: seconds + 60 };
+  const ended: AuthSession = { ...previous, exp: seconds - 60 };
+  const fresh = makeJwt({ email: previous.email, exp: seconds + 3600 });
+  const identity = (silent: string | null) => ({ renew: vi.fn(async () => silent), resume: vi.fn(async () => fresh) });
+
+  it("renews the same account without the sheet when it can", async () => {
+    const google = identity(fresh);
+    expect((await renewedSession(ended, google, () => true))?.token).toBe(fresh);
+    expect(google.renew).toHaveBeenCalledWith(previous.email);
+    expect(google.resume).not.toHaveBeenCalled();
+  });
+
+  it("never brings up the sheet from a timer, or while the session still works", async () => {
+    const google = identity(null);
+    expect(await renewedSession(ended, google, () => false)).toBeNull();
+    expect(await renewedSession(active, google, () => true)).toBeNull();
+    expect(google.resume).not.toHaveBeenCalled();
+  });
+
+  it("uses the sheet for an ended session when the person opens the app", async () => {
+    expect((await renewedSession(ended, identity(null), () => true))?.token).toBe(fresh);
+  });
+
+  it("treats a failure as not renewed", async () => {
+    const failing = async () => { throw new Error("SIGN_IN_REQUIRED"); };
+    expect(await renewedSession(ended, { renew: failing, resume: failing }, () => true)).toBeNull();
+  });
+});
+
 describe("signInFailureMessage", () => {
   it("explains how to fix a missing or outdated Play services install", () => {
-    expect(signInFailureMessage(new PlayServicesUnavailableError())).toBe("Update Google Play services and try again.");
+    expect(signInFailureMessage(new SignInError("playServices"))).toBe("Update Google Play services and try again.");
   });
 
   it("shows only generic copy for any other failure, never the underlying message", () => {

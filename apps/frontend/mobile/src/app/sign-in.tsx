@@ -18,13 +18,13 @@ export default function SignInScreen() {
   const message = error ?? (noticeDismissed ? null : sessionNotice);
   const greeting = greetingStyle(width - 36);
 
-  async function handleSignIn() {
+  async function handleSignIn(getIdToken = identity.signIn) {
     setNoticeDismissed(true);
     setError(identity.unavailableReason);
     if (identity.unavailableReason) return;
     setPending(true);
     try {
-      await signIn();
+      await signIn(getIdToken);
     } catch (failure) {
       setError(signInFailureMessage(failure));
     } finally {
@@ -71,6 +71,7 @@ export default function SignInScreen() {
                 {isDemoApp ? <Icon name="user" size={18} /> : <GoogleLogo />}
                 <AppText font="medium">{pending ? "Signing in..." : identity.label}</AppText>
               </Pressable>
+              {identity.newUser ? <NewUserLink label={identity.newUser.label} disabled={pending} onPress={() => void handleSignIn(identity.newUser?.signIn)} /> : null}
             </View>
             <View style={styles.note}>
               <Icon name="check" size={13} color={colors.muted} />
@@ -82,6 +83,14 @@ export default function SignInScreen() {
         </View>
       </ScrollView>
     </Screen>
+  );
+}
+
+function NewUserLink({ label, disabled, onPress }: { label: string; disabled: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} hitSlop={6} style={styles.newUser}>
+      <AppText variant="caption" tone="accent">{label}</AppText>
+    </Pressable>
   );
 }
 
@@ -104,5 +113,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     paddingHorizontal: 18
   },
+  newUser: { minHeight: 32, justifyContent: "center", marginTop: 8, marginBottom: -10 },
   note: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 16 }
 });

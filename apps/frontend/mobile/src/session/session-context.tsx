@@ -3,7 +3,8 @@ import { AppState } from "react-native";
 import { isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, type AuthSession } from "@pluto/shared/auth";
 import { setUnauthorizedListener } from "@/api/configure";
 import { identity } from "@/auth/identity";
-import { sessionForRenewal } from "@/auth/sign-in-rules";
+import type { IdentityProvider } from "@/auth/identity-provider";
+import { renewedSession } from "@/auth/sign-in-rules";
 import { initialSessionState, sessionReducer, type SessionStatus } from "@/auth/session-state";
 import { clearStoredSession, loadStoredSession, saveStoredSession } from "@/session/token-store";
 import { clearUserStore, userStore } from "@/storage/local-store";
@@ -25,21 +26,12 @@ export type SessionValue = {
   user: SessionUser | null;
   // ID token sent as `Authorization: Bearer`. Null unless signed in.
   token: string | null;
-  signIn: () => Promise<void>;
+  signIn: (getIdToken?: IdentityProvider["signIn"]) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
 const SessionContext = createContext<SessionValue | null>(null);
 const SessionNoticeContext = createContext<string | null>(null);
-
-// Resolves to the renewed session, or null when it cannot be renewed. Never throws.
-async function silentRenewal(previous: AuthSession): Promise<AuthSession | null> {
-  try {
-    return sessionForRenewal(previous, await identity.renew());
-  } catch {
-    return null;
-  }
-}
 
 function userOf(session: AuthSession): SessionUser {
   return { email: session.email, name: session.name, picture: session.picture };
@@ -56,7 +48,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void loadStoredSession()
       .then(async ({ session: stored, expired }) => {
         if (stored || !expired) return stored;
-        const renewed = await silentRenewal(expired);
+        const renewed = await renewedSession(expired, identity, () => true);
         if (renewed) await saveStoredSession(renewed).catch(() => undefined);
         else await clearStoredSession();
         return renewed;
@@ -69,8 +61,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async () => {
-    const idToken = await identity.signIn();
+  const signIn = useCallback(async (getIdToken = identity.signIn) => {
+    const idToken = await getIdToken();
     if (idToken === null) return;
     const next = parseGoogleCredential(idToken);
     await saveStoredSession(next);
@@ -101,6 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [session, expireSession]);
 
   const renewing = useRef(false);
+  const justOpened = useRef(false);
 
   // Runs until the token is renewed or really expires, so a renewal that fails offline does not end a working session.
   const renew = useCallback(
@@ -109,7 +102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       renewing.current = true;
       const startedAt = generation.current;
       try {
-        const renewed = await silentRenewal(previous);
+        const renewed = await renewedSession(previous, identity, () => justOpened.current);
         if (generation.current !== startedAt) return;
         if (!renewed) {
           if (!isAuthSessionValid(previous)) await expireSession();
@@ -121,6 +114,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         dispatch({ type: "signedIn", session: renewed });
       } finally {
         renewing.current = false;
+        justOpened.current = false;
       }
     },
     [expireSession]
@@ -136,7 +130,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(start, msUntilSessionRefresh(session) ?? 0);
     // Timers do not run while the phone sleeps, so the check is repeated when the app comes back.
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active" && msUntilSessionRefresh(session) === 0) start();
+      if (state !== "active" || msUntilSessionRefresh(session) !== 0) return;
+      // Set even when the timer has already started this renewal, which happens when both run as the phone wakes.
+      justOpened.current = true;
+      start();
     });
     return () => {
       clearTimeout(timer);

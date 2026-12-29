@@ -8,7 +8,7 @@ The Medeula app for Android and iPhone, built with Expo (React Native). It is st
 | App ID on both platforms | `com.medeula.app` | `com.medeula.app.demo` |
 | Link scheme | `medeula` | `medeula-demo` |
 | API | `EXPO_PUBLIC_API_BASE_URL` (HTTPS only) | `http://localhost:7071` |
-| Sign-in | Google | A local test account, no password |
+| Sign-in | Google | Sample people, no password |
 | Android signing | Release key | Debug key |
 
 The two apps install side by side. A `name.demo.ts` file replaces `name.ts` in the demo app only (see `metro.config.js`), so demo code is never part of the real app. `bun run --filter @pluto/mobile export:check` proves it by searching the real app's bundles.
@@ -33,10 +33,15 @@ cd android
 APP_VARIANT=demo NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
 adb install -r app/build/outputs/apk/release/app-release.apk
 adb reverse tcp:7071 tcp:7071
+adb reverse tcp:7072 tcp:7072
 adb shell am start -n com.medeula.app.demo/.MainActivity
 ```
 
-`adb reverse` lets the emulator or phone reach the demo server on this computer. Run it again after each restart of the emulator.
+`adb reverse` lets the emulator or phone reach the demo server on this computer (`bun run demo:api` from the root). Run it again after each restart of the emulator.
+
+### Demo people
+
+Android opens as Demo Doctor and iPhone as Rohan Iyer. Each has their own sample chats, and both are members of "Cardiology study circle" and "Ward round revision", so the two phones can message each other live. The other members are simulated and reply after about three seconds, unless a message mentions the person on the other phone. **Start as a new user** on the sign-in screen opens onboarding with a new person each time.
 
 ### Android real app
 
@@ -70,8 +75,32 @@ Links use the web's address: `adb shell am start -a android.intent.action.VIEW -
 
 ## Google sign-in
 
-- **Android:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
-- **iPhone:** create an iOS OAuth client for the bundle ID `com.medeula.app`, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, add the ID to the API's accepted client IDs, and run `prebuild:ios` again. Until then the app starts normally and sign-in says it is not set up. Apple also requires Sign in with Apple for an App Store release that offers Google sign-in.
+**Android** uses two Google APIs:
+
+| When | What runs | What the person sees |
+| --- | --- | --- |
+| Tapping **Sign in with Google** | Credential Manager, through the local module in `modules/google-credentials` | Google's bottom sheet. If it has no account to offer, Google's full dialog, which can also add one |
+| Renewal, from three minutes before the hourly token ends | `signInSilently()` of `@react-native-google-signin/google-signin`, for the same account | Nothing |
+| Opening the app after the session ended, when silent renewal fails | Credential Manager with automatic sign-in | Google's sheet for a moment, or a choice if several accounts use Medeula |
+
+Credential Manager cannot renew from a timer: [Google's migration guide](https://developer.android.com/identity/sign-in/legacy-gsi-migration) says that automatic sign-in always shows a sheet for a short time. The silent API was removed from `play-services-auth` 22, so that dependency must stay on version 21 until Google offers another silent way.
+
+- **Android setup:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
+- **iPhone:** uses the library for everything. Create an iOS OAuth client for the bundle ID `com.medeula.app`, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, add the ID to the API's accepted client IDs, and run `prebuild:ios` again. Until then the app starts normally and sign-in says it is not set up. Apple also requires Sign in with Apple for an App Store release that offers Google sign-in.
+
+## Release workflow
+
+`.github/workflows/mobile-android-apk.yml` builds the real Android app and signs it with the release key. The version code is the workflow run number.
+
+- **On a pull request:** add the `build-apk` label. The APK and screenshots are kept as workflow artifacts, and nothing is published.
+- **On `main`:** a change under `apps/frontend` or `packages/shared` also publishes a GitHub prerelease.
+- **Official release:** push a `mobile-v<version>` tag that matches `package.json`. To publish a prerelease by hand, run the workflow with `publish` checked.
+
+Before the upload it checks the app ID, version code, signing key, processor type, and that the JavaScript has the release settings and no demo code.
+
+The APK is for 64-bit ARM phones (`arm64-v8a`). Old 32-bit phones cannot install it. GitHub's emulator has an x86_64 processor, so the workflow packages the same code a second time for it, checks that only the native libraries differ, and runs `scripts/smoke-test-apk.mjs` there on Android 15. The script goes as far as a phone without a Google account can: the sign-in screen, dark mode, Google's sign-in, and the message after leaving it. You can run it against any emulator that has no account; it reinstalls `com.medeula.app`.
+
+The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the optional `ANDROID_KEY_ALIAS`, and the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
 
 ## Source folders
 
@@ -87,6 +116,7 @@ Links use the web's address: `adb shell am start -a android.intent.action.VIEW -
 | `src/drawer` | Side drawer and account menu |
 | `src/tools`, `src/documents`, `src/groups` | Calculators, document upload and study groups |
 | `src/session`, `src/auth`, `src/profile` | Session storage and renewal, sign-in, and the profile check |
+| `modules/google-credentials` | Android module for Google's sign-in sheet |
 | `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore` |
-| `src/demo` | The demo app's API address and test sign-in |
+| `src/demo` | The demo app's API address, sample people and test sign-in |
 | `tests` | Unit tests, run by `bun run test` from the root. Test files cannot import modules that use `@/` paths or React Native |

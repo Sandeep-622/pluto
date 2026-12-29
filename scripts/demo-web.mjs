@@ -3,11 +3,11 @@ import { readFile, stat } from "node:fs/promises";
 import http from "node:http";
 import { extname, join, normalize, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { requireFreePorts } from "./demo-ports.mjs";
+import { demoPorts, requireFreePorts } from "./demo-ports.mjs";
 import { demoToken, demoUsers } from "./demo-users.mjs";
 
-const port = 3201;
-const api = "http://localhost:7071";
+const port = demoPorts.web;
+const api = `http://localhost:${demoPorts.api}`;
 const root = fileURLToPath(new URL("..", import.meta.url));
 const web = join(root, "apps", "frontend", "web");
 const out = join(web, "out");
@@ -70,7 +70,7 @@ async function main() {
   const { headers: groups } = JSON.parse(await readFile(join(out, "serve.json"), "utf8").catch(() => { throw new Error("The web app is not built yet. Run bun run demo:web without --no-build."); }));
   const headers = Object.fromEntries(groups[0].headers.map(({ key, value }) => [key, value]));
   headers["Content-Security-Policy"] = headers["Content-Security-Policy"]
-    .replace("connect-src 'self'", `connect-src 'self' ${api} ws://localhost:7072`)
+    .replace("connect-src 'self'", `connect-src 'self' ${api} ws://localhost:${demoPorts.realtime}`)
     .replace("img-src 'self'", `img-src 'self' ${api}`);
   headers["Cache-Control"] = "no-store";
 
