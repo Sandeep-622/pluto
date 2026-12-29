@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { KeyboardController } from "react-native-keyboard-controller";
 import { ComposerPill } from "@/chat/composer-pill";
 import { useConversations } from "@/conversations";
 import { Menu, type MenuItem, type ViewRef } from "@/ui";
@@ -17,6 +18,13 @@ export function AttachButton({ disabled }: { disabled: boolean }) {
   const availability = useDocuments((state) => state.availability);
   const cloudAvailable = useConversations((state) => state.cloudAvailable);
   const reason = availability || (cloudAvailable ? "" : "Conversation storage is unavailable.");
+
+  // The composer moves down as the keyboard closes, so the menu waits for its button to settle.
+  async function openMenu() {
+    await KeyboardController.dismiss();
+    setOpen(true);
+  }
+
   return (
     <>
       <ComposerPill
@@ -28,7 +36,7 @@ export function AttachButton({ disabled }: { disabled: boolean }) {
         testID="attach-button"
         expanded={open}
         disabled={disabled || !enabled || !cloudAvailable}
-        onPress={() => setOpen(true)}
+        onPress={() => void openMenu()}
       />
       <Menu open={open} onClose={() => setOpen(false)} anchor={button} side="top" items={items} accessibilityLabel="Attach one PDF or photo to your question" />
     </>
