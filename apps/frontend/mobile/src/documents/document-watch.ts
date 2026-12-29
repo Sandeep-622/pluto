@@ -78,9 +78,9 @@ export function createDocumentWatch({ read, onStatus, onProcessing, onDeleted, n
     if (!answered && ++entry.misses < missesAllowed) return loadIn(entry, pollMs);
     entry.misses = 0;
     onStatus(entry.id, { error: readableFailure(failure, "The document answer could not be loaded.") });
-    if (!answered || failure.status !== 404) return;
-    onProcessing(entry.id, false);
-    onDeleted(entry.id);
+    // Checking has ended, so the app must not stay busy waiting for it. Only a running upload still holds it.
+    onProcessing(entry.id, uploads.get(entry.id) === null);
+    if (answered && failure.status === 404) onDeleted(entry.id);
   }
 
   function refresh(caseId: string): void {
