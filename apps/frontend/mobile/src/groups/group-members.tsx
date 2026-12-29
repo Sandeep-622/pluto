@@ -30,19 +30,10 @@ export function GroupActions({ conversation }: GroupProps) {
 
 export function GroupPanel({ conversation }: GroupProps) {
   const open = useRoster((roster) => roster.panelOpen && roster.roomId === conversation.id);
-  return open ? (
-    <TopPanel onClose={() => actions.setPanelOpen(false)} label="Study group members" testID="members-panel">
-      <Members conversation={conversation} />
-    </TopPanel>
-  ) : null;
-}
-
-function Members({ conversation }: GroupProps) {
-  const { members, blocks, busyUserId, notice, error, copiedId } = useRoster((roster) => roster);
+  // The panel itself is drawn above the provider that useConfirm needs.
   const confirm = useConfirm();
   const leave = useLeaveGroup();
-  const isOwner = conversation.role === "owner";
-  const busy = busyUserId !== null;
+  if (!open) return null;
 
   async function remove(member: RoomMember) {
     const agreed = await confirm({
@@ -53,6 +44,20 @@ function Members({ conversation }: GroupProps) {
     });
     if (agreed) await actions.removeMember(member);
   }
+
+  return (
+    <TopPanel onClose={() => actions.setPanelOpen(false)} label="Study group members" testID="members-panel">
+      <Members conversation={conversation} onRemove={(member) => void remove(member)} onLeave={() => void leave(conversation.id)} />
+    </TopPanel>
+  );
+}
+
+type MembersProps = GroupProps & { onRemove: (member: RoomMember) => void; onLeave: () => void };
+
+function Members({ conversation, onRemove, onLeave }: MembersProps) {
+  const { members, blocks, busyUserId, notice, error, copiedId } = useRoster((roster) => roster);
+  const isOwner = conversation.role === "owner";
+  const busy = busyUserId !== null;
 
   // iOS has no live regions.
   useEffect(() => {
@@ -68,7 +73,7 @@ function Members({ conversation }: GroupProps) {
             key={member.userId}
             name={member.displayName}
             owner={member.role === "owner"}
-            action={canRemoveMember(isOwner, member) ? { title: "Remove", label: `Remove ${member.displayName} from this study group`, testID: `remove-${member.userId}`, disabled: busy, onPress: () => void remove(member) } : undefined}
+            action={canRemoveMember(isOwner, member) ? { title: "Remove", label: `Remove ${member.displayName} from this study group`, testID: `remove-${member.userId}`, disabled: busy, onPress: () => onRemove(member) } : undefined}
           />
         ))}
       </View>
@@ -89,7 +94,7 @@ function Members({ conversation }: GroupProps) {
       {error ? <AppText variant="caption" tone="danger" accessibilityRole="alert" testID="members-error">{error}</AppText> : null}
       <View style={styles.actions}>
         <Button variant="secondary" title={copiedId === conversation.id ? "Link copied!" : "Invite members"} testID="invite-members" onPress={() => void actions.copyInvite(conversation.id)} />
-        <Button variant="danger" title="Leave group" testID="leave-group" onPress={() => void leave(conversation.id)} />
+        <Button variant="danger" title="Leave group" testID="leave-group" onPress={onLeave} />
       </View>
     </>
   );

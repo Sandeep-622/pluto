@@ -8,7 +8,7 @@ export function GroupWelcome({ conversation }: { conversation: Conversation }) {
   const copied = useRoster((roster) => roster.copiedId === conversation.id);
   return (
     <View style={styles.welcome} testID="group-welcome">
-      <AppText accessibilityRole="header" style={[styles.title, styles.centered]} numberOfLines={3}>{conversation.title}</AppText>
+      <AppText accessibilityRole="header" style={[styles.title, styles.centered]} numberOfLines={3} adjustsFontSizeToFit>{conversation.title}</AppText>
       <AppText tone="copy" style={[styles.description, styles.centered]}>
         {"Discuss cases and concepts together.\nTag "}
         <AppText tone="copy" font="semibold" style={styles.description}>@medeula</AppText>
@@ -26,9 +26,9 @@ export function GroupWelcome({ conversation }: { conversation: Conversation }) {
 
 const styles = StyleSheet.create({
   welcome: { alignItems: "center", paddingHorizontal: layout.chatPadding, paddingBottom: 24 },
-  title: textStyle("light", 27, 1.2, -0.04),
+  title: { ...textStyle("light", 43, 1.05, -0.045), marginBottom: 20 },
   centered: { textAlign: "center" },
   description: textStyle("regular", 12, 1.95),
-  note: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 8, marginTop: 16 },
+  note: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 8, marginTop: 17 },
   link: { textDecorationLine: "underline" }
 });

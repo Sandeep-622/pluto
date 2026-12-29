@@ -31,36 +31,34 @@ export function GroupSuggestions({ text, caret, onReplace }: GroupSuggestionsPro
   }
 
   return (
-    <View style={styles.anchor}>
-      <View testID="mention-list" accessibilityLabel="Mention a member" style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }]}>
-        <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
-          {options.map((option) => {
-            const isMedeula = option.kind === "medeula";
-            return (
-              <Pressable
-                key={isMedeula ? "medeula" : option.userId}
-                testID={isMedeula ? "mention-medeula" : `mention-${option.userId}`}
-                accessibilityRole="button"
-                accessibilityLabel={isMedeula ? "Mention Medeula, ask the AI" : `Mention ${option.label}`}
-                onPress={() => pick(option)}
-                style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceHover }]}
-              >
-                {isMedeula ? <MedeulaAvatar /> : <GroupAvatar name={option.label} picture={option.picture} />}
-                <AppText variant="label" font="regular" numberOfLines={1} style={styles.name}>{isMedeula ? "Medeula" : option.label}</AppText>
-                {isMedeula ? <AppText variant="caption" tone="muted">Ask the AI</AppText> : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+    <View testID="mention-list" accessibilityLabel="Mention a member" style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }]}>
+      <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={styles.content}>
+        {options.map((option) => {
+          const isMedeula = option.kind === "medeula";
+          return (
+            <Pressable
+              key={isMedeula ? "medeula" : option.userId}
+              testID={isMedeula ? "mention-medeula" : `mention-${option.userId}`}
+              accessibilityRole="button"
+              accessibilityLabel={isMedeula ? "Mention Medeula, ask the AI" : `Mention ${option.label}`}
+              onPress={() => pick(option)}
+              style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceHover }]}
+            >
+              {isMedeula ? <MedeulaAvatar /> : <GroupAvatar name={option.label} picture={option.picture} />}
+              <AppText variant="label" font="regular" numberOfLines={1} style={styles.name}>{isMedeula ? "Medeula" : option.label}</AppText>
+              {isMedeula ? <AppText variant="caption" tone="muted">Ask the AI</AppText> : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // Takes no room, so the messages do not move when the list opens over them.
-  anchor: { zIndex: 1 },
-  list: { position: "absolute", left: 0, right: 0, bottom: 8, maxHeight: 260, borderWidth: 1, borderRadius: radius.xl },
+  // Over the messages, so they do not move when the list opens. A percentage leaves out the parent's padding, 20 points in
+  // the composer's area, so the margin adds it back.
+  list: { position: "absolute", left: layout.chatPadding, right: layout.chatPadding, bottom: "100%", marginBottom: 20, maxHeight: 260, borderWidth: 1, borderRadius: radius.xl },
   content: { padding: 6 },
   option: { minHeight: layout.touch, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 6 },
   name: { flex: 1 }
