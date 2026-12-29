@@ -15,5 +15,5 @@ export default defineConfig({
       "google-auth-library": repoPath("./apps/api/node_modules/google-auth-library")
     }
   },
-  test: { include: ["tests/**/*.test.ts"], environment: "node" }
+  test: { include: ["tests/**/*.test.ts", "apps/frontend/mobile/tests/**/*.test.ts"], environment: "node" }
 });
