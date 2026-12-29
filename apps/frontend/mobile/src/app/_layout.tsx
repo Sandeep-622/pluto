@@ -1,33 +1,77 @@
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import { StyleSheet, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ProfileProvider, useProfile } from "@/profile/profile-context";
+import { appStage } from "@/session/app-stage";
+import { SessionProvider, useSession } from "@/session/session-context";
+import { ThemeProvider, useTheme } from "@/theme";
+import { Brand, ConfirmProvider, OverlayHost, Screen } from "@/ui";
 
-import { ProfileGate } from "@/profile/profile-gate";
-import { AuthGate } from "@/session/auth-gate";
-import { SessionProvider } from "@/session/session-context";
-import { useTheme } from "@/theme";
-
-// AuthGate hides the splash screen once the stored session has loaded.
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
-  const theme = useTheme();
-
   return (
-    <SessionProvider>
-      <AuthGate>
-        <ProfileGate>
-          <StatusBar style={theme.statusBarStyle} />
-          <Stack screenOptions={{ contentStyle: { backgroundColor: theme.colors.background } }}>
-            <Stack.Screen name="index" options={{ title: "Medeula" }} />
-            <Stack.Screen name="c/[conversationId]" options={{ title: "Conversation" }} />
-            <Stack.Screen name="sign-in" options={{ headerShown: false }} />
-            <Stack.Screen name="onboarding" options={{ title: "Your profile" }} />
-            <Stack.Screen name="history" options={{ title: "History" }} />
-            <Stack.Screen name="settings" options={{ title: "Settings" }} />
-          </Stack>
-        </ProfileGate>
-      </AuthGate>
-    </SessionProvider>
+    <SafeAreaProvider>
+      <KeyboardProvider>
+        <ThemeProvider>
+          <SessionProvider>
+            <ProfileProvider>
+              <OverlayHost>
+                <ConfirmProvider>
+                  <AppNavigator />
+                </ConfirmProvider>
+              </OverlayHost>
+            </ProfileProvider>
+          </SessionProvider>
+        </ThemeProvider>
+      </KeyboardProvider>
+    </SafeAreaProvider>
   );
 }
+
+function AppNavigator() {
+  const { colors, statusBarStyle } = useTheme();
+  const { status } = useSession();
+  const profile = useProfile();
+  const stage = appStage(status, profile.status);
+
+  useEffect(() => {
+    if (status !== "loading") void SplashScreen.hideAsync();
+  }, [status]);
+
+  return (
+    <>
+      <StatusBar style={statusBarStyle} />
+      <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
+        <Stack.Protected guard={stage === "chat"}>
+          <Stack.Screen name="index" />
+        </Stack.Protected>
+        <Stack.Protected guard={stage === "onboarding"}>
+          <Stack.Screen name="onboarding" />
+        </Stack.Protected>
+        <Stack.Protected guard={stage === "signIn" || stage === "loading"}>
+          <Stack.Screen name="sign-in" />
+        </Stack.Protected>
+        <Stack.Screen name="+not-found" />
+      </Stack>
+      {stage === "loading" ? <LoadingCover /> : null}
+    </>
+  );
+}
+
+// The web shows only its brand while a returning visitor's session and profile are being checked.
+function LoadingCover() {
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Screen dotted style={styles.centered} accessibilityState={{ busy: true }}>
+        <Brand />
+      </Screen>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({ centered: { alignItems: "center", justifyContent: "center" } });

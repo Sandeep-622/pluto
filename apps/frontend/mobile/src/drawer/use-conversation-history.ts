@@ -2,9 +2,9 @@ import type { ConversationSummary } from "@pluto/shared/contract";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, isUnauthorizedError } from "@/api/client";
 import { deleteConversation, listConversations, renameConversation } from "@/api/conversations";
-import { restoreItem, retitleItem, withoutItem } from "@/history/conversation-list";
-import { buildHistorySections, type HistorySection } from "@/history/conversation-view";
-import { failureMessage, goneMessage } from "@/history/history-messages";
+import { restoreItem, retitleItem, withoutItem } from "@/drawer/conversation-list";
+import { buildHistorySections, type HistorySection } from "@/drawer/conversation-view";
+import { failureMessage, goneMessage } from "@/drawer/history-messages";
 import { useSession } from "@/session/session-context";
 
 export type HistoryPhase = "loading" | "ready" | "unavailable" | "error";

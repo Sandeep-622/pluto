@@ -91,7 +91,7 @@ export class AnswerRenderer extends Renderer {
         accessibilityLabel={`Source ${id}: ${source.title}`}
         accessibilityHint="Shows source details"
         onPress={() => this.onCitation(source)}
-        style={{ color: this.theme.colors.link, backgroundColor: this.theme.colors.surface, fontWeight: "700" }}
+        style={{ color: this.theme.colors.accentText, backgroundColor: this.theme.colors.surface, fontWeight: "700" }}
       >
         {`\u00A0${id}\u00A0`}
       </Text>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import type { FeedbackValue, Source } from "@pluto/shared/contract";
-import { spacing } from "@/theme";
+import { layout, spacing } from "@/theme";
 import { MessageRow } from "./message-row";
 import { isNearBottom } from "./scroll";
 import { SourceSheet } from "./source-sheet";
@@ -11,7 +11,7 @@ type MessageListProps = {
   messages: ChatMessage[];
   onFeedback: (message: ChatMessage, value: FeedbackValue) => void;
   header?: ReactElement;
-  empty: ReactElement;
+  empty?: ReactElement;
 };
 
 export function MessageList({ messages, onFeedback, header, empty }: MessageListProps) {
@@ -60,5 +60,5 @@ export function MessageList({ messages, onFeedback, header, empty }: MessageList
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg }
+  content: { flexGrow: 1, gap: 26, paddingTop: 10, paddingBottom: spacing.lg, paddingHorizontal: layout.chatPadding }
 });

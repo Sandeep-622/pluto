@@ -19,7 +19,7 @@ export function WaitingLine({ text }: { text: string }) {
   const theme = useTheme();
   return (
     <View style={styles.waiting}>
-      <ActivityIndicator color={theme.colors.textMuted} />
+      <ActivityIndicator color={theme.colors.muted} />
       <AppText tone="muted">{text}</AppText>
     </View>
   );

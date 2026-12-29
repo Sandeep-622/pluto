@@ -1,101 +1,90 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ageBandOptions, roleOptions, type AgeBand, type Role } from "@pluto/shared/contract";
-
+import { roleOptions, type AgeBand, type Role } from "@pluto/shared/contract";
 import { ApiError, isUnauthorizedError } from "@/api/client";
-import { saveProfile } from "@/api/profile";
-import { editProfileParams } from "@/profile/gate-decision";
-import { useProfileGate } from "@/profile/profile-gate";
+import { AgeField } from "@/profile/age-field";
+import { useProfile } from "@/profile/profile-context";
 import { parseProfileDraft } from "@/profile/profile-model";
-import { OptionRow } from "@/profile/profile-options";
+import { RoleCard } from "@/profile/role-card";
 import { useSession } from "@/session/session-context";
-import { spacing } from "@/theme";
-import { AppText, Button, Card, Screen } from "@/ui";
+import { textStyle } from "@/theme";
+import { AppText, Brand, Button, Card, Notice, Screen, ThemeToggle } from "@/ui";
 
-// Wording follows the web onboarding screen.
-const whyWeAsk = "This helps us understand who Medeula is helping.";
-const askedOnce = "You'll only be asked once.";
-const usageNote = "We record usage statistics, but never the text of your questions.";
 const saveFailed = "Your profile could not be saved. Check your connection and try again.";
 
 export default function OnboardingScreen() {
-  const { token, user, expireSession } = useSession();
-  const { markCompleted } = useProfileGate();
-  const router = useRouter();
-  const { mode } = useLocalSearchParams<{ mode?: string }>();
-  const editing = mode === editProfileParams.mode;
+  const { user, expireSession } = useSession();
+  const { submit } = useProfile();
   const [role, setRole] = useState<Role | null>(null);
   const [ageBand, setAgeBand] = useState<AgeBand | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const draft = parseProfileDraft({ role, ageBand });
+  const firstName = user?.name?.trim().split(" ")[0];
 
-  async function submit() {
-    if (!draft || !token || saving) return;
+  async function handleSubmit() {
+    if (!draft || saving) return;
     setSaving(true);
     setError("");
     try {
-      await saveProfile(token, draft);
-      markCompleted();
-      router.replace("/");
+      await submit(draft);
     } catch (failure) {
-      setSaving(false);
+      if (isUnauthorizedError(failure)) return void (await expireSession());
       setError(failure instanceof ApiError ? failure.message : saveFailed);
-      if (isUnauthorizedError(failure)) await expireSession();
+      setSaving(false);
     }
   }
 
-  const firstName = user?.name?.trim().split(" ")[0];
-  const eyebrow = firstName ? `WELCOME, ${firstName.toUpperCase()}` : "WELCOME";
-  const privacy = editing ? `${whyWeAsk} ${usageNote}` : `${whyWeAsk} ${askedOnce} ${usageNote}`;
-  const submitLabel = editing ? "Save changes" : "Continue to Medeula";
-
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={styles.content}>
-        {editing ? null : <AppText variant="caption" tone="muted">{eyebrow}</AppText>}
-        <AppText variant="heading" accessibilityRole="header">{editing ? "Edit your profile" : "Tell us a little about you"}</AppText>
-        <Card>
-          <AppText variant="body" tone="muted">{privacy}</AppText>
-        </Card>
-        <View accessibilityRole="radiogroup" accessibilityLabel="I am a…" style={styles.group}>
-          <AppText variant="label">I am a…</AppText>
-          {roleOptions.map((option) => (
-            <OptionRow
-              key={option.value}
-              label={option.label}
-              hint={option.hint}
-              selected={role === option.value}
-              onPress={() => setRole(option.value)}
-            />
-          ))}
+    <Screen dotted>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <Brand />
+          <ThemeToggle outlined />
         </View>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Age range" style={styles.group}>
-          <AppText variant="label">Age range</AppText>
-          {ageBandOptions.map((option) => (
-            <OptionRow
-              key={option.value}
-              label={option.label}
-              selected={ageBand === option.value}
-              onPress={() => setAgeBand(option.value)}
+        <View style={styles.main}>
+          <Card style={styles.card}>
+            <AppText variant="eyebrow" tone="accent">{firstName ? `WELCOME, ${firstName.toUpperCase()}` : "WELCOME"}</AppText>
+            <AppText variant="title" accessibilityRole="header" style={styles.title}>Tell us a little about you</AppText>
+            <AppText variant="copy" tone="copy" style={styles.copy}>
+              This helps us understand who Medeula is helping. You’ll only be asked once. We record usage statistics, but never the text of your questions.
+            </AppText>
+            <View accessibilityRole="radiogroup" accessibilityLabel="I am a…" style={styles.roles}>
+              <AppText style={styles.legend}>I am a…</AppText>
+              {roleOptions.map((option) => (
+                <RoleCard
+                  key={option.value}
+                  label={option.label}
+                  hint={option.hint}
+                  selected={role === option.value}
+                  onPress={() => setRole(option.value)}
+                />
+              ))}
+            </View>
+            <AgeField value={ageBand} onChange={setAgeBand} />
+            {error ? <View style={styles.error}><Notice message={error} /></View> : null}
+            <Button
+              title={saving ? "Saving…" : "Continue to Medeula"}
+              trailingIcon="chevron"
+              disabled={!draft}
+              loading={saving}
+              onPress={() => void handleSubmit()}
             />
-          ))}
+          </Card>
         </View>
-        {error ? <AppText tone="danger" accessibilityRole="alert">{error}</AppText> : null}
-        <Button
-          title={submitLabel}
-          accessibilityLabel={submitLabel}
-          disabled={!draft}
-          loading={saving}
-          onPress={() => void submit()}
-        />
       </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: spacing.lg, paddingBottom: spacing.xxl },
-  group: { gap: spacing.sm }
+  content: { flexGrow: 1, paddingTop: 20, paddingHorizontal: 18, paddingBottom: 18 },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  main: { flexGrow: 1, justifyContent: "center", paddingVertical: 28 },
+  card: { paddingHorizontal: 18 },
+  title: { marginTop: 12, marginBottom: 10 },
+  copy: { marginBottom: 18 },
+  roles: { gap: 10, marginBottom: 18 },
+  legend: textStyle("semibold", 11),
+  error: { marginBottom: 16 }
 });

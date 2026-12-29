@@ -5,7 +5,7 @@ import {
   parseConversationList,
   parseDeleteResult,
   type ConversationListResult
-} from "@/history/conversation-payloads";
+} from "@/drawer/conversation-payloads";
 
 export async function listConversations(token: string, signal?: AbortSignal): Promise<ConversationListResult> {
   const payload = await apiRequest({ path: "conversations", token, signal });

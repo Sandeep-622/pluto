@@ -21,8 +21,8 @@ export function ActionChip({ label, accessibilityLabel, selected = false, onPres
       style={({ pressed }) => [
         styles.chip,
         {
-          borderColor: selected ? theme.colors.primary : theme.colors.border,
-          backgroundColor: selected ? theme.colors.surface : theme.colors.background,
+          borderColor: selected ? theme.colors.accent : theme.colors.line,
+          backgroundColor: selected ? theme.colors.surface : theme.colors.paper,
           opacity: pressed ? 0.8 : 1
         }
       ]}

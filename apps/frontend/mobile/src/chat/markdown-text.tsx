@@ -36,17 +36,17 @@ export function MarkdownText({ text, sources, onCitation }: MarkdownTextProps) {
 
 function markdownColors(theme: Theme) {
   return {
-    background: theme.colors.background,
-    border: theme.colors.border,
+    background: theme.colors.paper,
+    border: theme.colors.line,
     code: theme.colors.surface,
-    link: theme.colors.link,
-    text: theme.colors.text
+    link: theme.colors.accentText,
+    text: theme.colors.ink
   };
 }
 
 // Headings stay close to body size so an answer reads as prose. Body text keeps the 16pt default.
 function answerMarkdownStyles(theme: Theme): MarkedStyles {
-  const heading: TextStyle = { color: theme.colors.text, fontWeight: "600", fontSize: 18, lineHeight: 24, marginVertical: spacing.xs };
+  const heading: TextStyle = { color: theme.colors.ink, fontWeight: "600", fontSize: 18, lineHeight: 24, marginVertical: spacing.xs };
   return {
     paragraph: { paddingVertical: spacing.xs },
     h1: heading,
@@ -55,7 +55,7 @@ function answerMarkdownStyles(theme: Theme): MarkedStyles {
     h4: heading,
     h5: heading,
     h6: heading,
-    link: { color: theme.colors.link, fontStyle: "normal", textDecorationLine: "underline" },
-    codespan: { color: theme.colors.text, backgroundColor: theme.colors.surface }
+    link: { color: theme.colors.accentText, fontStyle: "normal", textDecorationLine: "underline" },
+    codespan: { color: theme.colors.ink, backgroundColor: theme.colors.surface }
   };
 }

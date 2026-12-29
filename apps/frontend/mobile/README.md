@@ -1,62 +1,85 @@
 # Medeula mobile app
 
-The Medeula app, built with Expo (React Native). Android package name: `com.medeula.app`. Android is the only release target for now. iOS comes later (see [iOS later](#ios-later)).
+The Medeula app for Android and iPhone, built with Expo (React Native). It is styled after the web app at phone width.
 
-## Local setup
-
-1. Use Node 24 (see `.nvmrc`) and Bun 1.4.0, then run `bun install` from the repository root.
-2. Copy `apps/frontend/mobile/.env.example` to `apps/frontend/mobile/.env` and fill in the two public values. When you test on a phone, point `EXPO_PUBLIC_API_BASE_URL` at the deployed API, because a phone cannot reach `localhost` on your laptop.
-3. From the repository root, start Metro:
-
-   ```bash
-   bun run mobile:start
-   ```
-
-Google sign-in uses a native module, so Expo Go cannot run it. To test sign-in on a device, install a development build (`bunx expo run:android` from `apps/frontend/mobile`, which needs the Android SDK) or install a release APK.
-
-## Build and share the APK
-
-1. In GitHub, open **Actions**, choose **Mobile Android APK**, and select **Run workflow**.
-2. Leave **publish** unchecked (the default) to build and sign the APK and keep it as a workflow artifact for 14 days. This checks the build without creating a public release. Check **publish** to also create a prerelease under **Releases**, tagged `mobile-v<version>-<run number>`. Before uploading anything, the workflow confirms that the APK is signed with the release key. The `versionCode` is the run number. Locally it is 1 unless `ANDROID_VERSION_CODE` is set.
-3. Send testers the Releases page. The repository is public, so testers do not need a GitHub account. On an Android phone, open the APK and allow installs from the app that opened it (browser or Files).
-
-Android installs an update over an earlier build only when both are signed with the same key. Do not switch keystores without uninstalling the app first.
-
-## First-time Google setup
-
-1. In the Google Cloud project that owns the web client, create an OAuth client ID of type **Android**.
-2. Set the package name to `com.medeula.app` and the SHA-1 to the release keystore's certificate SHA-1. Print it with OpenSSL, which works without Java:
-
-   ```bash
-   openssl pkcs12 -in release.p12 -clcerts -nokeys -passin file:keystore-password.txt | openssl x509 -noout -fingerprint -sha1
-   ```
-
-3. If you sign in from development builds, also register the SHA-1 of your debug keystore.
-4. Leave the existing web client unchanged. Its ID is the `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` value.
-
-## Secrets and variables
-
-Set these under **Settings > Secrets and variables > Actions**. Only names are listed here.
-
-| Name | Kind | Used for |
+| | Medeula | Medeula Demo |
 | --- | --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | Secret | Base64 of the PKCS12 release keystore |
-| `ANDROID_KEYSTORE_PASSWORD` | Secret | Keystore password. PKCS12 uses it for the key too |
-| `ANDROID_KEY_ALIAS` | Variable | Key alias in the keystore. Defaults to `pluto-release` |
-| `NEXT_PUBLIC_API_BASE_URL` | Variable | Becomes `EXPO_PUBLIC_API_BASE_URL` in the APK |
-| `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Variable | Becomes `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the APK |
+| Select with | nothing (default) | `APP_VARIANT=demo` |
+| App ID on both platforms | `com.medeula.app` | `com.medeula.app.demo` |
+| Link scheme | `medeula` | `medeula-demo` |
+| API | `EXPO_PUBLIC_API_BASE_URL` (HTTPS only) | `http://localhost:7071` |
+| Sign-in | Google | A local test account, no password |
+| Android signing | Release key | Debug key |
 
-`GITHUB_TOKEN` is provided automatically. The workflow stops before building if a required value is missing.
+The two apps install side by side. A `name.demo.ts` file replaces `name.ts` in the demo app only (see `metro.config.js`), so demo code is never part of the real app. `bun run --filter @pluto/mobile export:check` proves it by searching the real app's bundles.
 
-## iOS later
+## Setup
 
-- iOS needs an Apple Developer account. Distribute test builds through TestFlight.
-- Add an iOS OAuth client in Google Cloud for the bundle ID `com.medeula.pluto`.
-- Apple requires Sign in with Apple when an app offers other third-party sign-in, such as Google. Add it before any iOS release.
+Use Node 24 and Bun 1.4.0, then run `bun install` from the repository root. Android builds need the Android SDK (`ANDROID_HOME`) and Java 21. iPhone builds need Xcode and CocoaPods.
 
-## Troubleshooting
+For the real app, copy `.env.example` to `.env` and fill in the public values. The demo app needs no `.env`.
 
-- **Google sign-in fails with error 10:** the Android OAuth client's package name or SHA-1 does not match the keystore that signed the APK.
-- **Workflow fails with "did not open":** check `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS`.
-- **Install is blocked:** allow installs from the app that opened the APK in Android settings.
-- **Update will not install:** the new build is signed with a different key. Uninstall the old build, then install again.
+Google sign-in is a native module, so Expo Go cannot run this app.
+
+## Build and run
+
+Run these from `apps/frontend/mobile`. The `android` and `ios` folders are generated and belong to one variant at a time. Run `prebuild` again when you switch; Gradle stops if the folder and `APP_VARIANT` do not match.
+
+### Android demo
+
+```bash
+APP_VARIANT=demo bun run prebuild:android
+cd android
+APP_VARIANT=demo NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb reverse tcp:7071 tcp:7071
+adb shell am start -n com.medeula.app.demo/.MainActivity
+```
+
+`adb reverse` lets the emulator or phone reach the demo server on this computer. Run it again after each restart of the emulator.
+
+### Android real app
+
+```bash
+ANDROID_VERSION_CODE=<higher than the installed build> bun run prebuild:android
+cd android
+ANDROID_KEYSTORE_PATH=/path/to/release.p12 ANDROID_KEYSTORE_PASSWORD=... ANDROID_KEY_ALIAS=pluto-release \
+  NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+Android installs an update only when it is signed with the same key and its version code is not lower.
+
+### iPhone simulator demo
+
+```bash
+APP_VARIANT=demo bun run prebuild:ios
+cd ios && pod install
+xcodebuild -workspace MedeulaDemo.xcworkspace -scheme MedeulaDemo -configuration Release \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build
+xcrun simctl install booted build/Build/Products/Release-iphonesimulator/MedeulaDemo.app
+xcrun simctl launch booted com.medeula.app.demo
+```
+
+### Live reload
+
+Start Metro with the same variant as the installed debug build: `APP_VARIANT=demo bun run start`. On iPhone only the demo app allows the plain HTTP connection to Metro.
+
+## Google sign-in
+
+- **Android:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
+- **iPhone:** create an iOS OAuth client for the bundle ID `com.medeula.app`, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, add the ID to the API's accepted client IDs, and run `prebuild:ios` again. Until then the app starts normally and sign-in says it is not set up. Apple also requires Sign in with Apple for an App Store release that offers Google sign-in.
+
+## Source folders
+
+| Folder | Holds |
+| --- | --- |
+| `src/app` | Routes only: `sign-in`, `onboarding` and `index` (chat). `_layout.tsx` picks one from the session and profile |
+| `src/theme` | Colours, shadows, fonts, spacing, and the light, dark or system preference |
+| `src/ui` | Base components and overlays. Import from `@/ui` |
+| `src/chat` | Chat screen, top bar, composer, messages and streaming |
+| `src/drawer` | Side drawer, account menu, and the saved-chat list logic |
+| `src/tools`, `src/documents`, `src/groups` | Calculators, document upload and study groups |
+| `src/session`, `src/auth`, `src/profile` | Session storage and renewal, sign-in, and the profile check |
+| `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore` |
+| `src/demo` | The demo app's API address and test sign-in |
+| `tests` | Unit tests, run by `bun run test` from the root. Test files cannot import modules that use `@/` paths or React Native |

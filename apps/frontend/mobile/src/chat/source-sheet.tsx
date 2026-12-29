@@ -17,7 +17,7 @@ export function SourceSheet({ source, onClose }: SourceSheetProps) {
   return (
     <Modal visible={source !== null} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close source details" onPress={onClose} style={styles.backdrop} />
-      <View style={[styles.sheet, { backgroundColor: theme.colors.background, borderColor: theme.colors.border, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+      <View style={[styles.sheet, { backgroundColor: theme.colors.paper, borderColor: theme.colors.line, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
         {source && <SourceDetails source={source} onClose={onClose} />}
       </View>
     </Modal>
