@@ -1,4 +1,4 @@
-import { apiUrl } from "@pluto/shared/api";
+import { apiFetch, apiUrl } from "./api";
 import {
   cloudMessageSchema,
   caseReferenceSchema,
@@ -9,7 +9,7 @@ import {
   type ConversationSummary,
   type RoomBlock,
   type RoomMember
-} from "@pluto/shared/contract";
+} from "./contract";
 import type { Conversation, Message } from "./history";
 
 export type CloudConversationsResult = {
@@ -43,7 +43,7 @@ export async function fetchCloudConversations(
   signal?: AbortSignal
 ): Promise<CloudConversationsResult | null> {
   try {
-    const response = await fetch(apiUrl("conversations"), {
+    const response = await apiFetch(apiUrl("conversations"), {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
       signal
@@ -80,7 +80,7 @@ export async function fetchConversationMessages(
     if (options?.limit) params.set("limit", String(options.limit));
     const query = params.toString();
     const url = `${apiUrl("conversations", `${encodeURIComponent(conversationId)}/messages`)}${query ? `?${query}` : ""}`;
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
       signal
@@ -104,7 +104,7 @@ export async function fetchConversationMessages(
 
 export async function deleteCloudConversation(token: string, conversationId: string): Promise<boolean> {
   try {
-    const response = await fetch(apiUrl("conversations", encodeURIComponent(conversationId)), {
+    const response = await apiFetch(apiUrl("conversations", encodeURIComponent(conversationId)), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -120,7 +120,7 @@ export async function renameCloudConversation(
   title: string
 ): Promise<ConversationSummary | null> {
   try {
-    const response = await fetch(apiUrl("conversations", encodeURIComponent(conversationId)), {
+    const response = await apiFetch(apiUrl("conversations", encodeURIComponent(conversationId)), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ title })
@@ -141,7 +141,7 @@ export async function importLocalConversations(
 ): Promise<{ imported: number } | null> {
   if (!conversations.length) return { imported: 0 };
   try {
-    const response = await fetch(apiUrl("conversations"), {
+    const response = await apiFetch(apiUrl("conversations"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ conversations: conversations.slice(0, 30) })
@@ -158,7 +158,7 @@ export async function importLocalConversations(
 
 export async function createGroupRoom(token: string, title: string): Promise<ConversationSummary | null> {
   try {
-    const response = await fetch(apiUrl("rooms"), {
+    const response = await apiFetch(apiUrl("rooms"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ title })
@@ -178,7 +178,7 @@ export async function createRoomInvite(
   roomId: string
 ): Promise<{ code: string; expiresAt: number } | null> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/invites`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/invites`), {
       method: "POST",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -205,7 +205,7 @@ export async function joinRoomByCode(
   code: string
 ): Promise<{ conversation: ConversationSummary; alreadyMember: boolean } | { error: string }> {
   try {
-    const response = await fetch(apiUrl("rooms", "join"), {
+    const response = await apiFetch(apiUrl("rooms", "join"), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ code })
@@ -237,7 +237,7 @@ export async function fetchRoomMembers(
   signal?: AbortSignal
 ): Promise<RoomMember[] | null> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members`), {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
       signal
@@ -258,7 +258,7 @@ export async function fetchRoomMembers(
 
 export async function leaveRoom(token: string, roomId: string): Promise<boolean> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members/me`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members/me`), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -279,7 +279,7 @@ async function failedRoomAction(response: Response, fallback: string): Promise<R
 /** Owner only. The server also blocks the removed person from rejoining until the owner unblocks them. */
 export async function removeRoomMember(token: string, roomId: string, memberId: string): Promise<RoomActionResult> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members/${encodeURIComponent(memberId)}`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/members/${encodeURIComponent(memberId)}`), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -293,7 +293,7 @@ export async function removeRoomMember(token: string, roomId: string, memberId: 
 /** Owner only. Returns null when the list cannot be loaded, so callers can keep what they already show. */
 export async function fetchRoomBlocks(token: string, roomId: string, signal?: AbortSignal): Promise<RoomBlock[] | null> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks`), {
       method: "GET",
       headers: { Authorization: `Bearer ${token}` },
       signal
@@ -325,7 +325,7 @@ export async function isRoomRevoked(token: string, roomId: string, signal?: Abor
 /** Owner only. Lets a removed person use an invite link again. */
 export async function unblockRoomMember(token: string, roomId: string, memberId: string): Promise<RoomActionResult> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks/${encodeURIComponent(memberId)}`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/blocks/${encodeURIComponent(memberId)}`), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -344,7 +344,7 @@ export async function updateRoomCalc(
   payload: { seq: string; state: Record<string, string>; result: string | null }
 ): Promise<{ message: CloudMessage } | { error: string; status: number }> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}`), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload)
@@ -362,7 +362,7 @@ export async function updateRoomCalc(
 /** Deletes a group calculator the viewer opened (or any, for the owner). */
 export async function deleteRoomCalc(token: string, roomId: string, messageId: string, seq: string): Promise<{ ok: true } | { error: string; status: number }> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}?seq=${encodeURIComponent(seq)}`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages/${encodeURIComponent(messageId)}?seq=${encodeURIComponent(seq)}`), {
       method: "DELETE",
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -381,7 +381,7 @@ export async function sendRoomMessage(
   payload: { text: string; includeWeb: boolean; clientMessageId: string; mentions?: string[]; calc?: { toolId: string } }
 ): Promise<{ message: CloudMessage; shouldInvokeBot: boolean } | { error: string; status: number }> {
   try {
-    const response = await fetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages`), {
+    const response = await apiFetch(apiUrl("rooms", `${encodeURIComponent(roomId)}/messages`), {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload)

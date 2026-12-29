@@ -1,5 +1,5 @@
-import { apiUrl } from "@pluto/shared/api";
-import { roomRealtimeEventSchema, type RoomRealtimeEvent } from "@pluto/shared/contract";
+import { apiFetch, apiUrl } from "./api";
+import { roomRealtimeEventSchema, type RoomRealtimeEvent } from "./contract";
 
 export type NegotiateResponse =
   | { enabled: true; url: string; group: string; expiresAt: number }
@@ -11,7 +11,7 @@ export async function negotiateRoomRealtime(
   signal?: AbortSignal
 ): Promise<NegotiateResponse> {
   try {
-    const response = await fetch(apiUrl("realtime", "negotiate"), {
+    const response = await apiFetch(apiUrl("realtime", "negotiate"), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

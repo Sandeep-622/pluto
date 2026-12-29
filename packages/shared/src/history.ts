@@ -1,7 +1,14 @@
 import { config, z } from "zod";
 
-config({ jitless: true }); // Same CSP-friendly zod setting as apps/frontend/web/src/lib/auth.ts.
-import { answerHistoryTurn, caseReferenceSchema, feedbackReasonSchema, roomCalcSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "@pluto/shared/contract";
+config({ jitless: true }); // Same CSP-friendly zod setting as auth.ts.
+import { answerHistoryTurn, caseReferenceSchema, feedbackReasonSchema, roomCalcSchema, feedbackValueSchema, maxMentionsPerMessage, mentionIdSchema, sectionStateSchema, type ChatRequest } from "./contract";
+
+/** Shared by the saved-chat cache and the server contract. One longer title makes the whole saved history fail to restore. */
+export const maxConversationTitleLength = 100;
+
+export function cleanConversationTitle(title: string): string {
+  return title.trim().slice(0, maxConversationTitleLength).trimEnd();
+}
 
 export const messageSchema = z.object({
   id: z.string(), role: z.enum(["user", "assistant"]), text: z.string().max(100000),
@@ -20,7 +27,7 @@ export const messageSchema = z.object({
 });
 export type Message = z.infer<typeof messageSchema>;
 const conversationSchema = z.object({
-  id: z.string(), title: z.string().max(100), updatedAt: z.number(), messages: z.array(messageSchema).max(100),
+  id: z.string(), title: z.string().max(maxConversationTitleLength), updatedAt: z.number(), messages: z.array(messageSchema).max(100),
   type: z.enum(["direct", "group"]).optional(),
   role: z.enum(["owner", "member"]).optional(),
   memberCount: z.number().int().min(1).optional()

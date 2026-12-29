@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { apiUrl } from "@pluto/shared/api";
-import { caseSummarySchema, caseViewSchema } from "@pluto/shared/cases-contract";
+import { apiFetch, apiUrl } from "./api";
+import { caseSummarySchema, caseViewSchema } from "./cases-contract";
 
 export class CaseApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
@@ -8,13 +8,14 @@ export class CaseApiError extends Error {
 export type CaseClientScope = { groupId?: string; review?: boolean };
 export function caseApiPath(id = "", action = "", scope: CaseClientScope = {}) {
   const suffix = [id, ...action.split("/")].filter(Boolean).map(encodeURIComponent).join("/");
-  const query = new URLSearchParams();
-  if (scope.groupId) query.set("groupId", scope.groupId);
-  if (scope.review) query.set("review", "true");
-  return `${apiUrl("cases", suffix || undefined)}${query.size ? `?${query}` : ""}`;
+  const params = new URLSearchParams();
+  if (scope.groupId) params.set("groupId", scope.groupId);
+  if (scope.review) params.set("review", "true");
+  const query = params.toString();
+  return `${apiUrl("cases", suffix || undefined)}${query ? `?${query}` : ""}`;
 }
 export async function caseFetch(token: string, url: string, init: RequestInit = {}) {
-  const response = await fetch(url, { ...init, cache: "no-store", headers: { ...init.headers, Authorization: `Bearer ${token}` } });
+  const response = await apiFetch(url, { ...init, cache: "no-store", headers: { ...init.headers, Authorization: `Bearer ${token}` } });
   if (!response.ok) {
     let message = "Case request failed. Refresh to reconcile saved state before retrying.";
     const raw: unknown = await response.json().catch(() => undefined);
