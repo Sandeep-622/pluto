@@ -64,6 +64,10 @@ xcrun simctl launch booted com.medeula.app.demo
 
 Start Metro with the same variant as the installed debug build: `APP_VARIANT=demo bun run start`. On iPhone only the demo app allows the plain HTTP connection to Metro.
 
+### Open a chat from a link
+
+Links use the web's address: `adb shell am start -a android.intent.action.VIEW -d "medeula-demo://chat/<chat id>"`, or `xcrun simctl openurl booted "medeula-demo://chat/<chat id>"`. The demo's chat IDs end in 01 to 12, and 03 has 50 messages.
+
 ## Google sign-in
 
 - **Android:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
@@ -76,8 +80,11 @@ Start Metro with the same variant as the installed debug build: `APP_VARIANT=dem
 | `src/app` | Routes only: `sign-in`, `onboarding` and `index` (chat). `_layout.tsx` picks one from the session and profile |
 | `src/theme` | Colours, shadows, fonts, spacing, and the light, dark or system preference |
 | `src/ui` | Base components and overlays. Import from `@/ui` |
-| `src/chat` | Chat screen, top bar, composer, messages and streaming |
-| `src/drawer` | Side drawer, account menu, and the saved-chat list logic |
+| `src/chat` | Chat screen, top bar, composer and message list. `slots.ts` is where calculators, documents, groups and the drawer plug in |
+| `src/conversations` | The store for chats, unsent text and the copy saved on the phone. Its API is described at the top of `index.ts` |
+| `src/answer` | Medeula's answer: Markdown, citations, images and feedback. Direct chats, groups and documents share it |
+| `src/api` | Points the shared API modules at the server and reports rejected sessions |
+| `src/drawer` | Side drawer and account menu |
 | `src/tools`, `src/documents`, `src/groups` | Calculators, document upload and study groups |
 | `src/session`, `src/auth`, `src/profile` | Session storage and renewal, sign-in, and the profile check |
 | `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore` |

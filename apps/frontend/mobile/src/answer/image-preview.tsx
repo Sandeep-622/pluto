@@ -3,9 +3,16 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "re
 import { Image, type ImageSource } from "expo-image";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { onUserStoreCleared } from "@/storage/local-store";
 import { layout, radius, textStyle, useTheme } from "@/theme";
 import { AppText, Icon, IconButton, Overlay, useMotion } from "@/ui";
 import { openSource } from "./open-source";
+
+// Web images are kept on the phone to save data. Signing out removes them with the chats.
+onUserStoreCleared(() => {
+  void Image.clearDiskCache();
+  void Image.clearMemoryCache();
+});
 
 const widestList = 624;
 
