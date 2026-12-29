@@ -14,7 +14,8 @@ export function RenameField({ title, onFinish, style }: RenameFieldProps) {
       testID="rename-field"
       accessibilityLabel="Case name"
       autoFocus
-      value={draft}
+      // Not `value`: writing the text back while someone types fast makes the iPhone's caret fall behind the letters.
+      defaultValue={title}
       onChangeText={setDraft}
       onBlur={() => onFinish(draft)}
       maxLength={maxConversationTitleLength}
