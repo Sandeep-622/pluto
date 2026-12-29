@@ -35,7 +35,9 @@ export function Composer({ conversation, focusedRef }: ComposerProps) {
   useEffect(() => {
     if (handledFocus.current === focusRequests) return;
     handledFocus.current = focusRequests;
-    input.current?.focus();
+    // Android drops the focus when it is requested while the screen is still changing from one chat to another.
+    const timer = setTimeout(() => input.current?.focus(), 100);
+    return () => clearTimeout(timer);
   }, [focusRequests]);
 
   function changeFocus(next: boolean) {

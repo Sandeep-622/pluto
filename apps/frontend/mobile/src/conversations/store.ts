@@ -55,6 +55,8 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   let connectionError = "";
   // The first list from the server may open the newest chat, until the person has chosen something.
   let chosen = false;
+  // A link can ask for a chat before anyone is signed in.
+  let requested: string | null = null;
   let syncRun = 0;
   let loading: { id: string; controller: AbortController } | null = null;
   const cache = createConversationCache(storage);
@@ -222,8 +224,10 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       state = { ...state, storageError: text.unreadable };
     }
     const last = storage.get(activeKey);
+    chosen = requested !== null;
     state = { ...state, ready: true, conversations, viewerId: storage.get(viewerKey) };
-    show(conversations.some((item) => item.id === last) ? last : conversations[0]?.id ?? null);
+    show(requested ?? (conversations.some((item) => item.id === last) ? last : conversations[0]?.id ?? null));
+    requested = null;
   }
 
   function refresh(): void {
@@ -251,7 +255,8 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   }
 
   function openConversation(id: string): void {
-    if (state.busy) return;
+    if (!state.ready) requested = id;
+    if (!state.ready || state.busy) return;
     chosen = true;
     if (id === state.activeId) setError("");
     else show(id);
@@ -260,8 +265,9 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   function newCase(): void {
     if (state.busy) return;
     chosen = true;
-    set({ drafts: { ...state.drafts, [newCaseKey]: "" }, focusRequests: state.focusRequests + 1 });
+    set({ drafts: { ...state.drafts, [newCaseKey]: "" } });
     show(null);
+    set({ focusRequests: state.focusRequests + 1 });
   }
 
   const setDraft = (value: string) => set({ drafts: { ...state.drafts, [state.activeId ?? newCaseKey]: value } });

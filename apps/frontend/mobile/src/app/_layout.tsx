@@ -52,7 +52,6 @@ function AppNavigator() {
       <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
         <Stack.Protected guard={stage === "chat"}>
           <Stack.Screen name="index" />
-          <Stack.Screen name="chat/[id]" />
         </Stack.Protected>
         <Stack.Protected guard={stage === "onboarding"}>
           <Stack.Screen name="onboarding" />
