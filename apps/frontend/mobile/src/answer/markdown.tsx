@@ -7,6 +7,7 @@ import { AppText } from "@/ui";
 import { useAnswerSources } from "./answer-context";
 import { columnWidths, contentBlocks, gapBetween, parseAnswer, plainText, splitCitations } from "./blocks";
 import { Citation } from "./citation";
+import { CitedText } from "./cited-text";
 import { openSource } from "./open-source";
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
@@ -35,9 +36,9 @@ function BlockContent({ token }: { token: Token }) {
   switch (token.type) {
     case "heading":
       return (
-        <AppText selectable accessibilityRole="header" style={headingStyles[Math.min(token.depth, 4) - 1]}>
+        <CitedText raw={token.raw} accessibilityRole="header" style={headingStyles[Math.min(token.depth, 4) - 1]}>
           <Inline tokens={token.tokens} bold />
-        </AppText>
+        </CitedText>
       );
     case "list":
       return <List list={token as Tokens.List} />;
@@ -55,9 +56,9 @@ function BlockContent({ token }: { token: Token }) {
       return <View style={{ height: 1, backgroundColor: colors.line }} />;
     default:
       return (
-        <AppText selectable tone="soft" style={styles.prose}>
+        <CitedText raw={token.raw} tone="soft" style={styles.prose}>
           {"tokens" in token && token.tokens ? <Inline tokens={token.tokens} /> : plainText("text" in token ? String(token.text) : token.raw)}
-        </AppText>
+        </CitedText>
       );
   }
 }
@@ -88,9 +89,9 @@ function Table({ table }: { table: Tokens.Table }) {
     <View key={key} style={[styles.row, { borderTopColor: colors.line }, head ? { borderTopWidth: 0, backgroundColor: colors.surfaceMuted } : null]}>
       {cells.map((cell, column) => (
         <View key={column} style={[styles.cell, { width: widths[column], flexGrow: widths[column] }, column > 0 && { borderLeftWidth: 1, borderLeftColor: colors.line }]}>
-          <AppText selectable tone={head ? "default" : "soft"} style={[styles.cellText, head && styles.headText, { textAlign: cell.align ?? "left" }]}>
+          <CitedText raw={cell.text} tone={head ? "default" : "soft"} style={[styles.cellText, head && styles.headText, { textAlign: cell.align ?? "left" }]}>
             <Inline tokens={cell.tokens} bold={head} />
-          </AppText>
+          </CitedText>
         </View>
       ))}
     </View>
@@ -133,7 +134,7 @@ function InlineToken({ token, bold = false, italic = false, colors }: { token: T
       return "\n";
     case "text":
       if (token.tokens) return <Inline tokens={token.tokens} bold={bold} italic={italic} />;
-      return <CitedText text={plainText(token.raw)} />;
+      return <PlainText text={plainText(token.raw)} />;
     case "escape":
       return token.text;
     default:
@@ -141,7 +142,7 @@ function InlineToken({ token, bold = false, italic = false, colors }: { token: T
   }
 }
 
-function CitedText({ text }: { text: string }): ReactNode {
+function PlainText({ text }: { text: string }): ReactNode {
   const { byId } = useAnswerSources();
   return splitCitations(text).map((part, index) => {
     if (part.type === "text") return part.text;

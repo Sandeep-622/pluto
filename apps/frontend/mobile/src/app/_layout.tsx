@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ConversationSession } from "@/conversations/conversation-session";
@@ -49,7 +49,8 @@ function AppNavigator() {
   return (
     <>
       <StatusBar style={statusBarStyle} />
-      <Stack screenOptions={{ headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
+      {/* On iPhone the screen decides the status bar style, and StatusBar alone misses a theme change. */}
+      <Stack screenOptions={{ statusBarStyle: Platform.OS === "ios" ? statusBarStyle : undefined, headerShown: false, animation: "fade", contentStyle: { backgroundColor: colors.canvas } }}>
         <Stack.Protected guard={stage === "chat"}>
           <Stack.Screen name="index" />
         </Stack.Protected>

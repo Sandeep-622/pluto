@@ -1,5 +1,7 @@
+import type { Ref } from "react";
 import { Text, type TextProps } from "react-native";
 import { fonts, textVariants, useTheme, type FontName, type TextVariant, type ThemeColors } from "@/theme";
+import type { ViewRef } from "./refs";
 
 export type TextTone = "default" | "soft" | "copy" | "muted" | "faint" | "accent" | "onAccent" | "danger";
 
@@ -19,6 +21,7 @@ export type AppTextProps = TextProps & {
   tone?: TextTone;
   // Wins over the font file of the variant and of `style`. Use this instead of fontWeight, which embedded fonts ignore on Android.
   font?: FontName;
+  ref?: Ref<ViewRef>;
 };
 
 export function AppText({ variant = "body", tone = "default", font, style, ...rest }: AppTextProps) {
