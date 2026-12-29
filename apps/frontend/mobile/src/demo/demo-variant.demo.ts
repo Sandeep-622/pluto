@@ -11,6 +11,7 @@ export const demo: DemoVariant | null = {
     unavailableReason: null,
     signIn: async () => createDemoToken(),
     renew: async () => createDemoToken(),
+    resume: async () => null,
     signOut: async () => undefined
   },
   imageUrl: (url) => (url.startsWith(sampleImages) ? `${apiBaseUrl}/api/demo-images/${url.slice(sampleImages.length)}` : url)

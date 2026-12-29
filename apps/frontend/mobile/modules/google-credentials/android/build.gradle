@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.medeula'
+version = '1.0.0'
+
+android {
+  namespace "com.medeula.googlecredentials"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation "androidx.credentials:credentials:1.6.0"
+  // Reaches Google Play services on Android 13 and older. It must not raise play-services-auth to 22, which removed the
+  // API that @react-native-google-signin/google-signin uses for silent renewal.
+  implementation "androidx.credentials:credentials-play-services-auth:1.6.0"
+  implementation "com.google.android.libraries.identity.googleid:googleid:1.2.1"
+}
