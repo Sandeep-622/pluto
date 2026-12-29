@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { applyChatEventToSections, maxMentionsPerMessage, trackingIdSchema, type ChatEvent, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@pluto/shared/contract";
+import { maxMentionsPerMessage, trackingIdSchema, type FeedbackReason, type FeedbackValue, type ProfileRequest, type RoomBlock, type RoomMember } from "@pluto/shared/contract";
 import { activeMentionQuery, insertMention, mentionOptions, mentionedUserIds, type MentionOption } from "@/lib/mentions";
 import { authStorageKey, googleClientId, isAuthSessionValid, msUntilSessionRefresh, parseGoogleCredential, restoreAuthSession, type AuthSession } from "@/lib/auth";
 import { isNativeCapacitor, refreshNativeGoogleSilently, registerNativeBackButton, signOutNativeGoogle } from "@/lib/capacitor";
@@ -26,6 +26,7 @@ import {
   unblockRoomMember
 } from "@/lib/chats-api";
 import { connectRoomRealtime, negotiateRoomRealtime } from "@/lib/realtime";
+import { applyEvent, keepOwnCalcRevision, mergeRoomMessages } from "@pluto/shared/messages";
 import { readChatStream } from "@pluto/shared/stream";
 import { apiUrl } from "@pluto/shared/api";
 import { cacheProfile, fetchProfile, readCachedProfile, submitProfile } from "@/lib/profile";
@@ -54,11 +55,6 @@ export function isNearBottom(
   threshold = 80
 ): boolean {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
-}
-
-function applyEvent(message: Message, event: ChatEvent): Message {
-  if (event.type === "done") return { ...message, status: message.sections.some((section) => section.status === "error") ? "error" : "complete" };
-  return { ...message, sections: applyChatEventToSections(message.sections, event) };
 }
 
 function readChatIdFromPath(pathname: string): string | null {
@@ -115,24 +111,6 @@ function readSeenRooms(): Record<string, number> {
 
 /** Event-time clock, outside the component so render stays pure. */
 const clockNow = () => Date.now();
-
-/** A viewer's own calculator save keeps the card's revision, so the open card is not remounted while they type. */
-function keepOwnCalcRevision(current: Message, incoming: Message, viewerId: string | null): Message {
-  if (!incoming.calc || !current.calc || incoming.calc.updatedBy !== viewerId) return incoming;
-  return { ...incoming, calc: { ...incoming.calc, updatedAt: current.calc.updatedAt } };
-}
-
-function mergeRoomMessages(existing: Message[], incoming: Message[]): Message[] {
-  const byId = new Map<string, Message>();
-  for (const item of existing) byId.set(item.id, item);
-  for (const item of incoming) byId.set(item.id, item);
-  const merged = [...byId.values()];
-  merged.sort((a, b) => {
-    if (a.seq && b.seq) return a.seq.localeCompare(b.seq);
-    return 0;
-  });
-  return merged;
-}
 
 export function ChatApp() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
