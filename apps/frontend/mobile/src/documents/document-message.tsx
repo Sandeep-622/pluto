@@ -41,7 +41,7 @@ function DocumentAnswer({ view, includeWeb, progress }: { view: CaseView; includ
   return (
     <>
       <AnswerByline includeWeb={includeWeb} />
-      {progress ? <PulsingStatus text={progress} /> : <SectionNotice text={outcome(view)} />}
+      {progress ? <PulsingStatus text={progress} /> : <SectionNotice text={outcome(view)} first />}
     </>
   );
 }

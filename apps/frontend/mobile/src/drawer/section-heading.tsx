@@ -36,7 +36,7 @@ export function SectionMenu({ label, items, testID }: { label: string; items: Me
   return (
     <>
       <IconButton ref={trigger} icon="more" size={headingButton} iconSize={16} label={label} testID={testID} color={colors.inkSoft} expanded={open} onPress={() => setOpen(true)} />
-      <Menu open={open} onClose={() => setOpen(false)} anchor={trigger} align="end" items={items} />
+      <Menu open={open} onClose={() => setOpen(false)} anchor={trigger} align="end" wide items={items} />
     </>
   );
 }

@@ -61,7 +61,7 @@ export function AccountMenu({ name, disabled }: { name: string; disabled: boolea
             style={({ pressed }) => [styles.signOut, { backgroundColor: pressed ? colors.surfaceSelectHover : colors.surfaceSelect, opacity: disabled ? 0.48 : 1 }]}
           >
             <Icon name="logout" size={14} />
-            <AppText variant="label">Sign out</AppText>
+            <AppText style={styles.signOutText}>Sign out</AppText>
           </Pressable>
         </View>
       </Popover>
@@ -76,5 +76,6 @@ const styles = StyleSheet.create({
   initials: textStyle("medium", 12),
   name: { flex: 1 },
   menu: { gap: 6, padding: 3 },
+  signOutText: textStyle("medium", 10, 1.5),
   signOut: { minHeight: layout.touch, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 9, borderRadius: 5 }
 });

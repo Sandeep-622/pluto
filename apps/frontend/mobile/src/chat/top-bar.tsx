@@ -12,9 +12,9 @@ export function TopBar({ conversation, onOpenDrawer }: { conversation: Conversat
   const isGroup = conversation?.type === "group";
   const { colors } = useTheme();
   return (
-    <View style={[styles.bar, { borderBottomColor: colors.line }]}>
+    <View style={[styles.bar, isGroup && styles.groupBar, { borderBottomColor: colors.line }]}>
       <View style={styles.left}>
-        <View style={styles.menu}><IconButton icon="menu" label="Open navigation" testID="open-navigation" onPress={onOpenDrawer} /></View>
+        <IconButton icon="menu" label="Open navigation" testID="open-navigation" onPress={onOpenDrawer} />
         {conversation ? (
           <>
             <AppText font="medium" numberOfLines={1} accessibilityRole="header" testID="chat-title" style={styles.title}>{conversation.title}</AppText>
@@ -22,7 +22,7 @@ export function TopBar({ conversation, onOpenDrawer }: { conversation: Conversat
           </>
         ) : null}
       </View>
-      <View style={styles.actions}>
+      <View style={[styles.actions, isGroup && styles.groupActions]}>
         {isGroup ? (GroupActions ? <GroupActions conversation={conversation} /> : null) : cloudAvailable ? <CreateGroupButton disabled={busy || !onCreateGroup} onPress={onCreateGroup} /> : null}
         <ThemeToggle />
       </View>
@@ -58,10 +58,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     paddingHorizontal: layout.topBarPadding
   },
+  groupBar: { paddingHorizontal: 12 },
   left: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  // The icon lines up with the text column. Its touch area reaches past it on both sides.
-  menu: { marginHorizontal: -9 },
   title: { flexShrink: 1, lineHeight: 18 },
   actions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  groupActions: { gap: 2 },
   textButton: { minHeight: layout.touch, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 12, borderRadius: radius.md }
 });

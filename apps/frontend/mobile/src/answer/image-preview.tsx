@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Image, type ImageSource } from "expo-image";
 import Animated, { FadeIn } from "react-native-reanimated";
@@ -67,6 +67,8 @@ export function ImageViewer({ source, unavailable, caption, onError, onClose, ch
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const [shape, setShape] = useState<number | null>(null);
+  const imageWidth = width * 0.92 - 34;
   return (
     <Overlay onClose={onClose}>
       <Animated.View entering={useMotion(appear)} style={[styles.backdrop, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -79,8 +81,8 @@ export function ImageViewer({ source, unavailable, caption, onError, onClose, ch
             </View>
             {source ? (
               // On iPhone the image can be pinched to zoom. Android's scroll view cannot do that.
-              <ScrollView maximumZoomScale={4} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={{ height: Math.min(height * 0.6, width), backgroundColor: colors.mist }} contentContainerStyle={styles.zoom}>
-                <Image source={source} alt={caption} contentFit="contain" cachePolicy={source.headers ? "memory" : "disk"} onError={onError} style={styles.fill} />
+              <ScrollView maximumZoomScale={4} centerContent showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={{ height: Math.min(height * 0.65, imageWidth / (shape ?? 1.25)), backgroundColor: colors.mist }} contentContainerStyle={styles.zoom}>
+                <Image source={source} alt={caption} contentFit="contain" cachePolicy={source.headers ? "memory" : "disk"} onError={onError} onLoad={({ source: { width: w, height: h } }) => { if (w && h) setShape(w / h); }} style={styles.fill} />
               </ScrollView>
             ) : (
               <View style={[styles.unavailable, { backgroundColor: colors.mist }]}><AppText tone="muted" style={styles.note}>{unavailable}</AppText></View>

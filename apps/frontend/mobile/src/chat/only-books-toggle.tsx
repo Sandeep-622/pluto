@@ -23,7 +23,7 @@ export function OnlyBooksToggle({ value, disabled, onChange }: OnlyBooksTogglePr
       disabled={disabled}
       hitSlop={6}
       onPress={() => onChange(!value)}
-      style={[styles.row, { opacity: disabled ? 0.48 : 1 }]}
+      style={styles.row}
     >
       <View style={[styles.track, { backgroundColor: value ? colors.accent : colors.toggleOff }]}>
         <Animated.View style={[styles.knob, knob]} />

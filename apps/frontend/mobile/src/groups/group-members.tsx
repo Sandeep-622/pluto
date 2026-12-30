@@ -47,7 +47,7 @@ export function GroupPanel({ conversation }: GroupProps) {
   }
 
   return (
-    <TopPanel onClose={() => actions.setPanelOpen(false)} label="Study group members" testID="members-panel">
+    <TopPanel onClose={() => actions.setPanelOpen(false)} label="Study group members" testID="members-panel" contentStyle={styles.panel}>
       <Members conversation={conversation} onRemove={(member) => void remove(member)} onLeave={() => void leave(conversation.id)} />
     </TopPanel>
   );
@@ -94,8 +94,8 @@ function Members({ conversation, onRemove, onLeave }: MembersProps) {
       {notice ? <AppText variant="caption" tone="accent" accessibilityLiveRegion="polite" testID="members-notice">{notice}</AppText> : null}
       {error ? <AppText variant="caption" tone="danger" accessibilityRole="alert" testID="members-error">{error}</AppText> : null}
       <View style={styles.actions}>
-        <Button variant="secondary" title={copiedId === conversation.id ? "Link copied!" : "Invite members"} testID="invite-members" onPress={() => void actions.copyInvite(conversation.id)} />
-        <Button variant="danger" title="Leave group" testID="leave-group" onPress={onLeave} />
+        <Button small variant="secondary" title={copiedId === conversation.id ? "Link copied!" : "Invite members"} testID="invite-members" onPress={() => void actions.copyInvite(conversation.id)} />
+        <Button small variant="danger" title="Leave group" testID="leave-group" onPress={onLeave} />
       </View>
     </>
   );
@@ -133,11 +133,12 @@ function PersonRow({ name, owner = false, removed = false, action }: { name: str
 }
 
 const styles = StyleSheet.create({
+  panel: { paddingVertical: 10, paddingHorizontal: 16, gap: 8 },
   rows: { gap: 6 },
-  person: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: radius.xl, paddingVertical: 3, paddingRight: 6, paddingLeft: 14 },
+  person: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderRadius: radius.xl, paddingVertical: 4, paddingRight: 6, paddingLeft: 14 },
   name: { flex: 1 },
-  owner: { borderRadius: radius.pill, marginRight: 4, paddingHorizontal: 7, paddingVertical: 3 },
+  owner: { borderRadius: radius.pill, paddingHorizontal: 7, paddingVertical: 3 },
   ownerText: textStyle("medium", 10.5, 1.2),
   action: { minHeight: layout.touch, justifyContent: "center", borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: 14 },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 }
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }
 });

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, type ViewStyle } from "react-native";
 import Animated, { Easing, FadeInUp, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { layout, radius, useTheme } from "@/theme";
@@ -9,14 +9,14 @@ const appear = FadeInUp.duration(180).easing(Easing.out(Easing.quad)).withInitia
 const disappear = FadeOut.duration(140);
 const gap = 12;
 
-type TopPanelProps = { onClose: () => void; label: string; testID: string; children: ReactNode };
+type TopPanelProps = { onClose: () => void; label: string; testID: string; contentStyle?: ViewStyle; children: ReactNode };
 
 // The web's cards under the top bar: Create Group and the members of a group. A tap outside closes them.
 export function TopPanel({ onClose, ...rest }: TopPanelProps) {
   return <Overlay onClose={onClose}><Panel onClose={onClose} {...rest} /></Overlay>;
 }
 
-function Panel({ onClose, label, testID, children }: TopPanelProps) {
+function Panel({ onClose, label, testID, contentStyle, children }: TopPanelProps) {
   const { colors, shadows } = useTheme();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -34,7 +34,7 @@ function Panel({ onClose, label, testID, children }: TopPanelProps) {
           { top, maxHeight: height - top - insets.bottom - gap, backgroundColor: colors.surface, borderColor: colors.line, boxShadow: shadows.menu }
         ]}
       >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>{children}</ScrollView>
+        <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled" alwaysBounceVertical={false}>{children}</ScrollView>
       </Animated.View>
     </>
   );

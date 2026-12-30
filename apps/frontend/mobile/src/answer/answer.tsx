@@ -64,7 +64,7 @@ const Section = memo(function Section({ section, includeWeb, divided }: SectionP
     const cited = citedIds(text);
     return sources.filter((source) => !cited.has(source.id) && !(source.kind === "web" && text.includes(source.url)));
   }, [sources, text]);
-  const sectionNotice = notice ? <SectionNotice text={notice} failed={status === "error"} /> : null;
+  const sectionNotice = notice ? <SectionNotice text={notice} failed={status === "error"} first={combined} /> : null;
 
   return (
     <View style={divided && [styles.divided, { borderTopColor: colors.line }]}>
@@ -89,15 +89,16 @@ const Section = memo(function Section({ section, includeWeb, divided }: SectionP
         </View>
       ) : null}
       {combined ? null : sectionNotice}
-      {status === "stopped" ? <SectionNotice text="Response stopped. This section may be incomplete." /> : null}
+      {status === "stopped" ? <SectionNotice text="Response stopped. This section may be incomplete." first={!text && !notice} /> : null}
     </View>
   );
 });
 
-export function SectionNotice({ text, failed = false }: { text: string; failed?: boolean }) {
+// `first` is for a notice right under the byline, which already leaves the space.
+export function SectionNotice({ text, failed = false, first = false }: { text: string; failed?: boolean; first?: boolean }) {
   const { colors } = useTheme();
   return (
-    <View accessibilityLiveRegion="polite" testID="section-notice" style={[styles.notice, { backgroundColor: failed ? colors.dangerBg : colors.noticeBg }]}>
+    <View accessibilityLiveRegion="polite" testID="section-notice" style={[styles.notice, first && styles.firstNotice, { backgroundColor: failed ? colors.dangerBg : colors.noticeBg }]}>
       <AppText style={[styles.noticeText, { color: failed ? colors.dangerText : colors.noticeText }]}>{text}</AppText>
     </View>
   );
@@ -114,5 +115,6 @@ const styles = StyleSheet.create({
   additional: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginTop: 16 },
   additionalLabel: { marginRight: 2 },
   notice: { borderRadius: 5, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12 },
+  firstNotice: { marginTop: 0 },
   noticeText: textStyle("regular", 11, 1.7)
 });

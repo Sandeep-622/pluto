@@ -15,13 +15,13 @@ export type MenuItem = {
   onPress: () => void;
 };
 
-export type MenuProps = Omit<PopoverProps, "children"> & { items: MenuItem[] };
+export type MenuProps = Omit<PopoverProps, "children"> & { items: MenuItem[]; wide?: boolean };
 
 // The web's three-dot menus: small rows with an icon, in a popover beside the button.
-export function Menu({ items, onClose, ...rest }: MenuProps) {
+export function Menu({ items, wide = false, onClose, ...rest }: MenuProps) {
   return (
     <Popover onClose={onClose} {...rest}>
-      <View style={styles.list} accessibilityRole="menu">
+      <View style={[styles.list, wide && styles.wide]} accessibilityRole="menu">
         {items.map((item) => (
           <MenuRow
             key={item.key}
@@ -61,6 +61,7 @@ function MenuRow({ item, onPress }: { item: MenuItem; onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  list: { minWidth: 158, gap: 2 },
+  list: { minWidth: 138, gap: 2 },
+  wide: { minWidth: 156 },
   row: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.sm }
 });

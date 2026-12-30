@@ -9,6 +9,8 @@ export type ButtonProps = Omit<PressableProps, "children" | "style"> & {
   title: string;
   variant?: ButtonVariant;
   loading?: boolean;
+  // Small text for the actions of a panel. The touch area stays 44 points high.
+  small?: boolean;
   trailingIcon?: IconName;
 };
 
@@ -18,7 +20,7 @@ function paletteOf(variant: ButtonVariant, { colors, shadows }: Theme) {
   return { background: colors.surfaceSelect, pressed: colors.surfaceSelectHover, text: colors.ink, border: "transparent", shadow: undefined };
 }
 
-export function Button({ title, variant = "primary", loading = false, disabled, trailingIcon, ...rest }: ButtonProps) {
+export function Button({ title, variant = "primary", loading = false, small = false, disabled, trailingIcon, ...rest }: ButtonProps) {
   const theme = useTheme();
   const palette = paletteOf(variant, theme);
   const inactive = Boolean(disabled) || loading;
@@ -30,6 +32,7 @@ export function Button({ title, variant = "primary", loading = false, disabled, 
       disabled={inactive}
       style={({ pressed }) => [
         styles.button,
+        small && styles.small,
         inactive
           ? { backgroundColor: theme.colors.buttonDisabledBg, borderColor: "transparent" }
           : { backgroundColor: pressed ? palette.pressed : palette.background, borderColor: palette.border, boxShadow: palette.shadow }
@@ -37,7 +40,7 @@ export function Button({ title, variant = "primary", loading = false, disabled, 
       {...rest}
     >
       {loading ? <ActivityIndicator size="small" color={text} /> : null}
-      <AppText style={[styles.title, { color: text }]}>{title}</AppText>
+      <AppText style={[small ? styles.smallTitle : styles.title, { color: text }]}>{title}</AppText>
       {trailingIcon && !loading ? <Icon name={trailingIcon} size={16} color={text} /> : null}
     </Pressable>
   );
@@ -55,5 +58,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 10
   },
-  title: textStyle("regular", 13, 1.4)
+  small: { borderRadius: radius.sm, paddingHorizontal: 10 },
+  title: textStyle("regular", 13, 1.4),
+  smallTitle: textStyle("regular", 10.5, 1.5)
 });
