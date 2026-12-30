@@ -1,0 +1,14 @@
+# Signed in as this phone's demo person, with their newest chat open and drawn.
+appId: com.medeula.app.demo
+---
+- runFlow: fresh-app.yaml
+- tapOn: "Continue as demo user"
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: ${output.me.newest}
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Medeula"
+    timeout: 15000
+- waitForAnimationToEnd

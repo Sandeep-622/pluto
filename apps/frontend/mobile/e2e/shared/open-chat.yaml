@@ -1,0 +1,12 @@
+# Opens the chat named CHAT from the drawer.
+appId: com.medeula.app.demo
+---
+- runFlow: open-drawer.yaml
+- scrollUntilVisible:
+    element: "${CHAT}.*"
+- tapOn: "${CHAT}.*"
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: ${CHAT}
+    timeout: 15000

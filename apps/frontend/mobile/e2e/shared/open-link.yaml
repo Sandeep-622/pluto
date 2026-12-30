@@ -1,0 +1,10 @@
+# Opens LINK. iPhone asks first whether the app may open it.
+appId: com.medeula.app.demo
+---
+- openLink: ${LINK}
+- runFlow:
+    when:
+      platform: iOS
+      visible: "Open"
+    commands:
+      - tapOn: "Open"

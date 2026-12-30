@@ -5,8 +5,9 @@ import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import type { Root } from "mdast";
 import type { Node as UnistNode, Parent } from "unist";
-import { bookVisualSchema, feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type BookVisual, type FeedbackReason, type FeedbackValue, type Source, type WebImage } from "@pluto/shared/contract";
+import { feedbackReasonOptions, safeUrl, webImageSchema, type AnswerSection, type BookVisual, type FeedbackReason, type FeedbackValue, type Source, type WebImage } from "@pluto/shared/contract";
 import { apiUrl } from "@pluto/shared/api";
+import { boundedVisualSections } from "@pluto/shared/messages";
 import { Icon, MedeulaMark } from "./icon";
 
 export function Answer({
@@ -44,23 +45,6 @@ export function Answer({
       {feedbackReasonOptions.map((option) => <button key={option.value} type="button" className="reason-chip" aria-pressed={reason === option.value} onClick={() => onReason(option.value)}>{option.label}</button>)}
     </div>}
   </div>;
-}
-
-export function boundedVisualSections(sections: AnswerSection[]): AnswerSection[] {
-  let remaining = 3;
-  const books = sections.map((section) => {
-    const visuals = (section.bookVisuals ?? []).flatMap((visual) => {
-      const parsed = bookVisualSchema.safeParse(visual);
-      return parsed.success ? [parsed.data] : [];
-    }).slice(0, remaining);
-    remaining -= visuals.length;
-    return visuals;
-  });
-  return sections.map((section, index) => {
-    const images = (section.images ?? []).slice(0, remaining);
-    remaining -= images.length;
-    return { ...section, bookVisuals: books[index], images };
-  });
 }
 
 type SectionLinkContextValue = {

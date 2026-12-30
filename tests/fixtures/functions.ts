@@ -5,7 +5,7 @@ import { createHandlers } from "../../apps/api/src/http";
 import { reserveRequest } from "../../apps/api/src/server/limits";
 import { createCaseHandler } from "../../apps/api/src/cases-http";
 import { azureCaseBackend, CaseStore } from "../../apps/api/src/server/case-store";
-import { CaseService } from "../../apps/api/src/server/case-service";
+import { CaseService, type CaseServices } from "../../apps/api/src/server/case-service";
 import { fixtureCasePlan, fixtureCaseServices, fixtureDocumentAnswer } from "./cases";
 import { validateDocumentAnswer } from "../../apps/api/src/server/case-domain";
 import { validateCaseUpload } from "../../apps/api/src/server/case-files";
@@ -16,7 +16,10 @@ import { defaultChatStore } from "../../apps/api/src/server/chat-store";
 import { caseReferenceRemover, caseReferenceWriter, documentConversationPreparer } from "../../apps/api/src/server/case-chat";
 import { createRealtimeService } from "../../apps/api/src/server/realtime";
 import { CaseWebFailure } from "../../apps/api/src/server/case-research";
+import { createDemoMode } from "./demo/server";
 
+const demo = process.env.PLUTO_DEMO_MODE === "true" ? createDemoMode(globalThis.fetch) : undefined;
+const realtime = demo?.realtime ?? createRealtimeService(() => undefined);
 globalThis.fetch = () => Promise.reject(new Error("External provider calls are forbidden in the test host."));
 const record = (event: string) => appendFileSync(new URL("./events.jsonl", import.meta.url), `${JSON.stringify({ event })}\n`);
 let caseWorkers = 0;
@@ -33,9 +36,7 @@ async function verifyTestAuth(token: string) {
   }
   throw new Error("Invalid test token");
 }
-const caseService = new CaseService(new CaseStore(azureCaseBackend(process.env.CASE_STORAGE_CONNECTION_STRING!), async (userId, groupId) => {
-  return (await defaultChatStore.assertMember(userId, groupId))?.type === "group";
-}, Date.now, caseReferenceRemover(defaultChatStore, createRealtimeService(() => undefined))), {
+const caseServices: CaseServices = {
   ...fixtureCaseServices, validateFile: validateCaseUpload,
   providers: () => ({ ...fixtureCaseServices.providers(), CASE_ENFORCE_BUDGETS: "false",
     CASE_DAILY_ALLOWANCE_INR: undefined, CASE_USER_DAILY_ALLOWANCE_INR: undefined, rates: undefined }),
@@ -71,12 +72,15 @@ const caseService = new CaseService(new CaseStore(azureCaseBackend(process.env.C
     }
     return fixtureCaseServices.web(...args);
   }
-});
+};
+const caseService = new CaseService(new CaseStore(azureCaseBackend(process.env.CASE_STORAGE_CONNECTION_STRING!), async (userId, groupId) => {
+  return (await defaultChatStore.assertMember(userId, groupId))?.type === "group";
+}, Date.now, caseReferenceRemover(defaultChatStore, realtime)), demo ? demo.slowDocuments(caseServices) : caseServices);
 const casesHandler = createCaseHandler({
   settings: () => ({ ENABLE_CASE_ANALYSIS: "true", ENABLE_CASE_REVIEW: "true", CASE_REVIEWER_SUBJECTS: ["reviewer"], GOOGLE_CLIENT_ID: "test-google-client-id" }),
   service: () => caseService,
   verifyAuth: verifyTestAuth,
-  reference: caseReferenceWriter(defaultChatStore, createRealtimeService(() => undefined)),
+  reference: caseReferenceWriter(defaultChatStore, realtime),
   prepareDocumentConversation: documentConversationPreparer(defaultChatStore)
 });
 const handlers = createHandlers({
@@ -110,7 +114,8 @@ const handlers = createHandlers({
     emit({ type: "section-done", section });
     emit({ type: "done" });
     record("finished");
-  }
+  },
+  ...demo?.dependencies
 });
 
 app.setup({ enableHttpStream: true });
@@ -127,7 +132,7 @@ app.storageQueue("caseJobs", {
 app.timer("caseOutbox", { schedule: "*/2 * * * * *", handler: async () => { await caseService.maintenance(); } });
 app.http("chat", { route: "chat", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.chat });
 app.http("rooms", { route: "rooms/{action?}", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.rooms });
-app.http("roomMessages", { route: "rooms/{id}/messages/{messageId?}", methods: ["POST", "PATCH", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomMessages });
+app.http("roomMessages", { route: "rooms/{id}/messages/{messageId?}", methods: ["POST", "PATCH", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: demo ? demo.withReplies(handlers.roomMessages) : handlers.roomMessages });
 app.http("conversations", { route: "conversations/{id?}", methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.conversations });
 app.http("realtimeNegotiate", { route: "realtime/negotiate", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.realtimeNegotiate });
 app.http("roomInvites", { route: "rooms/{id}/invites", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomInvites });
@@ -147,3 +152,8 @@ app.http("health", {
     return { ...response, headers };
   }
 });
+if (demo) {
+  app.http("roomBlocks", { route: "rooms/{id}/blocks/{blockedId?}", methods: ["GET", "DELETE", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomBlocks });
+  app.http("roomAsk", { route: "rooms/{id}/ask", methods: ["POST", "OPTIONS"], authLevel: "anonymous", handler: handlers.roomAsk });
+  app.http("demoImages", { route: "demo-images/{name}", methods: ["GET", "OPTIONS"], authLevel: "anonymous", handler: demo.images });
+}

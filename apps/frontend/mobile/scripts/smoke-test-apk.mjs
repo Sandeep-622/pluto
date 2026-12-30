@@ -1,144 +1,124 @@
+// Installs the release APK on the only connected emulator and checks that it starts, draws the sign-in screen, and gets an
+// answer from Google. Run: node scripts/smoke-test-apk.mjs <apk> [--out-dir <folder>]
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseArgs } from "node:util";
 
-const args = process.argv.slice(2);
-const apkPath = args.find((arg) => !arg.startsWith("--"));
-const outDirIndex = args.indexOf("--out-dir");
-const outDir = resolve(outDirIndex !== -1 && args[outDirIndex + 1] ? args[outDirIndex + 1] : "/tmp/apk-smoke");
-
-if (!apkPath || !existsSync(apkPath)) {
-  console.error("Usage: node scripts/smoke-test-apk.mjs <path-to-apk> [--out-dir <dir>]");
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { "out-dir": { type: "string", default: "/tmp/apk-smoke" } } });
+const apk = positionals[0];
+if (!apk || !existsSync(apk)) {
+  console.error("Usage: node scripts/smoke-test-apk.mjs <apk> [--out-dir <folder>]");
   process.exit(1);
 }
-
+const outDir = resolve(values["out-dir"]);
 mkdirSync(outDir, { recursive: true });
 
-const pkg = "com.medeula.app";
-const adb = (adbArgs, options = {}) =>
-  execFileSync("adb", adbArgs, { encoding: "utf8", maxBuffer: 20 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], ...options });
+const appId = "com.medeula.app";
+const signInLabel = "Sign in with Google";
+// Google's own screens: the account sheet, the sign-in dialog, and the one that adds an account to the phone.
+const googleScreens = /CredentialSelectorActivity|GoogleSignInActivity|AssistedSignInActivity|PreAddAccountActivity|AddAccountActivity|MinuteMaidActivity/;
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const run = (args, encoding = "utf8") => execFileSync("adb", args, { encoding, maxBuffer: 32 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+const shell = (...args) => run(["shell", ...args]);
+const screenshot = (name) => writeFileSync(resolve(outDir, `${name}.png`), run(["exec-out", "screencap", "-p"], "buffer"));
 
-function dumpUiXml() {
-  adb(["shell", "uiautomator", "dump", "/sdcard/window_dump.xml"]);
-  return adb(["shell", "cat", "/sdcard/window_dump.xml"]);
-}
-
-function findNodeCenter(xml, matcher) {
-  const nodeRegex = /<node\b[^>]*>/g;
-  for (const match of xml.matchAll(nodeRegex)) {
-    const tag = match[0];
-    if (!matcher(tag)) continue;
-    const bounds = tag.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    if (!bounds) continue;
-    const [, x1, y1, x2, y2] = bounds.map(Number);
-    return { x: Math.round((x1 + x2) / 2), y: Math.round((y1 + y2) / 2) };
+function readScreen() {
+  try {
+    shell("uiautomator", "dump", "/sdcard/window_dump.xml");
+    return shell("cat", "/sdcard/window_dump.xml");
+  } catch {
+    // The dump fails while the screen is still moving.
+    return "";
   }
-  return null;
 }
 
-function captureScreenshot(name) {
-  const png = execFileSync("adb", ["exec-out", "screencap", "-p"], {
-    maxBuffer: 20 * 1024 * 1024,
-    stdio: ["ignore", "pipe", "pipe"]
-  });
-  const target = resolve(outDir, name);
-  writeFileSync(target, png);
-  return target;
+async function until(description, seconds, find) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await delay(1000)) {
+    const found = find();
+    if (found) return found;
+  }
+  screenshot("failure");
+  throw new Error(`${description} did not appear within ${seconds} seconds.`);
 }
 
-function assertProcessAlive() {
-  const pid = adb(["shell", "pidof", pkg]).trim();
-  if (!pid) throw new Error(`App process ${pkg} is not running.`);
-  return pid;
+function tap(screen, label) {
+  const node = [...screen.matchAll(/<node\b[^>]*>/g)].map(([tag]) => tag).find((tag) => tag.includes(`text="${label}"`) || tag.includes(`content-desc="${label}"`));
+  const bounds = node && /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node)?.slice(1).map(Number);
+  if (!bounds) throw new Error(`"${label}" is not on the screen.`);
+  const [left, top, right, bottom] = bounds;
+  shell("input", "tap", String(Math.round((left + right) / 2)), String(Math.round((top + bottom) / 2)));
+}
+
+function requireRunning() {
+  const crash = /FATAL EXCEPTION[\s\S]{0,1500}/.exec(run(["logcat", "-d", "-b", "crash"]))?.[0];
+  if (crash) throw new Error(`The app crashed:\n${crash}`);
+  let pid = "";
+  try {
+    pid = shell("pidof", appId).trim();
+  } catch {
+    // pidof fails when there is no such process.
+  }
+  if (!pid) throw new Error("The app is no longer running.");
 }
 
 async function main() {
-  console.log(`Smoke-testing APK: ${apkPath}`);
-  adb(["wait-for-device"]);
-  adb(["shell", "input", "keyevent", "82"]); // dismiss lockscreen if present
-  adb(["logcat", "-c"]);
-
+  run(["wait-for-device"]);
+  shell("input", "keyevent", "82");
   try {
-    adb(["uninstall", pkg]);
+    run(["uninstall", appId]);
   } catch {
-    // Package may not be installed yet.
+    // Not installed yet.
   }
+  run(["install", apk]);
+  run(["logcat", "-b", "all", "-c"]);
+  shell("am", "start", "-n", `${appId}/.MainActivity`);
 
-  console.log("Installing APK...");
-  adb(["install", "-r", apkPath]);
+  const landing = await until("The sign-in screen", 90, () => {
+    const screen = readScreen();
+    return screen.includes("Sign in to continue") && screen.includes(signInLabel) && screen;
+  });
+  requireRunning();
+  screenshot("landing-light");
+  console.log("The sign-in screen is up.");
 
-  console.log("Launching MainActivity...");
-  const startOutput = adb(["shell", "am", "start", "-W", "-n", `${pkg}/.MainActivity`]);
-  if (!startOutput.includes("Status: ok")) {
-    throw new Error(`MainActivity failed to start:\n${startOutput}`);
-  }
+  tap(landing, "Switch to dark mode");
+  const dark = await until("Dark mode", 15, () => {
+    const screen = readScreen();
+    return screen.includes("Switch to light mode") && screen;
+  });
+  screenshot("landing-dark");
 
-  let uiXml = "";
-  let rendered = false;
-  for (let attempt = 1; attempt <= 15; attempt++) {
-    await sleep(1000);
-    try {
-      uiXml = dumpUiXml();
-      if (uiXml.includes("Sign in to continue") && uiXml.includes("Sign in with Google")) {
-        rendered = true;
-        break;
-      }
-    } catch {
-      // UI Automator can transiently fail while the WebView is still attaching.
+  tap(dark, signInLabel);
+  // A freshly started emulator can take a while to get online. Until then the app says so, and the button is tapped again.
+  await until("Google's sign-in", 150, () => {
+    if (googleScreens.test(run(["logcat", "-d", "-b", "events,system,main"]))) return true;
+    const screen = readScreen();
+    if (screen.includes("You are offline") && screen.includes(signInLabel)) {
+      console.log("The emulator is not online yet. Trying again.");
+      tap(screen, signInLabel);
     }
-  }
+    return false;
+  });
+  await delay(3000);
+  requireRunning();
+  screenshot("google-sign-in");
+  console.log("Google sign-in opened.");
 
-  if (!rendered) {
-    captureScreenshot("failure.png");
-    throw new Error(
-      `Landing UI did not render expected text ("Sign in to continue" and "Sign in with Google") within 15s.`
-    );
-  }
-
-  const pid = assertProcessAlive();
-  const lightPath = captureScreenshot("landing-light.png");
-  console.log(`Landing UI rendered (PID ${pid}). Saved ${lightPath}`);
-
-  // Toggle dark mode if the toggle button is present.
-  const darkToggle = findNodeCenter(uiXml, (tag) => /(?:text|content-desc)="Switch to dark mode"/i.test(tag));
-  if (darkToggle) {
-    adb(["shell", "input", "tap", String(darkToggle.x), String(darkToggle.y)]);
-    await sleep(1000);
-    const darkPath = captureScreenshot("landing-dark.png");
-    console.log(`Toggled dark mode. Saved ${darkPath}`);
-  }
-
-  // Tap native Google Sign-In button and verify Android Credential Manager launches.
-  const signInBtn = findNodeCenter(uiXml, (tag) => /text="Sign in with Google"/i.test(tag));
-  if (!signInBtn) {
-    throw new Error('Could not locate "Sign in with Google" button bounds in UI hierarchy.');
-  }
-
-  adb(["logcat", "-c"]);
-  adb(["shell", "input", "tap", String(signInBtn.x), String(signInBtn.y)]);
-  await sleep(3000);
-
-  const logs = adb(["logcat", "-d"]);
-  const fatalMatch = logs.match(/FATAL EXCEPTION[\s\S]{0,400}/);
-  if (fatalMatch) {
-    captureScreenshot("crash.png");
-    throw new Error(`App crashed during smoke test:\n${fatalMatch[0]}`);
-  }
-
-  const launchedNativeGoogle =
-    /CredentialSelectorActivity|GoogleSignInActivity|PreAddAccountActivity/i.test(logs);
-  if (!launchedNativeGoogle) {
-    captureScreenshot("signin-unexpected.png");
-    throw new Error("Tapping 'Sign in with Google' did not launch Android Credential Manager / Google Sign-In.");
-  }
-
-  console.log("Verified native Google Sign-In launches Android Credential Manager without crashing.");
-  console.log("Android APK smoke test PASSED.");
+  // The emulator has no Google account, so leaving Google's screen must return to the app with an explanation.
+  await until("The message about a missing account", 45, () => {
+    const screen = readScreen();
+    if (screen.includes("No Google account was chosen")) return true;
+    if (!screen.includes(`package="${appId}"`)) shell("input", "keyevent", "4");
+    return false;
+  });
+  requireRunning();
+  screenshot("no-account");
+  console.log("Android APK smoke test passed.");
 }
 
 main().catch((error) => {
-  console.error("Android APK smoke test FAILED:", error instanceof Error ? error.message : error);
-  process.exit(1);
+  console.error("Android APK smoke test failed:", error instanceof Error ? error.message : error);
+  process.exitCode = 1;
 });

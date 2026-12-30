@@ -1,0 +1,30 @@
+# Rohan Iyer. Runs at the same time as android.yaml. The messages themselves keep the two in step.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow:
+    file: ../shared/open-chat.yaml
+    env:
+      CHAT: Ward round revision
+- extendedWaitUntil:
+    visible: "@Rohan Iyer are you on the ward"
+    timeout: 180000
+- runFlow:
+    file: ../shared/tell.yaml
+    env:
+      OTHER: Demo Doctor
+      TEXT: yes with one patient
+# Sent after this group was open and loaded, so it can only arrive live.
+- extendedWaitUntil:
+    visible: "@Rohan Iyer see you at six"
+    timeout: 60000
+- takeScreenshot: received
+- runFlow:
+    file: ../shared/tell.yaml
+    env:
+      OTHER: Demo Doctor
+      TEXT: six is fine
+- extendedWaitUntil:
+    visible: "@Demo Doctor six is fine"
+    timeout: 10000
+- takeScreenshot: finished

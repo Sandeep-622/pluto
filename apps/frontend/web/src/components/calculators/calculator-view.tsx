@@ -2,44 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KIND_LABEL } from "@/lib/calculators/registry";
-import type { Field, Tool, ToolResult, Values } from "@/lib/calculators/types";
+import type { Tool } from "@/lib/calculators/types";
+import { makeValues, resultText, shortDetail, splitRange, type ToolState } from "@pluto/shared/calculators/values";
 import { TOOL_INFO } from "@/lib/calculators/info";
 import { Icon } from "../icon";
-import { splitRange } from "./highlight";
 
-type State = Record<string, string>;
+export { makeValues, resultText, shortDetail };
 
-export function makeValues(fields: Field[], state: State): Values {
-  const byKey = new Map(fields.map((field) => [field.key, field]));
-  const selectValue = (key: string) => {
-    const field = byKey.get(key);
-    const raw = state[key];
-    if (!field || field.type !== "select" || raw === undefined || raw === "") return NaN;
-    return field.options[Number(raw)]?.value ?? NaN;
-  };
-  return {
-    n: (key) => (state[key] === undefined || state[key].trim() === "" ? NaN : Number(state[key])),
-    s: selectValue,
-    c: (key) => state[key] === "1",
-    d: (key) => (state[key] ? new Date(`${state[key]}T00:00:00`).getTime() : NaN),
-    raw: (key) => state[key] ?? "",
-    total: () => fields.reduce((sum, field) => sum + (field.type === "select" ? (Number.isNaN(selectValue(field.key)) ? 0 : selectValue(field.key)) : field.type === "check" && state[field.key] === "1" ? field.points ?? 1 : 0), 0),
-    allSelected: () => fields.every((field) => field.type !== "select" || !Number.isNaN(selectValue(field.key)))
-  };
-}
-
-/** First sentence of the detail: the interpretation / probable diagnosis. */
-export function shortDetail(detail?: string) {
-  if (!detail) return "";
-  return detail.split(/(?<=[.!?])\s+(?=[A-Z(<>≥≤≈])/)[0];
-}
-
-export function resultText(tool: Tool, result: ToolResult) {
-  return `${tool.name}: ${result.value}${result.detail ? ` — ${shortDetail(result.detail)}` : ""}`;
-}
-
-export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, initialState, onStateChange, compact = false, inChat = false }: { onStateChange?: (state: State, result: string | null) => void; tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string, state: State) => void; onClose?: (state: State, text: string | null) => void; initialState?: State; compact?: boolean; inChat?: boolean }) {
-  const [state, setState] = useState<State>(initialState ?? {});
+export function CalculatorView({ tool, onBack, backLabel, onInsert, onClose, initialState, onStateChange, compact = false, inChat = false }: { onStateChange?: (state: ToolState, result: string | null) => void; tool: Tool; onBack?: () => void; backLabel?: string; onInsert?: (text: string, state: ToolState) => void; onClose?: (state: ToolState, text: string | null) => void; initialState?: ToolState; compact?: boolean; inChat?: boolean }) {
+  const [state, setState] = useState<ToolState>(initialState ?? {});
   const fields = useMemo(() => tool.fields ?? [], [tool]);
   const result = useMemo(() => {
     if (!tool.compute) return null;

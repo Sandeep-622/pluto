@@ -1,0 +1,15 @@
+# Sends '@OTHER TEXT' in the open group. A mention of the other phone's person keeps the simulated members quiet.
+appId: com.medeula.app.demo
+---
+- tapOn:
+    id: composer-input
+    waitToSettleTimeoutMs: 500
+- inputText: "@${OTHER.slice(0, 3)}"
+- tapOn: "Mention ${OTHER}"
+- assertVisible:
+    id: composer-input
+    text: "@${OTHER} ?"
+- inputText: ${TEXT}
+- tapOn:
+    id: send-button
+    waitToSettleTimeoutMs: 500

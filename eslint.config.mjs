@@ -8,8 +8,10 @@ export default defineConfig([
   globalIgnores([
     "apps/frontend/web/.next/**",
     "apps/frontend/web/out/**",
+    "apps/frontend/mobile/.expo/**",
     "apps/frontend/mobile/android/**",
     "apps/frontend/mobile/ios/**",
+    "apps/frontend/mobile/dist/**",
     "apps/frontend/web/next-env.d.ts",
     "apps/api/dist/**",
     "apps/api/.test-host/**",

@@ -1,0 +1,99 @@
+# A new case: a streamed answer with a citation, feedback, Stop, and a failed question that is asked again.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow: ../shared/new-case.yaml
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: How do I approach suspected stroke
+# Part of the answer is there while the rest still arrives.
+- extendedWaitUntil:
+    visible: "Sample answer for demonstration only.*"
+    timeout: 10000
+- assertVisible:
+    id: stop-button
+- takeScreenshot: streaming
+- runFlow: ../shared/wait-for-answer.yaml
+- assertVisible:
+    id: chat-title
+    text: How do I approach suspected stroke
+
+- scrollUntilVisible:
+    element:
+      id: feedback-helpful
+- tapOn:
+    id: feedback-not-helpful
+- assertVisible: "What went wrong\\?"
+- scrollUntilVisible:
+    element:
+      id: feedback-reason-incomplete
+- tapOn:
+    id: feedback-reason-incomplete
+- tapOn:
+    id: feedback-helpful
+- assertNotVisible: "What went wrong\\?"
+- assertVisible: "Thanks for the feedback\\."
+- takeScreenshot: feedback
+
+- scrollUntilVisible:
+    element: "Suspected stroke is a time-critical emergency.*"
+    direction: UP
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: citation-B1
+# On iPhone a paragraph is one element, so the chip at the end of its last line is found by its place.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Suspected stroke is a time-critical emergency.*"
+          point: "74%,84%"
+- assertVisible: "RETRIEVED PASSAGE"
+- assertVisible: "Sample passage about .*"
+- takeScreenshot: citation
+- tapOn:
+    text: "Close menu"
+    point: "50%,95%"
+- assertNotVisible: "RETRIEVED PASSAGE"
+
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: slow
+- extendedWaitUntil:
+    visible:
+      id: stop-button
+    timeout: 5000
+- tapOn:
+    id: stop-button
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Response stopped on this phone.*"
+    timeout: 5000
+- takeScreenshot: stopped
+
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: fail
+- extendedWaitUntil:
+    visible:
+      id: notice
+    timeout: 20000
+- takeScreenshot: failed
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: Which stroke tasks can run in parallel
+- assertNotVisible:
+    id: notice
+- runFlow: ../shared/wait-for-answer.yaml
+- scrollUntilVisible:
+    element:
+      id: feedback-helpful
+- takeScreenshot: asked-again

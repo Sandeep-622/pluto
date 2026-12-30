@@ -1,40 +1,146 @@
-# Medeula Mobile (Capacitor)
+# Medeula mobile app
 
-Android wrapper (`com.medeula.app`) that bundles the static Next.js web app (`apps/frontend/web/out`) with native Google Sign-In (`@capgo/capacitor-social-login`) and hardware back-button handling (`@capacitor/app`).
+The Medeula app for Android and iPhone, built with Expo (React Native). It is styled after the web app at phone width.
 
-## Build an Android APK locally
+| | Medeula | Medeula Demo |
+| --- | --- | --- |
+| Select with | nothing (default) | `APP_VARIANT=demo` |
+| App ID on both platforms | `com.medeula.app` | `com.medeula.app.demo` |
+| Link scheme | `medeula` | `medeula-demo` |
+| API | `EXPO_PUBLIC_API_BASE_URL` (HTTPS only) | `http://localhost:7071` |
+| Web address in group invite links | `EXPO_PUBLIC_WEB_ORIGIN` | `http://localhost:3201` |
+| Sign-in | Google | Sample people, no password |
+| Android signing | Release key | Debug key |
 
-1. Build the static web app from the repository root with your API URL and Google Web client ID:
-   ```bash
-   NEXT_PUBLIC_API_BASE_URL=https://your-api.example.com \
-   NEXT_PUBLIC_GOOGLE_CLIENT_ID=your-web-client.apps.googleusercontent.com \
-   bun run build
-   ```
-2. Generate the Android project and sync web assets:
-   ```bash
-   bun run --filter @pluto/mobile android:prepare -- --clean
-   ```
-3. Build a signed release APK:
-   ```bash
-   cd apps/frontend/mobile/android
-   ANDROID_KEYSTORE_PATH=/path/to/release.p12 \
-   ANDROID_KEYSTORE_PASSWORD=your-password \
-   ANDROID_KEY_ALIAS=pluto-release \
-   ./gradlew assembleRelease --no-daemon
-   ```
+The two apps install side by side. A `name.demo.ts` file replaces `name.ts` in the demo app only (see `metro.config.js`), so demo code is never part of the real app. `bun run --filter @pluto/mobile export:check` proves it by searching the real app's bundles.
 
-## Google Sign-In (Android)
+## Setup
 
-Native Google Sign-In uses Android Credential Manager. Google matches the app by:
-- Package name: `com.medeula.app`
-- Release signing certificate SHA-1 registered as an Android OAuth client in the same Google Cloud project as `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+Use Node 24 and Bun 1.4.0, then run `bun install` from the repository root. Android builds need the Android SDK (`ANDROID_HOME`) and Java 21. iPhone builds need Xcode and CocoaPods.
 
-## Backend CORS requirement
+For the real app, copy `.env.example` to `.env` and fill in the public values. Its API and web addresses must be HTTPS, or the build stops. The demo app needs no `.env`.
 
-Capacitor serves the bundled web assets from `https://localhost`. Ensure `https://localhost` is included in the API's `ALLOWED_ORIGINS` setting in production, otherwise API requests from the APK will receive `403`.
+Google sign-in is a native module, so Expo Go cannot run this app.
 
-## CI / Release builds
+## Build and run
 
-- **On a PR:** add the `build-apk` label to automatically build the signed APK, run the Android 15 emulator smoke test, and upload the APK + screenshots as workflow artifacts (does not publish).
-- **On `main`:** merging changes under `apps/frontend/**` or `packages/shared/**` automatically builds, smoke-tests, and publishes a GitHub prerelease.
-- **Official release:** push a `mobile-v<version>` tag matching `package.json` (or run the `Mobile Android APK` workflow manually with `publish` checked).
+Run these from `apps/frontend/mobile`. The `android` and `ios` folders are generated and belong to one variant at a time. Run `prebuild` again when you switch; Gradle stops if the folder and `APP_VARIANT` do not match.
+
+### Android demo
+
+```bash
+APP_VARIANT=demo bun run prebuild:android
+cd android
+APP_VARIANT=demo NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb reverse tcp:7071 tcp:7071
+adb reverse tcp:7072 tcp:7072
+adb shell am start -n com.medeula.app.demo/.MainActivity
+```
+
+`adb reverse` lets the emulator or phone reach the demo server on this computer (`bun run demo:api` from the root). Run it again after each restart of the emulator.
+
+### Demo people
+
+Android opens as Demo Doctor and iPhone as Rohan Iyer. Each has their own sample chats, and both are members of "Cardiology study circle" and "Ward round revision", so the two phones can message each other live. The other members are simulated and reply after about three seconds, unless a message mentions the person on the other phone. **Start as a new user** on the sign-in screen opens onboarding with a new person each time.
+
+### Android real app
+
+```bash
+ANDROID_VERSION_CODE=<higher than the installed build> bun run prebuild:android
+cd android
+ANDROID_KEYSTORE_PATH=/path/to/release.p12 ANDROID_KEYSTORE_PASSWORD=... ANDROID_KEY_ALIAS=pluto-release \
+  NODE_ENV=production ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+Android installs an update only when it is signed with the same key and its version code is not lower.
+
+### iPhone simulator demo
+
+```bash
+APP_VARIANT=demo bun run prebuild:ios
+cd ios && pod install
+xcodebuild -workspace MedeulaDemo.xcworkspace -scheme MedeulaDemo -configuration Release \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64 build
+xcrun simctl install booted build/Build/Products/Release-iphonesimulator/MedeulaDemo.app
+xcrun simctl launch booted com.medeula.app.demo
+```
+
+### Live reload
+
+Start Metro with the same variant as the installed debug build: `APP_VARIANT=demo bun run start`. On iPhone only the demo app allows the plain HTTP connection to Metro.
+
+### Open a chat from a link
+
+Links use the web's address: `adb shell am start -a android.intent.action.VIEW -d "medeula-demo://chat/<chat id>"`, or `xcrun simctl openurl booted "medeula-demo://chat/<chat id>"`. The demo's chat IDs end in 01 to 12 for Demo Doctor and in 101 to 107 for Rohan Iyer. 03 and 107 have 50 messages.
+
+## Test journeys
+
+`e2e` holds [Maestro](https://maestro.dev) journeys that use the installed demo app like a person would, on Android and iPhone. Use Maestro 2.13 or later, and a release build of the demo app.
+
+```bash
+bun run e2e -- --device emulator-5554                                   # every journey on one phone
+bun run e2e -- --device emulator-5554 --device <simulator UDID>         # on both, and the two together
+bun run e2e -- --device emulator-5554 --times 3 drawer group-chat       # some journeys, three times each
+```
+
+Every journey clears the demo app and gets a new demo server, so the order does not matter. The script starts the server itself, so stop `bun run demo:api` first, or set `DEMO_PORT_OFFSET` to run beside it. On Android the script then connects the ports. An iPhone app has to be built with the other port in `src/demo/demo-variant.demo.ts`.
+
+Results and screenshots are written to `/tmp/medeula-e2e` (`--out` changes it). Set `MAESTRO` if `maestro` is not on your path.
+
+| Folder | Holds |
+| --- | --- |
+| `e2e/journeys` | One file per journey. A new file is picked up by itself, for example for calculators or documents |
+| `e2e/two-phones` | Demo Doctor on Android and Rohan Iyer on iPhone writing to each other |
+| `e2e/shared` | Steps the journeys share: signing in, typing, opening a chat. `people.js` has each person's sample chats |
+
+On the empty chat Maestro is slow, because it waits for the moving background to come to rest.
+
+## Google sign-in
+
+**Android** uses two Google APIs:
+
+| When | What runs | What the person sees |
+| --- | --- | --- |
+| Tapping **Sign in with Google** | Credential Manager, through the local module in `modules/google-credentials` | Google's bottom sheet. If it has no account to offer, Google's full dialog, which can also add one |
+| Renewal, from three minutes before the hourly token ends | `signInSilently()` of `@react-native-google-signin/google-signin`, for the same account | Nothing |
+| Opening the app after the session ended, when silent renewal fails | Credential Manager with automatic sign-in | Google's sheet for a moment, or a choice if several accounts use Medeula |
+
+Credential Manager cannot renew from a timer: [Google's migration guide](https://developer.android.com/identity/sign-in/legacy-gsi-migration) says that automatic sign-in always shows a sheet for a short time. The silent API was removed from `play-services-auth` 22, so that dependency must stay on version 21 until Google offers another silent way.
+
+- **Android setup:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
+- **iPhone:** uses the library for everything. Create an iOS OAuth client for the bundle ID `com.medeula.app`, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, add the ID to the API's accepted client IDs, and run `prebuild:ios` again. Until then the app starts normally and sign-in says it is not set up. Apple also requires Sign in with Apple for an App Store release that offers Google sign-in.
+
+## Release workflow
+
+`.github/workflows/mobile-android-apk.yml` builds the real Android app and signs it with the release key. The version code is the workflow run number.
+
+- **On a pull request:** add the `build-apk` label. The APK and screenshots are kept as workflow artifacts, and nothing is published.
+- **On `main`:** a change under `apps/frontend` or `packages/shared` also publishes a GitHub prerelease.
+- **Official release:** push a `mobile-v<version>` tag that matches `package.json`. To publish a prerelease by hand, run the workflow with `publish` checked.
+
+Before the upload it checks the app ID, version code, signing key, processor type, and that the JavaScript has the release settings and no demo code.
+
+The APK is for 64-bit ARM phones (`arm64-v8a`). Old 32-bit phones cannot install it. GitHub's emulator has an x86_64 processor, so the workflow packages the same code a second time for it, checks that only the native libraries differ, and runs `scripts/smoke-test-apk.mjs` there on Android 15. The script goes as far as a phone without a Google account can: the sign-in screen, dark mode, Google's sign-in, and the message after leaving it. You can run it against any emulator that has no account; it reinstalls `com.medeula.app`.
+
+The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the optional `ANDROID_KEY_ALIAS`, and the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
+
+## Source folders
+
+| Folder | Holds |
+| --- | --- |
+| `src/app` | Routes only: `sign-in`, `onboarding` and `index` (chat). `_layout.tsx` picks one from the session and profile |
+| `src/theme` | Colours, shadows, fonts, spacing, and the light, dark or system preference |
+| `src/ui` | Base components and overlays. Import from `@/ui` |
+| `src/chat` | Chat screen, top bar, composer and message list. `slots.ts` is where calculators, documents, groups and the drawer plug in |
+| `src/conversations` | The store for chats, unsent text and the copy saved on the phone. Its API is described at the top of `index.ts` |
+| `src/answer` | Medeula's answer: Markdown, citations, images and feedback. Direct chats, groups and documents share it |
+| `src/api` | Points the shared API modules at the server and reports rejected sessions |
+| `src/drawer` | Side drawer and account menu |
+| `src/tools`, `src/documents`, `src/groups` | Calculators, document upload and study groups |
+| `src/session`, `src/auth`, `src/profile` | Session storage and renewal, sign-in, and the profile check |
+| `modules/google-credentials` | Android module for Google's sign-in sheet |
+| `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore`. Neither is part of a phone backup |
+| `src/demo` | The demo app's API address, sample people and test sign-in |
+| `e2e` | [Test journeys](#test-journeys) on a phone |
+| `tests` | Unit tests, run by `bun run test` from the root. Test files cannot import modules that use `@/` paths or React Native |
