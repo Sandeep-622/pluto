@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { Field } from "@pluto/shared/calculators/types";
 import { fonts, radius, textStyle, useTheme } from "@/theme";
 import { AppText } from "@/ui";
-import { canBeNegative, cleanNumber } from "./calculation";
+import { canBeNegative, cleanNumber, numberText, usesDecimalComma } from "./calculation";
 import { CheckToggle } from "./check-toggle";
 import { DateField } from "./date-field";
 
@@ -80,6 +80,7 @@ function Option({ label, field, selected, onPress, testID }: OptionProps) {
   );
 }
 
+const decimalComma = usesDecimalComma();
 const signedKeyboard = Platform.OS === "ios" ? "numbers-and-punctuation" : "numeric";
 
 type NumberInputProps = { label: string; unit?: string; value: string; onChange: (value: string) => void; onFocus?: () => void; testID: string };
@@ -87,6 +88,10 @@ type NumberInputProps = { label: string; unit?: string; value: string; onChange:
 function NumberInput({ label, unit, value, onChange, onFocus, testID }: NumberInputProps) {
   const { colors, scheme, shadows } = useTheme();
   const [focused, setFocused] = useState(false);
+  // The text as typed, and the value it stood for. It is shown until the value changes elsewhere or typing ends, when the
+  // box shows the number that is used.
+  const [typed, setTyped] = useState({ text: value, value });
+  const shown = focused && typed.value === value ? typed.text : value;
   return (
     <View
       style={[styles.input, { backgroundColor: colors.surface, borderColor: focused ? colors.chipActiveBorder : colors.lineStrong, boxShadow: focused ? shadows.focus : undefined }]}
@@ -94,9 +99,14 @@ function NumberInput({ label, unit, value, onChange, onFocus, testID }: NumberIn
       <TextInput
         testID={testID}
         accessibilityLabel={unit ? `${label}, ${unit}` : label}
-        value={value}
-        onChangeText={(text) => onChange(cleanNumber(text))}
+        value={shown}
+        onChangeText={(text) => {
+          const next = cleanNumber(text, decimalComma);
+          setTyped({ text: numberText(text, next), value: next });
+          onChange(next);
+        }}
         onFocus={() => {
+          setTyped({ text: value, value });
           setFocused(true);
           onFocus?.();
         }}

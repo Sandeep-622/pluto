@@ -1,13 +1,13 @@
 import { apiFetch, apiUrl } from "@pluto/shared/api";
 import { deleteCloudConversation, fetchCloudConversations, fetchConversationMessages, importLocalConversations, isRoomRevoked, renameCloudConversation, toLocalMessage } from "@pluto/shared/chats-api";
 import type { FeedbackReason, FeedbackValue } from "@pluto/shared/contract";
-import { cleanConversationTitle, requestHistory, type Conversation, type Message } from "@pluto/shared/history";
+import { cleanConversationTitle, maxConversationTitleLength, requestHistory, type Conversation, type Message } from "@pluto/shared/history";
 import { applyEvent } from "@pluto/shared/messages";
 import { readChatStream } from "@pluto/shared/stream";
 import { createConversationCache, type KeyValueStore } from "./cache";
 import { createEventBatcher } from "./event-batcher";
 import {
-  activeConversation, activeDraft, appendToDraft, fromSummary, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList,
+  activeConversation, activeDraft, appendToDraft, cutText, fromSummary, fullChatLength, initialState, lastWebChoice, maxQuestionLength, mergeCloudList,
   mergeServerMessages, newCaseKey, newestFirst, notLoaded, settleAnswer, type ConversationState
 } from "./state";
 
@@ -26,6 +26,8 @@ const activeKey = "active-chat";
 const viewerKey = "viewer-id";
 const saveDelayMs = 400;
 const maxParallelRequests = 5;
+// The server cuts the title of a new chat at the same length.
+const newTitleLength = 60;
 // The server lists 50 chats at a time, so clearing history repeats until its list is empty.
 const maxClearRounds = 50;
 const text = {
@@ -87,6 +89,9 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   // The time of each chat's last change in the server's latest list.
   const listedAt = new Map<string, number>();
   const deletedCases = new Set<string>();
+  // Changes the server has not confirmed yet. A list that arrives meanwhile may not contain them.
+  const deleting = new Set<string>();
+  const renaming = new Map<string, string>();
   const startedListeners = new Set<(id: string) => void>();
   const removedListeners = new Set<(id: string) => void>();
 
@@ -202,7 +207,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     if (!session) return;
     if (!result?.available) {
       // A failed request keeps what is on screen. Only an answer that says "unavailable" turns the cloud features off.
-      if (result) set({ cloudAvailable: false });
+      if (result) set({ cloudAvailable: false, cloudOff: true });
       if (state.messagesStatus === "loading") set({ messagesStatus: "failed" });
       return;
     }
@@ -221,9 +226,12 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
       item.messages === notLoaded && item.type !== "group" && !listed.has(item.id) ? { ...item, messages: cache.messages(item.id) ?? notLoaded } : item
     );
     const openRoomGone = activeConversation(state)?.type === "group" && !listed.has(state.activeId ?? "");
-    const { conversations, localOnly } = mergeCloudList(local, result.conversations, state.activeId);
+    const summaries = result.conversations
+      .filter((item) => !deleting.has(item.id))
+      .map((item) => ({ ...item, title: renaming.get(item.id) ?? item.title }));
+    const { conversations, localOnly } = mergeCloudList(local, summaries, state.activeId);
     set({
-      conversations, cloudAvailable: true, viewerId: result.viewerId ?? state.viewerId,
+      conversations, cloudAvailable: true, cloudOff: false, viewerId: result.viewerId ?? state.viewerId,
       pendingImport: localOnly.filter((item) => !loaded.has(item.id)),
       error: state.error === connectionError ? "" : state.error
     });
@@ -245,6 +253,11 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
   function cancelSync(): void {
     syncRun += 1;
     listing = false;
+  }
+
+  // Call after a change to the account's chats. A list requested before it would undo the change on screen.
+  function replaceRunningList(): void {
+    if (listing) void sync();
   }
 
   async function checkHealth(): Promise<void> {
@@ -315,6 +328,8 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     stored = new Set();
     listedAt.clear();
     deletedCases.clear();
+    deleting.clear();
+    renaming.clear();
     cache.reset();
     set(initialState);
   }
@@ -409,7 +424,7 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     const answer: Message = { id: newId(), role: "assistant", text: "", includeWeb, sections: [], status: "loading" };
     const history = requestHistory(current?.messages ?? []);
     const sent: Conversation = {
-      ...current, id, title: current?.title ?? question.slice(0, 60).trim(), updatedAt: now(), messages: [...(current?.messages ?? []), user, answer]
+      ...current, id, title: current?.title ?? cutText(question, newTitleLength).trim(), updatedAt: now(), messages: [...(current?.messages ?? []), user, answer]
     };
     chosen = true;
     webChosen = false;
@@ -468,40 +483,78 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     set({ conversations: newestFirst([conversation, ...state.conversations.filter((item) => item.id !== conversation.id)]) });
   }
 
-  // Removes a chat from this phone only.
-  function dropConversation(id: string): void {
+  function hideConversation(id: string): void {
     loaded.delete(id);
     const wasOpen = state.activeId === id;
     set({ conversations: state.conversations.filter((item) => item.id !== id), pendingImport: state.pendingImport.filter((item) => item.id !== id) });
     if (wasOpen) show(null);
-    removedListeners.forEach((notify) => notify(id));
   }
 
+  // Removes a chat from this phone only.
+  function dropConversation(id: string): void {
+    hideConversation(id);
+    removedListeners.forEach((notify) => notify(id));
+    replaceRunningList();
+  }
+
+  // The account does not have this chat, so changes to it stay on this phone. Before the first list this is not known.
+  const isLocalChange = (id: string) => !session || state.cloudOff || state.pendingImport.some((item) => item.id === id);
+
   async function renameConversation(id: string, title: string): Promise<void> {
-    const next = cleanConversationTitle(title);
+    const next = cutText(cleanConversationTitle(title), maxConversationTitleLength);
     const previous = find(id)?.title;
     if (!next || !previous || next === previous) return;
     const started = era;
     updateConversation(id, (item) => ({ ...item, title: next }));
-    if (!state.cloudAvailable || !session || await renameCloudConversation(session.token, id, next) || started !== era) return;
+    if (!session || isLocalChange(id)) return;
+    renaming.set(id, next);
+    const renamed = await renameCloudConversation(session.token, id, next);
+    if (started !== era) return;
+    // A later rename of the same chat is still on its way.
+    if (renaming.get(id) === next) renaming.delete(id);
+    if (renamed) return replaceRunningList();
     updateConversation(id, (item) => (item.title === next ? { ...item, title: previous } : item));
     setError(text.rename);
   }
 
   async function deleteConversation(id: string): Promise<void> {
-    const removed = find(id);
-    if (!removed) return;
-    const onServer = !state.pendingImport.some((item) => item.id === id);
+    const found = find(id);
+    if (!found) return;
     chosen = true;
+    if (!session || isLocalChange(id)) return dropConversation(id);
+    // Saving erases the messages of a hidden chat from the phone, so they are kept here in case it has to come back.
+    const removed = found.messages === notLoaded ? { ...found, messages: cache.messages(id) ?? notLoaded } : found;
     const started = era;
-    dropConversation(id);
-    if (!onServer || !state.cloudAvailable || !session || await deleteCloudConversation(session.token, id) || started !== era) return;
+    deleting.add(id);
+    hideConversation(id);
+    const deleted = await deleteCloudConversation(session.token, id);
+    if (started !== era) return;
+    deleting.delete(id);
+    if (deleted) {
+      removedListeners.forEach((notify) => notify(id));
+      return replaceRunningList();
+    }
     set({ conversations: newestFirst([removed, ...state.conversations.filter((item) => item.id !== id)]) });
     setError(text.remove);
   }
 
   // Deletes every chat of the account, not only the ones kept here. For a study group that means leaving it, as on the web.
   async function clearHistory(): Promise<void> {
+    const started = era;
+    let stopped = false;
+    // Marks the app busy, so a question asked meanwhile cannot start a chat that would be deleted too.
+    const end = beginWork("clear-history", () => { stopped = true; });
+    if (session && !state.cloudAvailable && !state.cloudOff) {
+      // Without the account's list nothing could be deleted there, and the phone's copies would be erased for nothing.
+      await sync();
+      if (started !== era) return;
+      const reached = state.cloudAvailable || state.cloudOff;
+      if (stopped || !reached) {
+        end();
+        if (!stopped) setError(text.clear);
+        return;
+      }
+    }
     const before = state.conversations;
     const onlyHere = new Set(state.pendingImport.map((item) => item.id));
     const forget = (items: Conversation[]) => items.forEach(({ id }) => removedListeners.forEach((notify) => notify(id)));
@@ -514,15 +567,14 @@ export function createConversationStore({ storage, newId, sessionId, now = Date.
     set({ conversations: [], pendingImport: [], storageError: "" });
     show(null);
     saveNow();
-    if (!session || !state.cloudAvailable) return forget(before);
+    if (!session || !state.cloudAvailable) {
+      end();
+      return forget(before);
+    }
 
-    const started = era;
     const { token } = session;
-    let stopped = false;
     let done = false;
     let left = before.filter((item) => !onlyHere.has(item.id));
-    // Marks the app busy, so a question asked meanwhile cannot start a chat that would be deleted too.
-    const end = beginWork("clear-history", () => { stopped = true; });
     for (let round = 0; round < maxClearRounds && !stopped; round += 1) {
       const result = await fetchCloudConversations(token);
       if (started !== era) return;
