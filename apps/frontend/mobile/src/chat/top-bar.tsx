@@ -43,7 +43,8 @@ function CreateGroupButton({ disabled, onPress }: { disabled: boolean; onPress?:
       style={({ pressed }) => [styles.textButton, { opacity: disabled ? 0.48 : 1 }, pressed && { backgroundColor: colors.surfaceHover }]}
     >
       <Icon name="users" size={17} color={colors.muted} />
-      <AppText variant="label" tone="muted">Create Group</AppText>
+      {/* Stays small, or large text would leave no room for the chat's title. */}
+      <AppText variant="label" tone="muted" maxFontSizeMultiplier={1}>Create Group</AppText>
     </Pressable>
   );
 }

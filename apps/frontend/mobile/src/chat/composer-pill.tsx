@@ -15,6 +15,9 @@ type ComposerPillProps = {
   ref?: Ref<ViewRef>;
 };
 
+// The most that the row under the composer can grow and still fit a phone 360 points wide.
+export const composerTextScale = 1.25;
+
 // The Attach and Tools buttons under the composer.
 export function ComposerPill({ icon, label, accessibilityLabel = label, disabled = false, expanded, testID, onPress, ref }: ComposerPillProps) {
   const { colors } = useTheme();
@@ -31,7 +34,7 @@ export function ComposerPill({ icon, label, accessibilityLabel = label, disabled
       style={({ pressed }) => [styles.pill, { opacity: disabled ? 0.48 : 1 }, (pressed || expanded) && { backgroundColor: colors.surfaceHover }]}
     >
       <Icon name={icon} size={14} color={colors.muted} />
-      <AppText variant="label" tone="muted">{label}</AppText>
+      <AppText variant="label" tone="muted" maxFontSizeMultiplier={composerTextScale}>{label}</AppText>
     </Pressable>
   );
 }

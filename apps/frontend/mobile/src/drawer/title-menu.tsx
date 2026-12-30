@@ -39,8 +39,9 @@ export function TitleMenu({ conversation, disabled }: { conversation: Conversati
 }
 
 const styles = StyleSheet.create({
-  // A 44 point touch area around the web's 26 point button. It reaches over the end of the title.
-  trigger: { width: layout.touch, height: layout.touch, alignItems: "center", justifyContent: "center", marginLeft: -11 },
+  // A 44 point touch area around the web's 26 point button. It reaches over the end of the title and the space
+  // after it, so the title gets the same width as on the web.
+  trigger: { width: layout.touch, height: layout.touch, alignItems: "center", justifyContent: "center", marginLeft: -11, marginRight: -9 },
   // Placed in the top bar's left column, over the title and just after the menu button.
   field: { left: 46, right: 0, top: 2, bottom: 2, fontSize: 15 }
 });

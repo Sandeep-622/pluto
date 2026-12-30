@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { radius, useTheme } from "@/theme";
 import { AppText } from "@/ui";
+import { composerTextScale } from "./composer-pill";
 
 type OnlyBooksToggleProps = { value: boolean; disabled: boolean; onChange: (value: boolean) => void };
 
@@ -28,7 +29,7 @@ export function OnlyBooksToggle({ value, disabled, onChange }: OnlyBooksTogglePr
       <View style={[styles.track, { backgroundColor: value ? colors.accent : colors.toggleOff }]}>
         <Animated.View style={[styles.knob, knob]} />
       </View>
-      <AppText variant="label" tone="muted">Only books</AppText>
+      <AppText variant="label" tone="muted" maxFontSizeMultiplier={composerTextScale}>Only books</AppText>
     </Pressable>
   );
 }
