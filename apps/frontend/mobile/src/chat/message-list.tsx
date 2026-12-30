@@ -50,6 +50,11 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
     if (top !== undefined) list.current?.scrollTo({ y: Math.max(0, top - 10), animated: false });
     else if (following.current && !dragging.current) list.current?.scrollToEnd({ animated: false });
   }, []);
+  // Android can report the new size before it applies it, so the jump is repeated one frame later.
+  const followEndTwice = useCallback(() => {
+    followEnd();
+    requestAnimationFrame(followEnd);
+  }, [followEnd]);
 
   useEffect(() => {
     if (!placed || hidden === 0) return;
@@ -165,13 +170,9 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
           revealing.current = false;
         }}
         onScrollEndDrag={endDrag}
-        // Android can report the new size before it applies it, so the jump is repeated one frame later.
-        onLayout={() => {
-          followEnd();
-          requestAnimationFrame(followEnd);
-        }}
+        onLayout={followEndTwice}
         onContentSizeChange={() => {
-          followEnd();
+          followEndTwice();
           setPlaced(true);
         }}
       >
