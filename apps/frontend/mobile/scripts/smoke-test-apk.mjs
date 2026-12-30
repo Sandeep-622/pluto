@@ -91,7 +91,16 @@ async function main() {
   screenshot("landing-dark");
 
   tap(dark, signInLabel);
-  await until("Google's sign-in", 45, () => googleScreens.exec(run(["logcat", "-d", "-b", "events,system,main"])));
+  // A freshly started emulator can take a while to get online. Until then the app says so, and the button is tapped again.
+  await until("Google's sign-in", 150, () => {
+    if (googleScreens.test(run(["logcat", "-d", "-b", "events,system,main"]))) return true;
+    const screen = readScreen();
+    if (screen.includes("You are offline") && screen.includes(signInLabel)) {
+      console.log("The emulator is not online yet. Trying again.");
+      tap(screen, signInLabel);
+    }
+    return false;
+  });
   await delay(3000);
   requireRunning();
   screenshot("google-sign-in");
