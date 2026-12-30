@@ -1,0 +1,7 @@
+# Starts selecting in the open drawer with a long press on the chat named CHAT.
+appId: com.medeula.app.demo
+---
+- scrollUntilVisible:
+    element: "${CHAT}.*"
+- longPressOn: "${CHAT}.*"
+- assertVisible: "1 selected"

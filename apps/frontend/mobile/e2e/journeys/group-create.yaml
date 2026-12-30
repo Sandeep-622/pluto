@@ -1,0 +1,124 @@
+# Create a study group, ask Medeula in it, copy the invite, leave, and let a new person join with the copied link.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- tapOn:
+    id: create-group
+- assertVisible:
+    id: create-group-panel
+- runFlow:
+    file: ../shared/type.yaml
+    env:
+      FIELD: group-name
+      TEXT: Night shift cases
+- takeScreenshot: create
+- tapOn:
+    id: submit-group
+- extendedWaitUntil:
+    visible:
+      id: group-welcome
+    timeout: 15000
+- assertVisible:
+    id: chat-title
+    text: Night shift cases
+
+# Pasting shows what was copied. The "Link copied!" label is checked further down: here it is gone before Maestro, which
+# waits for the moving background, looks again.
+- tapOn:
+    id: welcome-invite
+    waitToSettleTimeoutMs: 500
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: Hello from the night shift
+- assertVisible:
+    id: group-message-mine
+- tapOn:
+    id: composer-input
+    waitToSettleTimeoutMs: 500
+- longPressOn:
+    id: composer-input
+- tapOn: "Paste"
+- extendedWaitUntil:
+    visible:
+      id: composer-input
+      text: "http://localhost:3201/join\\?code=.*"
+    timeout: 5000
+- copyTextFrom:
+    id: composer-input
+- evalScript: ${output.code = /join\?code=([\w-]+)/.exec(maestro.copiedText)[1]}
+- eraseText: 100
+
+- tapOn:
+    id: composer-input
+    waitToSettleTimeoutMs: 500
+- inputText: "@med"
+- tapOn:
+    id: mention-medeula
+- assertVisible:
+    id: composer-input
+    text: "@medeula ?"
+- inputText: compare heart failure types
+- tapOn:
+    id: send-button
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Sample answer for demonstration only.*"
+    timeout: 15000
+- runFlow: ../shared/wait-for-answer.yaml
+- takeScreenshot: medeula-answer
+
+- tapOn:
+    id: group-members
+- tapOn:
+    id: invite-members
+- assertVisible: "Link copied!"
+- takeScreenshot: invite-copied
+- runFlow: ../shared/close-members.yaml
+
+- runFlow: ../shared/open-drawer.yaml
+- tapOn:
+    id: account-menu
+- tapOn:
+    id: sign-out
+- extendedWaitUntil:
+    visible: "Continue as demo user"
+    timeout: 15000
+- runFlow:
+    file: ../shared/open-link.yaml
+    env:
+      LINK: medeula-demo://join?code=${output.code}
+- assertVisible: "Join your study group"
+- takeScreenshot: invited
+- runFlow: ../shared/onboarding.yaml
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: Night shift cases
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: feedback-helpful
+    timeout: 15000
+- scrollUntilVisible:
+    element: "@medeula compare heart failure types"
+    direction: UP
+- assertVisible: "Hello from the night shift"
+- tapOn:
+    id: group-members
+- assertVisible:
+    id: members-panel
+- extendedWaitUntil:
+    visible: ${output.me.name}
+    timeout: 10000
+- takeScreenshot: joined-members
+- tapOn:
+    id: leave-group
+- assertVisible: "Leave this study group\\?"
+- tapOn: "Leave group"
+- extendedWaitUntil:
+    notVisible:
+      id: group-members
+    timeout: 10000
+- runFlow: ../shared/open-drawer.yaml
+- assertNotVisible: "Night shift cases.*"

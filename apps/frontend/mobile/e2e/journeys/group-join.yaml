@@ -1,0 +1,33 @@
+# An invite link opens the group when the app was closed, and explains itself when the code is wrong.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- stopApp
+- runFlow:
+    file: ../shared/open-link.yaml
+    env:
+      LINK: medeula-demo://join?code=demo-invite-journal-club
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: "Journal club \\(join by invite\\)"
+    timeout: 45000
+- extendedWaitUntil:
+    visible: "Looking forward to it\\."
+    timeout: 15000
+- takeScreenshot: joined
+
+- runFlow:
+    file: ../shared/open-link.yaml
+    env:
+      LINK: medeula-demo://join?code=not-a-real-code
+- extendedWaitUntil:
+    visible:
+      id: notice
+    timeout: 15000
+- takeScreenshot: wrong-code
+- tapOn:
+    id: dismiss-message
+- assertVisible:
+    id: chat-title
+    text: "Journal club \\(join by invite\\)"

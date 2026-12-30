@@ -1,0 +1,6 @@
+appId: com.medeula.app.demo
+---
+- extendedWaitUntil:
+    notVisible:
+      id: stop-button
+    timeout: 45000

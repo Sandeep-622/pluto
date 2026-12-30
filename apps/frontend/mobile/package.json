@@ -8,6 +8,7 @@
     "prebuild:android": "expo prebuild --platform android --clean --no-install",
     "prebuild:ios": "expo prebuild --platform ios --clean --no-install",
     "typecheck": "tsc --noEmit",
+    "e2e": "node e2e/run.mjs",
     "export:check": "node scripts/check-production-bundle.mjs"
   },
   "dependencies": {

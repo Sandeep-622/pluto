@@ -1,0 +1,44 @@
+# A long chat opens at its newest answer, an old chat goes on, and both survive a restart of the app.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow:
+    file: ../shared/open-chat.yaml
+    env:
+      CHAT: "Exam revision: mixed topics"
+- extendedWaitUntil:
+    visible: "Make that into a short checklist\\."
+    timeout: 15000
+- assertVisible:
+    id: feedback-helpful
+- takeScreenshot: long-chat
+# The older messages above are drawn afterwards and must not move the end.
+- waitForAnimationToEnd
+- assertVisible:
+    id: feedback-helpful
+
+- runFlow:
+    file: ../shared/open-chat.yaml
+    env:
+      CHAT: ${output.me.old}
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: What are common stroke mimics
+- runFlow: ../shared/wait-for-answer.yaml
+- assertVisible:
+    id: chat-title
+    text: ${output.me.old}
+
+- runFlow: ../shared/relaunch.yaml
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: ${output.me.old}
+    timeout: 15000
+- assertVisible:
+    id: feedback-helpful
+- scrollUntilVisible:
+    element: What are common stroke mimics
+    direction: UP
+- takeScreenshot: restored
