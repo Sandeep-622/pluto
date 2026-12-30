@@ -298,7 +298,7 @@ Automatic document chats use per-call token limits described above. Their final
 answer retains all selected OCR text and supported citations while excluding
 storage-only metadata; reusable schema definitions are sent once. The structured
 output consists only of answer blocks with citation arrays and limitations.
-Prompt `case-support-v11` asks for each block to be Markdown in the ordinary
+Prompt `case-support-v12` asks for each block to be Markdown in the ordinary
 chat style (a direct opening answer, then `###` headings with short paragraphs
 or bullet lists) and forbids internal field names such as `humanReviewed`.
 Citations are required by the prompt for factual document observations and
@@ -310,8 +310,20 @@ Unknown supplied references and undeclared inline citation markers are still
 rejected. The validator does not semantically classify uncited prose, so prompt
 compliance and clinical review remain necessary. Numerical patient
 content must match its cited OCR text; numbers from general references cannot
-be borrowed as patient findings. General numerical reference information uses
-separate evidence-only blocks that the prompt asks to label as general reference information.
+be borrowed as patient findings. A block may compare a patient value with an
+explicitly labelled reference bound (for example "Hb 8.5 g/dL is below the general
+reference range of 13-17 g/dL" or "above the reference threshold of 30") when it
+cites both the document line and the B/W source. Only numbers introduced by a
+reference label (reference/normal range, threshold, cut-off, limit, range) are
+exempt from the document-text check: a cited range must appear as the same
+complete range in a single cited source, a single threshold must appear with
+the same sign, and unit multipliers such as "× 10^9" must appear in that source.
+Range dashes are normalized so they are not read as minus signs, and numbers
+inside identifiers such as HbA1c or CA19-9 are not treated as separate values.
+Every other number in a block with document citations must occur in its cited
+document text, so unlabelled values ("normal at 15", "fell from 15 to 8.5") cannot
+be borrowed from books. The prompt prefers ranges printed on the report itself
+and keeps other general numerical values in B/W-only blocks.
 Numeric formatting such as trailing decimal zeroes is normalized losslessly;
 alphanumeric clinical values are checked intact, and known inline citation
 markers and Markdown list/heading numbers are not mistaken for measurements.

@@ -138,6 +138,35 @@ describe("case review, provenance and spending boundaries", () => {
       .toThrow("No generated answer statements passed");
     expect(() => validateDocumentAnswer({ ...answer, limitations: ["Start ferrous sulfate 200 mg daily."] }, revision(), evidence)).toThrow("unsafe clinical");
   });
+  it("accepts a lab value compared with a cited reference range without borrowing patient values", () => {
+    const evidence = [{ id: "B1", kind: "book" as const, title: "Synthetic reference", text: "Adult haemoglobin reference: 13 - 17 g/dL; ferritin below 30 suggests deficiency; 15 g/dL is typical. Platelet reference range 150-450 \u00d7 10^9/L. Potassium threshold < 5 mmol/L." }];
+    const platelets = { ...page, text: "Hb 8.5 g/dL\nPlatelets 125 G/L" };
+    const reviewed = confirmCaseRevision([platelets], [{ id: platelets.id, text: platelets.text }]);
+    const accepted = [
+      "Hb 8.5 g/dL is below the general reference range of 13-17 g/dL.",
+      "Hb 8.5 g/dL is under the reference range 13\u201317 g/dL, and a ferritin threshold of 30 would suggest deficiency.",
+      "Platelets 125 G/L [C2] are below the general reference range of 150-450 \u00d7 10^9/L."
+    ].map((text, index) => ({ text, caseRefs: [index === 2 ? "C2" : "C1"], evidenceRefs: ["B1"] }));
+    const value = { answer: accepted, limitations: ["Clinical review is needed."] };
+    expect(validateDocumentAnswer(value, reviewed, evidence)).toEqual({ value, warnings: undefined });
+    for (const text of [
+      "The patient has Hb 15 g/dL.",
+      "Hb 8.5 g/dL is below the 12-16 g/dL range.",
+      "The patient's Hb is normal at 15 g/dL.",
+      "Hb fell from 15 to 8.5 g/dL.",
+      "Hb 8.5 g/dL is below the general reference range 13-30 g/dL."
+    ]) {
+      expect(() => validateDocumentAnswer({ ...value, answer: [{ ...accepted[0], text }] }, reviewed, evidence))
+        .toThrow("numerical content absent");
+    }
+    expect(() => validateDocumentAnswer({ ...value, answer: [{ text: "General reference threshold: < -5 mmol/L.", caseRefs: [], evidenceRefs: ["B1"] }] }, reviewed, evidence))
+      .toThrow("numerical content absent");
+  });
+  it.each(["Normal HbA1c is 4-6%.", "CA19-9: 20 U/mL.", "Normal HbA1c range is 4-6%."])("does not split alphanumeric identifiers in cited evidence: %s", (text) => {
+    const value = { answer: [{ text, caseRefs: [], evidenceRefs: ["B1"] }], limitations: ["Clinical review is needed."] };
+    expect(validateDocumentAnswer(value, revision(), [{ id: "B1", kind: "book", title: "Synthetic reference", text }]))
+      .toEqual({ value, warnings: undefined });
+  });
   it.each([
     "This is not a definitive diagnosis.",
     "There is no confirmed diagnosis.",
