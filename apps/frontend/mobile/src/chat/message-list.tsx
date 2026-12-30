@@ -176,8 +176,8 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
           setPlaced(true);
         }}
       >
-        {visible.map((item) => (
-          <Row key={item.id} item={item} conversation={conversation} onPlace={placeRow} />
+        {visible.map((item, index) => (
+          <Row key={item.id} item={item} afterCard={isCard(item) && isCard(items[hidden + index - 1])} conversation={conversation} onPlace={placeRow} />
         ))}
       </ScrollView>
       {ToolsUsed ? <View style={styles.toolsUsed} pointerEvents="box-none"><ToolsUsed conversationId={conversationId} /></View> : null}
@@ -186,22 +186,24 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
   );
 }
 
-type RowProps = { item: TimelineItem; conversation: Conversation | undefined; onPlace: (id: string, event: LayoutChangeEvent) => void };
+const isCard = (item: TimelineItem | undefined) => Boolean(item && (item.calculator || item.message.calc));
+
+type RowProps = { item: TimelineItem; afterCard: boolean; conversation: Conversation | undefined; onPlace: (id: string, event: LayoutChangeEvent) => void };
 
 // While an answer streams only its own message changes, so the other rows are skipped. A study group's rows also show
 // names and roles from the chat itself, so they follow its changes.
 const Row = memo(
-  function Row({ item, conversation, onPlace }: RowProps) {
+  function Row({ item, afterCard, conversation, onPlace }: RowProps) {
     const Card = chatSlots.calculators?.Card;
     return (
-      <View style={styles.row} onLayout={(event) => onPlace(item.id, event)}>
+      <View style={[styles.row, afterCard && styles.afterCard]} onLayout={(event) => onPlace(item.id, event)}>
         {item.message ? <MessageRow message={item.message} conversation={conversation} /> : Card ? <Card item={item.calculator} conversationId={conversation?.id ?? null} /> : null}
       </View>
     );
   },
   (before, after) =>
     before.item.message === after.item.message && before.item.calculator === after.item.calculator && before.conversation?.id === after.conversation?.id
-    && before.onPlace === after.onPlace && (after.conversation?.type !== "group" || before.conversation === after.conversation)
+    && before.afterCard === after.afterCard && before.onPlace === after.onPlace && (after.conversation?.type !== "group" || before.conversation === after.conversation)
 );
 
 const keepPosition = { minIndexForVisible: 0 };
@@ -211,5 +213,7 @@ const styles = StyleSheet.create({
   unplaced: { opacity: 0 },
   content: { paddingTop: 10, paddingHorizontal: layout.chatPadding, paddingBottom: 30 },
   row: { width: "100%", maxWidth: layout.contentMaxWidth, alignSelf: "center" },
+  // Messages leave enough space below them, but two calculators in a row would almost touch.
+  afterCard: { marginTop: 10 },
   toolsUsed: { position: "absolute", top: 10, right: 0, left: 0, alignItems: "flex-end" }
 });

@@ -32,4 +32,4 @@ export function GroupCalculator({ message, roomId, byline, canDelete }: GroupCal
   );
 }
 
-const styles = StyleSheet.create({ card: { marginBottom: 26 } });
+const styles = StyleSheet.create({ card: { marginBottom: 8 } });

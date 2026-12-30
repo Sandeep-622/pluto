@@ -70,4 +70,4 @@ export function createToolsUsed(group: GroupTools | undefined) {
   };
 }
 
-const styles = StyleSheet.create({ card: { marginBottom: 26 } });
+const styles = StyleSheet.create({ card: { marginBottom: 8 } });
