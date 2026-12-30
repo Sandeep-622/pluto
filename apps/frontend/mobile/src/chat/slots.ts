@@ -41,6 +41,8 @@ export type ChatSlots = {
   GroupPanel?: ComponentType<{ conversation: Conversation }>;
   // Opens the Create Group form from the top bar of a direct chat.
   onCreateGroup?: () => void;
+  // Called as a hook. Whether that form is open, which keeps the button filled.
+  useCreatingGroup?: () => boolean;
 
   // The three-dot menu after the chat's title.
   TitleMenu?: ComponentType<{ conversation: Conversation; disabled: boolean }>;

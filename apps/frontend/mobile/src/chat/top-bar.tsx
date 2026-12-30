@@ -30,21 +30,26 @@ export function TopBar({ conversation, onOpenDrawer }: { conversation: Conversat
   );
 }
 
+const useNeverOpen = () => false;
+
 function CreateGroupButton({ disabled, onPress }: { disabled: boolean; onPress?: () => void }) {
   const { colors } = useTheme();
+  // The slot is filled before the first render and never changes, so this is always the same hook.
+  const useCreating = chatSlots.useCreatingGroup ?? useNeverOpen;
+  const open = useCreating();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Create Group"
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded: open }}
       testID="create-group"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.textButton, { opacity: disabled ? 0.48 : 1 }, pressed && { backgroundColor: colors.surfaceHover }]}
+      style={({ pressed }) => [styles.textButton, { opacity: disabled ? 0.48 : 1 }, (pressed || open) && { backgroundColor: colors.surfaceHover }]}
     >
-      <Icon name="users" size={17} color={colors.muted} />
+      <Icon name="users" size={17} color={open ? colors.ink : colors.muted} />
       {/* Stays small, or large text would leave no room for the chat's title. */}
-      <AppText variant="label" tone="muted" maxFontSizeMultiplier={1}>Create Group</AppText>
+      <AppText variant="label" tone={open ? "default" : "muted"} maxFontSizeMultiplier={1}>Create Group</AppText>
     </Pressable>
   );
 }
