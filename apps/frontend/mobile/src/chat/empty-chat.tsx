@@ -28,6 +28,6 @@ export function EmptyChatGreeting() {
 }
 
 const styles = StyleSheet.create({
-  welcome: { paddingHorizontal: layout.chatPadding, gap: 4 },
+  welcome: { paddingHorizontal: layout.chatPadding, paddingBottom: 18 },
   line: { textAlign: "center" }
 });
