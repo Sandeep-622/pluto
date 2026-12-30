@@ -298,7 +298,7 @@ Automatic document chats use per-call token limits described above. Their final
 answer retains all selected OCR text and supported citations while excluding
 storage-only metadata; reusable schema definitions are sent once. The structured
 output consists only of answer blocks with citation arrays and limitations.
-Prompt `case-support-v11` asks for each block to be Markdown in the ordinary
+Prompt `case-support-v12` asks for each block to be Markdown in the ordinary
 chat style (a direct opening answer, then `###` headings with short paragraphs
 or bullet lists) and forbids internal field names such as `humanReviewed`.
 Citations are required by the prompt for factual document observations and
@@ -310,8 +310,13 @@ Unknown supplied references and undeclared inline citation markers are still
 rejected. The validator does not semantically classify uncited prose, so prompt
 compliance and clinical review remain necessary. Numerical patient
 content must match its cited OCR text; numbers from general references cannot
-be borrowed as patient findings. General numerical reference information uses
-separate evidence-only blocks that the prompt asks to label as general reference information.
+be borrowed as patient findings. A block may compare a patient value with a
+reference range or threshold (for example "Hb 8.5 g/dL is below the 13-17 g/dL
+range") when it cites both the document line and the B/W source: range and
+threshold numbers may come from any cited text, while every other number in a
+block with document citations must occur in its cited document text. The prompt
+prefers ranges printed on the report itself and asks that general ranges be
+labeled as general reference information.
 Numeric formatting such as trailing decimal zeroes is normalized losslessly;
 alphanumeric clinical values are checked intact, and known inline citation
 markers and Markdown list/heading numbers are not mistaken for measurements.

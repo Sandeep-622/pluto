@@ -138,6 +138,19 @@ describe("case review, provenance and spending boundaries", () => {
       .toThrow("No generated answer statements passed");
     expect(() => validateDocumentAnswer({ ...answer, limitations: ["Start ferrous sulfate 200 mg daily."] }, revision(), evidence)).toThrow("unsafe clinical");
   });
+  it("accepts a lab value compared with a cited reference range without borrowing patient values", () => {
+    const evidence = [{ id: "B1", kind: "book" as const, title: "Synthetic reference", text: "Adult haemoglobin reference: 13 - 17 g/dL; ferritin below 30 suggests deficiency; 15 g/dL is typical." }];
+    const accepted = [
+      "Hb 8.5 g/dL is below the general reference range of 13-17 g/dL.",
+      "Hb 8.5 g/dL is under the 13\u201317 g/dL range, and ferritin below 30 would suggest deficiency."
+    ].map((text) => ({ text, caseRefs: ["C1"], evidenceRefs: ["B1"] }));
+    const value = { answer: accepted, limitations: ["Clinical review is needed."] };
+    expect(validateDocumentAnswer(value, revision(), evidence)).toEqual({ value, warnings: undefined });
+    for (const text of ["The patient has Hb 15 g/dL.", "Hb 8.5 g/dL is below the 12-16 g/dL range."]) {
+      expect(() => validateDocumentAnswer({ ...value, answer: [{ ...accepted[0], text }] }, revision(), evidence))
+        .toThrow("numerical content absent");
+    }
+  });
   it.each([
     "This is not a definitive diagnosis.",
     "There is no confirmed diagnosis.",

@@ -101,6 +101,9 @@ export function validateCaseReport(raw: unknown, revision: CaseRevision, evidenc
   return report;
 }
 
+const numberPattern = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`;
+// Ranges ("13-17", "4 to 11") and thresholds ("< 5", "below 13", "normal range of 150").
+const referenceExpression = new RegExp(String.raw`(?:(?:[<>\u2264\u2265]=?|\b(?:normal|reference|range|threshold|limit|cut-?off|above|below|under|over|less than|greater than|more than|up to)\b[^\d.!?\n]{0,30})\s*)?${numberPattern}\s*(?:-|\u2013|\u2014|to)\s*${numberPattern}|(?:[<>\u2264\u2265]=?|\b(?:normal|reference|range|threshold|limit|cut-?off|above|below|under|over|less than|greater than|more than|up to)\b[^\d.!?\n]{0,30})\s*${numberPattern}`, "giu");
 function numericalTokens(text: string): string[] {
   // Keep B12/Hb15 intact instead of ignoring attached digits; normalize numbers losslessly.
   return [...text.matchAll(/[\p{L}_][\p{L}\p{N}_]*|[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/gu)].flatMap(([raw]) => {
@@ -137,16 +140,25 @@ export function validateDocumentAnswer(raw: unknown, revision: CaseRevision, evi
       withheld.citations++; return false;
     }
     if (unsafeAnswer(claim.text)) { withheld.safety++; return false; }
-    const cited = claim.caseRefs.length ? claim.caseRefs.map((id) => facts.get(id)!)
-      : claim.evidenceRefs.map((id) => sources.get(id)!);
     const references = new Set([...claim.caseRefs, ...claim.evidenceRefs]);
     if ([...claim.text.matchAll(/\[([CBW][1-9]\d*)\]/gu)].some(([, id]) => !references.has(id))) {
       withheld.citations++; return false;
     }
+    // A comparison such as "Hb 9.8 [C2] is below the 13-17 range [B1]" needs both texts:
+    // range/threshold numbers may come from any cited source, other numbers from cited case text.
+    const caseText = claim.caseRefs.map((id) => facts.get(id)!).join("\n");
+    const allText = [caseText, ...claim.evidenceRefs.map((id) => sources.get(id)!)].join("\n");
     const text = claim.text.replace(/\[([CBW][1-9]\d*)\]/gu, "")
       .replace(/^[ \t]*(?:#{1,6}[ \t]+)?\d+[.)][ \t]+/gmu, "");
-    const supplied = new Set(numericalTokens(cited.join("\n")));
-    if (!numericalTokens(text).every((number) => supplied.has(number))) { withheld.numbers++; return false; }
+    const referenceNumbers = [...text.matchAll(referenceExpression)].flatMap(([match]) => numericalTokens(match));
+    const otherNumbers = numericalTokens(text.replace(referenceExpression, " "));
+    const unsigned = (n: string) => n.replace(/^-/u, "");
+    const fromAll = new Set(numericalTokens(allText).flatMap((n) => [n, unsigned(n)]));
+    const fromPrimary = new Set(numericalTokens(claim.caseRefs.length ? caseText : allText));
+    // Range hyphens are not minus signs: "13-17" must match a source's "13 - 17" or "13–17".
+    if (!referenceNumbers.every((n) => fromAll.has(unsigned(n))) || !otherNumbers.every((n) => fromPrimary.has(n))) {
+      withheld.numbers++; return false;
+    }
     return true;
   });
   const reasons = [
