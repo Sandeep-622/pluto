@@ -156,6 +156,7 @@ export function MessageList({ items, conversation, composerFocused }: MessageLis
         }}
         onContentSizeChange={() => {
           followEnd();
+          requestAnimationFrame(followEnd);
           setPlaced(true);
         }}
       >
