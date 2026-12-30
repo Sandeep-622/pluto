@@ -310,13 +310,20 @@ Unknown supplied references and undeclared inline citation markers are still
 rejected. The validator does not semantically classify uncited prose, so prompt
 compliance and clinical review remain necessary. Numerical patient
 content must match its cited OCR text; numbers from general references cannot
-be borrowed as patient findings. A block may compare a patient value with a
-reference range or threshold (for example "Hb 8.5 g/dL is below the 13-17 g/dL
-range") when it cites both the document line and the B/W source: range and
-threshold numbers may come from any cited text, while every other number in a
-block with document citations must occur in its cited document text. The prompt
-prefers ranges printed on the report itself and asks that general ranges be
-labeled as general reference information.
+be borrowed as patient findings. A block may compare a patient value with an
+explicitly labelled reference bound (for example "Hb 8.5 g/dL is below the general
+reference range of 13-17 g/dL" or "above the reference threshold of 30") when it
+cites both the document line and the B/W source. Only numbers introduced by a
+reference label (reference/normal range, threshold, cut-off, limit, range) are
+exempt from the document-text check: a cited range must appear as the same
+complete range in a single cited source, a single threshold must appear with
+the same sign, and unit multipliers such as "× 10^9" must appear in that source.
+Range dashes are normalized so they are not read as minus signs, and numbers
+inside identifiers such as HbA1c or CA19-9 are not treated as separate values.
+Every other number in a block with document citations must occur in its cited
+document text, so unlabelled values ("normal at 15", "fell from 15 to 8.5") cannot
+be borrowed from books. The prompt prefers ranges printed on the report itself
+and keeps other general numerical values in B/W-only blocks.
 Numeric formatting such as trailing decimal zeroes is normalized losslessly;
 alphanumeric clinical values are checked intact, and known inline citation
 markers and Markdown list/heading numbers are not mistaken for measurements.

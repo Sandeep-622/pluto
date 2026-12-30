@@ -101,18 +101,28 @@ export function validateCaseReport(raw: unknown, revision: CaseRevision, evidenc
   return report;
 }
 
-const numberPattern = String.raw`[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`;
-// Ranges ("13-17", "4 to 11") and thresholds ("< 5", "below 13", "normal range of 150").
-const referenceExpression = new RegExp(String.raw`(?:(?:[<>\u2264\u2265]=?|\b(?:normal|reference|range|threshold|limit|cut-?off|above|below|under|over|less than|greater than|more than|up to)\b[^\d.!?\n]{0,30})\s*)?${numberPattern}\s*(?:-|\u2013|\u2014|to)\s*${numberPattern}|(?:[<>\u2264\u2265]=?|\b(?:normal|reference|range|threshold|limit|cut-?off|above|below|under|over|less than|greater than|more than|up to)\b[^\d.!?\n]{0,30})\s*${numberPattern}`, "giu");
+// A standalone number: never starts inside an identifier such as HbA1c or CA19-9.
+const numberPattern = String.raw`(?<![\p{L}\p{N}_.,])[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)`;
+// Only an explicitly labelled general-reference bound ("reference range of 13-17", "threshold < 5",
+// "cut-off 30 × 10^9") may take its numbers from B/W evidence. Range dashes are normalized to " to " first.
+const referenceExpression = new RegExp(String.raw`\b(?:reference(?:\s+(?:range|interval|limit|value)s?)?|normal\s+(?:range|interval|limit|value)s?|typical\s+range|(?:upper|lower)\s+(?:reference\s+)?limit|threshold|cut-?off|range)(?:\s*[:=(]|\s+(?:of|is|are))?\s*(?:[<>\u2264\u2265]=?\s*)?(?<lo>${numberPattern})(?:\s+to\s+(?<hi>${numberPattern}))?(?<tail>\s*[x\u00d7*]\s*10\s*(?:\^|\*\*)\s*[-+]?\d+)?`, "giu");
+const sourceRange = new RegExp(String.raw`(${numberPattern})\s+to\s+(${numberPattern})`, "gu");
+function normalizeRanges(text: string): string {
+  // "13-17", "13 – 17" -> "13 to 17", so range dashes are never read as minus signs; "-5" stays negative.
+  return text.replace(new RegExp(String.raw`(${numberPattern})\s*[-\u2013\u2014]\s*(?=\d|\.\d)`, "gu"), "$1 to ");
+}
+function normalizeNumber(raw: string): string {
+  const sign = raw.startsWith("-") ? "-" : "";
+  const [integer, decimal = ""] = raw.replace(/^[-+]/u, "").replaceAll(",", "").split(".");
+  const whole = integer.replace(/^0+(?=\d)/u, "") || "0";
+  const fraction = decimal.replace(/0+$/u, "");
+  return `${sign}${whole}${fraction ? `.${fraction}` : ""}`.replace(/^-0$/u, "0");
+}
 function numericalTokens(text: string): string[] {
   // Keep B12/Hb15 intact instead of ignoring attached digits; normalize numbers losslessly.
   return [...text.matchAll(/[\p{L}_][\p{L}\p{N}_]*|[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)/gu)].flatMap(([raw]) => {
     if (/^[\p{L}_]/u.test(raw)) return /\p{N}/u.test(raw) ? [raw] : [];
-    const sign = raw.startsWith("-") ? "-" : "";
-    const [integer, decimal = ""] = raw.replace(/^[-+]/u, "").replaceAll(",", "").split(".");
-    const whole = integer.replace(/^0+(?=\d)/u, "") || "0";
-    const fraction = decimal.replace(/0+$/u, "");
-    return `${sign}${whole}${fraction ? `.${fraction}` : ""}`.replace(/^-0$/u, "0");
+    return [normalizeNumber(raw)];
   });
 }
 function unsafeCertainty(text: string): boolean {
@@ -144,19 +154,31 @@ export function validateDocumentAnswer(raw: unknown, revision: CaseRevision, evi
     if ([...claim.text.matchAll(/\[([CBW][1-9]\d*)\]/gu)].some(([, id]) => !references.has(id))) {
       withheld.citations++; return false;
     }
-    // A comparison such as "Hb 9.8 [C2] is below the 13-17 range [B1]" needs both texts:
-    // range/threshold numbers may come from any cited source, other numbers from cited case text.
-    const caseText = claim.caseRefs.map((id) => facts.get(id)!).join("\n");
-    const allText = [caseText, ...claim.evidenceRefs.map((id) => sources.get(id)!)].join("\n");
-    const text = claim.text.replace(/\[([CBW][1-9]\d*)\]/gu, "")
-      .replace(/^[ \t]*(?:#{1,6}[ \t]+)?\d+[.)][ \t]+/gmu, "");
-    const referenceNumbers = [...text.matchAll(referenceExpression)].flatMap(([match]) => numericalTokens(match));
+    // A comparison such as "Hb 9.8 [C2] is below the general reference range of 13-17 [B1]" needs
+    // both texts: an explicitly labelled reference bound must occur intact in one cited source;
+    // every other number must come from the cited case text (or, without case refs, the cited evidence).
+    const caseText = normalizeRanges(claim.caseRefs.map((id) => facts.get(id)!).join("\n"));
+    const cited = [...claim.caseRefs.map((id) => facts.get(id)!), ...claim.evidenceRefs.map((id) => sources.get(id)!)]
+      .map((source) => {
+        const normalized = normalizeRanges(source);
+        return {
+          tokens: new Set(numericalTokens(normalized)),
+          ranges: new Set([...normalized.matchAll(sourceRange)].map(([, lo, hi]) => `${normalizeNumber(lo)}|${normalizeNumber(hi)}`))
+        };
+      });
+    const text = normalizeRanges(claim.text.replace(/\[([CBW][1-9]\d*)\]/gu, "")
+      .replace(/^[ \t]*(?:#{1,6}[ \t]+)?\d+[.)][ \t]+/gmu, ""));
+    const referencesSupported = [...text.matchAll(referenceExpression)].every(({ groups }) => {
+      const lo = normalizeNumber(groups!.lo);
+      const tail = numericalTokens(groups!.tail ?? "");
+      return cited.some((source) => (groups!.hi
+        ? source.ranges.has(`${lo}|${normalizeNumber(groups!.hi)}`)
+        : source.tokens.has(lo)) && tail.every((n) => source.tokens.has(n)));
+    });
     const otherNumbers = numericalTokens(text.replace(referenceExpression, " "));
-    const unsigned = (n: string) => n.replace(/^-/u, "");
-    const fromAll = new Set(numericalTokens(allText).flatMap((n) => [n, unsigned(n)]));
-    const fromPrimary = new Set(numericalTokens(claim.caseRefs.length ? caseText : allText));
-    // Range hyphens are not minus signs: "13-17" must match a source's "13 - 17" or "13–17".
-    if (!referenceNumbers.every((n) => fromAll.has(unsigned(n))) || !otherNumbers.every((n) => fromPrimary.has(n))) {
+    const fromPrimary = claim.caseRefs.length ? new Set(numericalTokens(caseText))
+      : new Set(cited.flatMap((source) => [...source.tokens]));
+    if (!referencesSupported || !otherNumbers.every((n) => fromPrimary.has(n))) {
       withheld.numbers++; return false;
     }
     return true;
