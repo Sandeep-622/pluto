@@ -16,9 +16,10 @@ export function GroupWelcome({ conversation }: { conversation: Conversation }) {
         {" in any message whenever you want a grounded reference."}
       </AppText>
       <View style={styles.note}>
-        <AppText variant="caption" tone="faint">Share the invite link so members can join.</AppText>
-        <Pressable accessibilityRole="button" testID="welcome-invite" hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} onPress={() => void members.copyInvite(conversation.id)}>
-          <AppText variant="caption" tone="accent" style={styles.link}>{copied ? "Link copied!" : "Copy invite link"}</AppText>
+        <AppText tone="faint" style={styles.small}>Share the invite link so members can join.</AppText>
+        {/* The composer starts right below, so the touch area reaches up. */}
+        <Pressable accessibilityRole="button" testID="welcome-invite" hitSlop={{ top: 29, left: 8, right: 8 }} onPress={() => void members.copyInvite(conversation.id)}>
+          <AppText tone="accent" style={[styles.small, styles.link]}>{copied ? "Link copied!" : "Copy invite link"}</AppText>
         </Pressable>
       </View>
     </ScrollView>
@@ -27,10 +28,11 @@ export function GroupWelcome({ conversation }: { conversation: Conversation }) {
 
 const styles = StyleSheet.create({
   fit: { flexGrow: 0, flexShrink: 1 },
-  welcome: { alignItems: "center", paddingHorizontal: layout.chatPadding, paddingBottom: 24 },
+  welcome: { alignItems: "center", paddingHorizontal: layout.chatPadding },
   title: { ...textStyle("light", 43, 1.05, -0.045), marginBottom: 20 },
   centered: { textAlign: "center" },
   description: textStyle("regular", 12, 1.95),
   note: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: 8, marginTop: 17 },
+  small: textStyle("regular", 10, 1.5),
   link: { textDecorationLine: "underline" }
 });
