@@ -43,7 +43,7 @@ export default function OnboardingScreen() {
         <View style={styles.main}>
           <Card style={styles.card}>
             <AppText variant="eyebrow" tone="accent">{firstName ? `WELCOME, ${firstName.toUpperCase()}` : "WELCOME"}</AppText>
-            <AppText variant="title" accessibilityRole="header" style={styles.title}>Tell us a little about you</AppText>
+            <AppText accessibilityRole="header">Tell us a little about you</AppText>
             <AppText variant="copy" tone="copy" style={styles.copy}>
               This helps us understand who Medeula is helping. You’ll only be asked once. We record usage statistics, but never the text of your questions.
             </AppText>
@@ -80,7 +80,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   main: { flexGrow: 1, justifyContent: "center", paddingVertical: 28 },
   card: { paddingHorizontal: 18 },
-  title: { marginTop: 12, marginBottom: 10 },
   copy: { marginBottom: 18 },
   roles: { gap: 10, marginBottom: 18 },
   legend: textStyle("semibold", 11),

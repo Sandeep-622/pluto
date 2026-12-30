@@ -25,7 +25,7 @@ export function ThemeChoice() {
             onPress={() => setPreference(value)}
             style={({ pressed }) => [styles.choice, pressed && { backgroundColor: colors.surfaceHover }, checked && { backgroundColor: colors.surfaceSelect }]}
           >
-            <AppText variant="label" font={checked ? "medium" : "regular"} tone={checked ? "default" : "copy"} numberOfLines={1}>{label}</AppText>
+            <AppText variant="caption" font={checked ? "medium" : "regular"} tone={checked ? "default" : "copy"} numberOfLines={1}>{label}</AppText>
           </Pressable>
         );
       })}
