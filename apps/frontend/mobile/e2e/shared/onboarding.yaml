@@ -1,0 +1,20 @@
+# Answers the profile questions of a new person. Starts on the sign-in screen, ends in the chat.
+appId: com.medeula.app.demo
+---
+- tapOn: "Start as a new user"
+- extendedWaitUntil:
+    visible: "Tell us a little about you"
+    timeout: 30000
+- tapOn: "Resident\\. .*"
+- scrollUntilVisible:
+    element: "Age range\\..*"
+- tapOn: "Age range\\..*"
+- tapOn: "25 – 34"
+- assertVisible: "Age range\\. 25 – 34"
+- scrollUntilVisible:
+    element: "Continue to Medeula"
+- tapOn: "Continue to Medeula"
+- extendedWaitUntil:
+    visible:
+      id: open-navigation
+    timeout: 30000

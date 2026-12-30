@@ -1,0 +1,17 @@
+# Sends TEXT from the composer.
+appId: com.medeula.app.demo
+---
+- runFlow:
+    file: type.yaml
+    env:
+      FIELD: composer-input
+- tapOn:
+    id: send-button
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    notVisible:
+      id: send-button
+    timeout: 5000
+- extendedWaitUntil:
+    visible: ${TEXT}
+    timeout: 10000

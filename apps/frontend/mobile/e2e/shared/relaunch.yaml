@@ -1,0 +1,10 @@
+# Closes the app completely and opens it again, keeping what is saved on the phone.
+appId: com.medeula.app.demo
+---
+- stopApp
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: open-navigation
+    timeout: 60000

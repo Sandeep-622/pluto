@@ -1,0 +1,114 @@
+# Pin, rename, delete, select several chats, and the theme. On Android also the Back button.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow: ../shared/open-drawer.yaml
+
+- runFlow:
+    file: ../shared/select-chat.yaml
+    env:
+      CHAT: ${output.me.pin}
+- tapOn:
+    id: selection-options
+- tapOn: "Pin"
+- assertVisible: "${output.me.pin}, pinned"
+- assertVisible:
+    text: "${output.me.newest}.*"
+    below: "${output.me.pin}, pinned"
+- takeScreenshot: pinned
+
+- runFlow:
+    file: ../shared/select-chat.yaml
+    env:
+      CHAT: ${output.me.rename}
+- tapOn:
+    id: selection-options
+- tapOn: "Rename"
+- eraseText: 80
+- runFlow:
+    file: ../shared/type.yaml
+    env:
+      FIELD: rename-field
+      TEXT: Renamed on the phone
+- pressKey: Enter
+- assertNotVisible:
+    id: rename-field
+- assertVisible: "Renamed on the phone"
+
+- runFlow:
+    file: ../shared/select-chat.yaml
+    env:
+      CHAT: Renamed on the phone
+- tapOn:
+    id: selection-options
+- tapOn: "Delete"
+- assertVisible: "Delete this chat\\?"
+- takeScreenshot: confirm-delete
+- tapOn: "Cancel"
+- assertVisible: "Renamed on the phone"
+- tapOn:
+    id: selection-options
+- tapOn: "Delete"
+- assertVisible: "Delete this chat\\?"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Renamed on the phone"
+    timeout: 10000
+
+- runFlow:
+    file: ../shared/select-chat.yaml
+    env:
+      CHAT: ${output.me.bulk[0]}
+- tapOn: "${output.me.bulk[1]}.*"
+- assertVisible: "2 selected"
+- takeScreenshot: selecting
+# Back leaves the selection first, then the drawer.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+      - assertNotVisible: "2 selected"
+      - assertVisible:
+          id: account-menu
+      - back
+      - extendedWaitUntil:
+          notVisible:
+            id: account-menu
+          timeout: 5000
+      - assertVisible:
+          id: composer-input
+      - runFlow: ../shared/open-drawer.yaml
+      - runFlow:
+          file: ../shared/select-chat.yaml
+          env:
+            CHAT: ${output.me.bulk[0]}
+      - tapOn: "${output.me.bulk[1]}.*"
+      - assertVisible: "2 selected"
+- tapOn:
+    id: selection-options
+- tapOn: "Delete"
+- assertVisible: "Delete 2 chats\\?"
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "${output.me.bulk[0]}.*"
+    timeout: 10000
+- assertNotVisible: "${output.me.bulk[1]}.*"
+
+- tapOn:
+    id: account-menu
+- tapOn:
+    id: theme-dark
+- takeScreenshot: dark
+- tapOn:
+    text: "Close menu"
+    point: "90%,20%"
+
+# Everything above reached the server or the phone's storage.
+- runFlow: ../shared/relaunch.yaml
+- assertVisible: "Switch to light mode"
+- runFlow: ../shared/open-drawer.yaml
+- assertVisible: "${output.me.pin}, pinned"
+- assertNotVisible: "Renamed on the phone"
+- assertNotVisible: "${output.me.bulk[0]}.*"
+- assertNotVisible: "${output.me.bulk[1]}.*"

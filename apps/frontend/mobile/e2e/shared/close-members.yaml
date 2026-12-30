@@ -1,0 +1,17 @@
+# On Android the system shows a copied link at the bottom of the screen, over the place that is tapped on iPhone.
+appId: com.medeula.app.demo
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Close Study group members"
+          point: "50%,95%"
+- assertNotVisible:
+    id: members-panel

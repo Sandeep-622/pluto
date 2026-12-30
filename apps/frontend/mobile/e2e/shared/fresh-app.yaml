@@ -1,0 +1,10 @@
+# A phone that has never opened the app. iPhone keeps the session in the keychain, which clearState does not touch.
+appId: com.medeula.app.demo
+---
+- runScript: people.js
+- clearKeychain
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Continue as demo user"
+    timeout: 60000

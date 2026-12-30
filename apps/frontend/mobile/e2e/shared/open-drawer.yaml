@@ -1,0 +1,9 @@
+appId: com.medeula.app.demo
+---
+- tapOn:
+    id: open-navigation
+- extendedWaitUntil:
+    visible:
+      id: account-menu
+    timeout: 10000
+- waitForAnimationToEnd

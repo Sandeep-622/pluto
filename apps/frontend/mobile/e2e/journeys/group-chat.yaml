@@ -1,0 +1,88 @@
+# Mention a member who answers live, the members panel, and coming back to a group from the home screen.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow:
+    file: ../shared/open-chat.yaml
+    env:
+      CHAT: ${output.me.group}
+- extendedWaitUntil:
+    visible: ${output.me.lastPost}
+    timeout: 15000
+
+- tapOn:
+    id: composer-input
+    waitToSettleTimeoutMs: 500
+- inputText: "@Ash"
+- assertVisible:
+    id: mention-list
+- takeScreenshot: mention-list
+- tapOn: "Mention Asha Menon"
+- assertVisible:
+    id: composer-input
+    text: "@Asha Menon ?"
+- assertNotVisible:
+    id: mention-list
+- inputText: see you there
+- tapOn:
+    id: send-button
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "@Asha Menon see you there"
+    timeout: 10000
+# The demo makes the member who was mentioned answer after three seconds.
+- extendedWaitUntil:
+    visible:
+      text: "(@.* )?(Good point|Thanks for sharing|I agree|That helps|Could we ask).*"
+      below: "@Asha Menon see you there"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: live-reply
+
+- tapOn:
+    id: group-members
+- assertVisible:
+    id: members-panel
+- extendedWaitUntil:
+    visible: "Vikram Singh"
+    timeout: 10000
+- assertVisible: "Owner"
+- takeScreenshot: members
+# Only the owner can remove people, and that is the Android phone's person.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Remove Vikram Singh from this study group"
+      - assertVisible: "Remove Vikram Singh from this study group\\?"
+      - tapOn: "Remove"
+      - extendedWaitUntil:
+          visible: "Removed Vikram Singh\\."
+          timeout: 10000
+      - tapOn: "Unblock Vikram Singh so they can join again"
+      - extendedWaitUntil:
+          visible: "Vikram Singh can join with an invite link again\\."
+          timeout: 10000
+- runFlow: ../shared/close-members.yaml
+
+- pressKey: Home
+- waitForAnimationToEnd
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: chat-title
+      text: ${output.me.group}
+    timeout: 15000
+# The live connection is back: the answer to this message arrives by itself.
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: Back from the ward
+- extendedWaitUntil:
+    visible:
+      text: "(@.* )?(Good point|Thanks for sharing|I agree|That helps|Could we ask).*"
+      below: "Back from the ward"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: after-return

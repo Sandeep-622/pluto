@@ -72,7 +72,29 @@ Start Metro with the same variant as the installed debug build: `APP_VARIANT=dem
 
 ### Open a chat from a link
 
-Links use the web's address: `adb shell am start -a android.intent.action.VIEW -d "medeula-demo://chat/<chat id>"`, or `xcrun simctl openurl booted "medeula-demo://chat/<chat id>"`. The demo's chat IDs end in 01 to 12, and 03 has 50 messages.
+Links use the web's address: `adb shell am start -a android.intent.action.VIEW -d "medeula-demo://chat/<chat id>"`, or `xcrun simctl openurl booted "medeula-demo://chat/<chat id>"`. The demo's chat IDs end in 01 to 12 for Demo Doctor and in 101 to 107 for Rohan Iyer. 03 and 107 have 50 messages.
+
+## Test journeys
+
+`e2e` holds [Maestro](https://maestro.dev) journeys that use the installed demo app like a person would, on Android and iPhone. Use Maestro 2.13 or later, and a release build of the demo app.
+
+```bash
+bun run e2e -- --device emulator-5554                                   # every journey on one phone
+bun run e2e -- --device emulator-5554 --device <simulator UDID>         # on both, and the two together
+bun run e2e -- --device emulator-5554 --times 3 drawer group-chat       # some journeys, three times each
+```
+
+Every journey clears the demo app and gets a new demo server, so the order does not matter. The script starts the server itself, so stop `bun run demo:api` first, or set `DEMO_PORT_OFFSET` to run beside it. On Android the script then connects the ports. An iPhone app has to be built with the other port in `src/demo/demo-variant.demo.ts`.
+
+Results and screenshots are written to `/tmp/medeula-e2e` (`--out` changes it). Set `MAESTRO` if `maestro` is not on your path.
+
+| Folder | Holds |
+| --- | --- |
+| `e2e/journeys` | One file per journey. A new file is picked up by itself, for example for calculators or documents |
+| `e2e/two-phones` | Demo Doctor on Android and Rohan Iyer on iPhone writing to each other |
+| `e2e/shared` | Steps the journeys share: signing in, typing, opening a chat. `people.js` has each person's sample chats |
+
+On the empty chat Maestro is slow, because it waits for the moving background to come to rest.
 
 ## Google sign-in
 
@@ -120,4 +142,5 @@ The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_
 | `modules/google-credentials` | Android module for Google's sign-in sheet |
 | `src/storage` | `deviceStore` survives sign-out; `userStore` is erased by it. Put anything about the person in `userStore`. Neither is part of a phone backup |
 | `src/demo` | The demo app's API address, sample people and test sign-in |
+| `e2e` | [Test journeys](#test-journeys) on a phone |
 | `tests` | Unit tests, run by `bun run test` from the root. Test files cannot import modules that use `@/` paths or React Native |

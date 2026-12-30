@@ -1,0 +1,9 @@
+appId: com.medeula.app.demo
+---
+- runFlow: open-drawer.yaml
+- tapOn:
+    id: new-case
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: "Hey Doc, what's on your clinical radar\\?"
+    timeout: 10000

@@ -39,7 +39,7 @@ function OpenForm() {
           testID="group-name"
           accessibilityLabel="Study group name"
           placeholder="Study group name..."
-          value={name}
+          // No `value`: writing the text back while someone types fast makes the iPhone's caret fall behind the letters.
           onChangeText={setName}
           onSubmitEditing={() => void submit()}
           maxLength={maxNameLength}

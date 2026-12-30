@@ -1,0 +1,41 @@
+# Clear history, as a new person so that no sample chats are lost.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/fresh-app.yaml
+- runFlow: ../shared/onboarding.yaml
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: First question about ferritin
+- runFlow: ../shared/wait-for-answer.yaml
+- runFlow: ../shared/new-case.yaml
+- runFlow:
+    file: ../shared/send.yaml
+    env:
+      TEXT: Second question about sepsis
+- runFlow: ../shared/wait-for-answer.yaml
+
+- runFlow: ../shared/open-drawer.yaml
+- assertVisible: "First question about ferritin"
+- tapOn:
+    id: case-options
+- tapOn: "Clear history"
+- assertVisible: "Clear history\\?"
+- takeScreenshot: confirm
+- tapOn: "Cancel"
+- assertVisible: "First question about ferritin"
+- tapOn:
+    id: case-options
+- tapOn: "Clear history"
+- tapOn: "Delete all"
+- extendedWaitUntil:
+    notVisible: "First question about ferritin"
+    timeout: 10000
+- assertNotVisible: "Second question about sepsis"
+
+- runFlow: ../shared/relaunch.yaml
+- assertVisible: "Hey Doc, what's on your clinical radar\\?"
+- runFlow: ../shared/open-drawer.yaml
+- assertNotVisible: "First question about ferritin"
+- assertNotVisible: "Second question about sepsis"
+- takeScreenshot: cleared

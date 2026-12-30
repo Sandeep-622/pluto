@@ -1,0 +1,30 @@
+# Types TEXT into the empty field with the testID FIELD. Automated typing can drop or swap letters, so it is checked and
+# done once more if needed. The short settle time is for the empty chat, whose moving background never comes to rest.
+appId: com.medeula.app.demo
+---
+- tapOn:
+    id: ${FIELD}
+    waitToSettleTimeoutMs: 500
+- inputText: ${TEXT}
+- extendedWaitUntil:
+    visible:
+      id: ${FIELD}
+      text: "${TEXT} ?"
+    timeout: 4000
+    optional: true
+# One more try from an empty field. The tap puts the caret at the end.
+- runFlow:
+    when:
+      notVisible:
+        id: ${FIELD}
+        text: "${TEXT} ?"
+    commands:
+      - tapOn:
+          id: ${FIELD}
+          point: "80%,50%"
+          waitToSettleTimeoutMs: 500
+      - eraseText: 80
+      - inputText: ${TEXT}
+- assertVisible:
+    id: ${FIELD}
+    text: "${TEXT} ?"

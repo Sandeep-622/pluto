@@ -1,0 +1,30 @@
+# Demo Doctor. Runs at the same time as ios.yaml. The messages themselves keep the two in step.
+appId: com.medeula.app.demo
+---
+- runFlow: ../shared/sign-in.yaml
+- runFlow:
+    file: ../shared/open-chat.yaml
+    env:
+      CHAT: Ward round revision
+- extendedWaitUntil:
+    visible: "Exactly\\. Good summary.*"
+    timeout: 15000
+# From here each message can only arrive live: this group stays open and is never loaded again.
+- runFlow:
+    file: ../shared/tell.yaml
+    env:
+      OTHER: Rohan Iyer
+      TEXT: are you on the ward
+- extendedWaitUntil:
+    visible: "@Demo Doctor yes with one patient"
+    timeout: 180000
+- takeScreenshot: received
+- runFlow:
+    file: ../shared/tell.yaml
+    env:
+      OTHER: Rohan Iyer
+      TEXT: see you at six
+- extendedWaitUntil:
+    visible: "@Demo Doctor six is fine"
+    timeout: 60000
+- takeScreenshot: finished
