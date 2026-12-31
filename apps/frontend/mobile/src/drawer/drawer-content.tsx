@@ -29,6 +29,7 @@ export function DrawerContent({ onClose }: { onClose: () => void }) {
   const activeId = useConversations((state) => state.activeId);
   const busy = useConversations((state) => state.busy);
   const cloudAvailable = useConversations((state) => state.cloudAvailable);
+  const cloudOff = useConversations((state) => state.cloudOff);
   const storageError = useConversations((state) => state.storageError);
   const pinned = usePinnedIds();
   const unread = useUnreadGroups();
@@ -76,7 +77,7 @@ export function DrawerContent({ onClose }: { onClose: () => void }) {
   async function clearHistory() {
     const confirmed = await confirm({
       title: "Clear history?",
-      message: `Delete all saved chats from ${cloudAvailable ? "your account and this phone" : "this phone"}?${cloudAvailable ? " You will also leave any study groups you are in." : ""}`,
+      message: `Delete all saved chats from ${cloudOff ? "this phone" : "your account and this phone"}?${cloudOff ? "" : " You will also leave any study groups you are in."}`,
       confirmLabel: "Delete all",
       danger: true
     });

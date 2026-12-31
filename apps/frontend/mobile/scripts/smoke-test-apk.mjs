@@ -34,6 +34,23 @@ function readScreen() {
   }
 }
 
+// The activity in front, such as "com.medeula.app/.MainActivity", or "" while one screen replaces another. Unlike the
+// screen dump, this also works while something on the screen is moving.
+function frontActivity() {
+  return /topResumedActivity=ActivityRecord\{\S+ \S+ (\S+)/.exec(shell("dumpsys", "activity", "activities"))?.[1] ?? "";
+}
+
+const openApp = () => shell("am", "start", "-n", `${appId}/.MainActivity`);
+
+// Presses Back only while another screen covers the app. One Back too many would close the app, so it is opened again
+// if that happens.
+function returnToApp() {
+  const front = frontActivity();
+  if (!front || front.startsWith(`${appId}/`)) return;
+  if (/launcher/i.test(front)) openApp();
+  else shell("input", "keyevent", "4");
+}
+
 async function until(description, seconds, find) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await delay(1000)) {
     const found = find();
@@ -73,7 +90,7 @@ async function main() {
   }
   run(["install", apk]);
   run(["logcat", "-b", "all", "-c"]);
-  shell("am", "start", "-n", `${appId}/.MainActivity`);
+  openApp();
 
   const landing = await until("The sign-in screen", 90, () => {
     const screen = readScreen();
@@ -108,9 +125,8 @@ async function main() {
 
   // The emulator has no Google account, so leaving Google's screen must return to the app with an explanation.
   await until("The message about a missing account", 45, () => {
-    const screen = readScreen();
-    if (screen.includes("No Google account was chosen")) return true;
-    if (!screen.includes(`package="${appId}"`)) shell("input", "keyevent", "4");
+    if (readScreen().includes("No Google account was chosen")) return true;
+    returnToApp();
     return false;
   });
   requireRunning();

@@ -7,6 +7,19 @@ const maxSavedMessages = 100;
 const messagesKey = (id: string) => `${historyKey}:${id}`;
 const encode = (conversations: Conversation[]) => JSON.stringify({ version: 1, conversations });
 
+// Earlier versions could save a study group with 0 members, which made the whole list unreadable.
+function withoutBadCounts(value: string): string {
+  return JSON.stringify(JSON.parse(value), (key, item: unknown) => (key === "memberCount" && item === 0 ? undefined : item));
+}
+
+function restore(value: string, now: number): Conversation[] {
+  try {
+    return restoreHistory(value, now);
+  } catch {
+    return restoreHistory(withoutBadCounts(value), now);
+  }
+}
+
 function savedIds(index: string): string[] {
   const { conversations } = JSON.parse(index) as { conversations: { id: string }[] };
   return conversations.map((item) => item.id);
@@ -24,7 +37,7 @@ export function createConversationCache(storage: KeyValueStore) {
     list(now: number): Conversation[] {
       const saved = storage.get(historyKey);
       if (saved === null) return [];
-      const conversations = restoreHistory(saved, now);
+      const conversations = restore(saved, now);
       index = saved;
       onDisk = new Set(savedIds(saved));
       return conversations.map((item) => ({ ...item, messages: notLoaded }));
@@ -35,7 +48,7 @@ export function createConversationCache(storage: KeyValueStore) {
       if (saved === null) return null;
       try {
         // The list already dropped expired chats, so age is not checked again here.
-        const messages = restoreHistory(saved, 0)[0]?.messages ?? null;
+        const messages = restore(saved, 0)[0]?.messages ?? null;
         if (messages) written.set(id, messages);
         return messages;
       } catch {

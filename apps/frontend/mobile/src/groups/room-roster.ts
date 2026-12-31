@@ -40,6 +40,9 @@ export const inviteLink = (webOrigin: string, code: string) => `${webOrigin}/joi
 // Who is in the open study group, and what the members panel does.
 export function createRoster({ store, account, webOrigin, copy, checkAccess }: RosterOptions) {
   const roster = createObservable<Roster>(empty);
+  // Member lists can arrive out of order, so each request is numbered and only newer ones than the last shown count.
+  let requests = 0;
+  const shownRequest = new Map<string, number>();
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const patch = (next: Partial<Roster>) => roster.set({ ...roster.get(), ...next });
   // Answers for a group that is no longer open are ignored.
@@ -57,10 +60,14 @@ export function createRoster({ store, account, webOrigin, copy, checkAccess }: R
     const accessToken = account.token();
     const here = account.stay();
     if (!accessToken) return;
+    const request = ++requests;
     const members = await fetchRoomMembers(accessToken, roomId);
-    if (!here()) return;
-    if (members) setMembers(roomId, members);
-    else await checkAccess(roomId);
+    if (!here() || request < (shownRequest.get(roomId) ?? 0)) return;
+    if (!members) return checkAccess(roomId);
+    // This person is always on the list, so an empty one is broken. The last good list stays.
+    if (!members.length) return;
+    shownRequest.set(roomId, request);
+    setMembers(roomId, members);
   }
 
   async function loadBlocks(roomId: string): Promise<void> {
@@ -103,6 +110,8 @@ export function createRoster({ store, account, webOrigin, copy, checkAccess }: R
     if (roster.get().roomId !== roomId) return;
     const { members, blocks } = roster.get();
     const { userId, displayName } = member;
+    // A list requested before the removal still contains this person.
+    shownRequest.set(roomId, ++requests);
     setMembers(roomId, members.filter((item) => item.userId !== userId));
     patch({ blocks: [{ userId, displayName, blockedAt: Date.now() }, ...blocks.filter((item) => item.userId !== userId)], notice: `Removed ${displayName}.` });
     await loadBlocks(roomId);
@@ -136,7 +145,12 @@ export function createRoster({ store, account, webOrigin, copy, checkAccess }: R
       store.setError("Could not generate an invite link.");
       return false;
     }
-    await copy(inviteLink(webOrigin, invite.code));
+    try {
+      await copy(inviteLink(webOrigin, invite.code));
+    } catch {
+      if (here()) store.setError("Could not copy the invite link. Please retry.");
+      return false;
+    }
     if (!here()) return false;
     clearTimeout(copiedTimer);
     patch({ copiedId: roomId });
@@ -157,6 +171,7 @@ export function createRoster({ store, account, webOrigin, copy, checkAccess }: R
 
   function reset(): void {
     clearTimeout(copiedTimer);
+    shownRequest.clear();
     roster.set(empty);
   }
 

@@ -9,8 +9,9 @@ const isContent = (token: Token) => token.type !== "space" && token.type !== "de
 export type ParsedAnswer = { text: string; blocks: Token[] };
 
 // While an answer grows, only its last blocks can still change, so finished blocks are kept as they are. A list can
-// continue after a blank line, which is why more than one block is read again.
-const reread = 2;
+// continue after a blank line, and its next number looks like a paragraph until the dot arrives. That makes three blocks
+// to read again: the list, the blank line and the number.
+const reread = 3;
 
 export function parseAnswer(text: string, previous?: ParsedAnswer): ParsedAnswer {
   if (previous?.text === text) return previous;

@@ -1,10 +1,11 @@
-import { createGroupRoom, joinRoomByCode } from "@pluto/shared/chats-api";
+import { createGroupRoom } from "@pluto/shared/chats-api";
 import type { ConversationSummary } from "@pluto/shared/contract";
 import type { ConversationStore } from "../conversations/store";
 import { createAccount, type Person } from "./account";
 import { createCalcSaves } from "./calc-saves";
 import { closeCreateGroup } from "./create-group-state";
 import { createPendingJoin, type KeyValueStore } from "./join-code";
+import { requestJoin } from "./join-request";
 import { createRoomLive } from "./room-live";
 import { createRoster } from "./room-roster";
 import { createRoomSender } from "./room-send";
@@ -19,6 +20,9 @@ type RuntimeOptions = {
   newId: () => string;
   sessionId: () => string;
 };
+
+// "waiting" means the server could not answer, so the invite is kept for another try.
+export type JoinOutcome = "done" | "waiting";
 
 // Everything study groups do outside the screens. runtime.ts connects it to the phone.
 export function createGroupsRuntime({ store, deviceStorage, onUserStoreCleared, webOrigin, copy, newId, sessionId }: RuntimeOptions) {
@@ -92,17 +96,40 @@ export function createGroupsRuntime({ store, deviceStorage, onUserStoreCleared, 
     return "created";
   }
 
-  async function joinPendingGroup(): Promise<void> {
-    const person = account.person();
-    const here = account.stay();
-    const code = person && pendingJoin.codeFor(person.email);
-    if (!code) return;
-    const result = await joinRoomByCode(person.token, code);
+  let joining: { code: string; here: () => boolean; outcome: Promise<JoinOutcome> } | null = null;
+
+  // The invite whose delay this person has been told about.
+  let announced: string | null = null;
+
+  async function join(person: Person, code: string, here: () => boolean): Promise<JoinOutcome> {
+    const result = await requestJoin(person.token, code);
     // Another link was opened while this was running.
-    if (!here() || pendingJoin.code.get() !== code) return;
+    if (!here() || pendingJoin.code.get() !== code) return "done";
+    if (result.type === "unreachable") {
+      if (announced !== code) store.setError("Could not reach the server to join this group. Your invite is kept, and the app will try again.");
+      announced = code;
+      return "waiting";
+    }
+    announced = null;
     pendingJoin.clear();
-    if ("error" in result) store.setError(result.error);
+    if (result.type === "refused") store.setError(result.error);
     else showGroup(result.conversation, false);
+    return "done";
+  }
+
+  // Calls made while the same invite is being joined share one request.
+  function joinPendingGroup(): Promise<JoinOutcome> {
+    const person = account.person();
+    const code = person && pendingJoin.codeFor(person.email);
+    if (!code) return Promise.resolve("done");
+    if (joining?.code === code && joining.here()) return joining.outcome;
+    const here = account.stay();
+    const run = { code, here, outcome: join(person, code, here) };
+    joining = run;
+    void run.outcome.finally(() => {
+      if (joining === run) joining = null;
+    });
+    return run.outcome;
   }
 
   return { setAccount, stay: account.stay, live, members, calcSaves, sender, pendingJoin, openRoom, closeRoom, createGroup, joinPendingGroup };

@@ -31,13 +31,43 @@ export function canBeNegative(label: string): boolean {
   return /[tz]-score|\(−\)/i.test(label);
 }
 
-// Leaves only what a web number input would accept. Pasted "1,200" is a thousand, while a typed "1,2" is a decimal.
-export function cleanNumber(text: string): string {
-  let value = text.trim().replace(/−/g, "-");
-  if (/^-?\d{1,3}(,\d{3})+(\.\d*)?$/.test(value)) value = value.replace(/,/g, "");
-  else if (/\.\d*,/.test(value)) value = value.replace(/\./g, "").replace(",", ".");
-  else value = value.replace(/,/g, ".");
-  const negative = value.startsWith("-");
-  const [whole, ...decimals] = value.replace(/[^\d.]/g, "").split(".");
-  return `${negative ? "-" : ""}${whole}${decimals.length ? `.${decimals.join("")}` : ""}`;
+// Whether this phone writes 1.5 as "1,5". It decides what "1,200" means.
+export function usesDecimalComma(locale?: string): boolean {
+  try {
+    return new Intl.NumberFormat(locale).format(1.5).includes(",");
+  } catch {
+    return false;
+  }
+}
+
+// 1,200 and 1,234,567.8, and the Indian 1,50,000. A number that starts with 0 has no thousands.
+const commaGroups = /^[1-9](\d{0,2}(,\d{3})+|\d?(,\d{2})+,\d{3})(\.\d*)?$/;
+// 1.234,5 and 1.234.567
+const dotGroups = /^[1-9]\d{0,2}((\.\d{3})+,\d+|(\.\d{3}){2,})$/;
+
+function readNumber(digits: string, decimalComma: boolean): string {
+  if (decimalComma && /^\d*,\d*$/.test(digits)) return digits.replace(",", ".");
+  if (commaGroups.test(digits)) return digits.replace(/,/g, "");
+  if (dotGroups.test(digits)) return digits.replace(/\./g, "").replace(",", ".");
+  const commas = digits.split(",").length - 1;
+  // Not a number yet, such as "1,50,0" on the way to 1,50,000.
+  if (commas > 1 || (commas === 1 && digits.includes("."))) return "";
+  const [whole, ...decimals] = digits.replace(",", ".").split(".");
+  return decimals.length ? `${whole}.${decimals.join("")}` : whole;
+}
+
+// The value a web number input would have, or "" when the text is not one number. A wrong number would give a wrong
+// result, so ranges, fractions and anything else unclear are left out instead of being guessed.
+export function cleanNumber(text: string, decimalComma = false): string {
+  const value = text.trim().replace(/[−–]/g, "-").replace(/(\d)[\s'’](?=\d{3}(?!\d))/g, "$1");
+  if (/^-?[.,]?$/.test(value)) return value.replace(",", ".");
+  const [found, ...others] = value.matchAll(/\d[\d.,]*|[.,]\d+/g);
+  if (!found || others.length) return "";
+  const number = readNumber(found[0], decimalComma);
+  return number && /(^|\s)-\s?$/.test(value.slice(0, found.index)) ? `-${number}` : number;
+}
+
+// What the box shows while someone types. Commas stay as typed, because "1,2" may still become "1,200".
+export function numberText(text: string, value: string): string {
+  return text.includes(",") && /^[-−]?[\d.,]*$/.test(text.trim()) ? text.trim() : value;
 }

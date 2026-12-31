@@ -25,6 +25,8 @@ export type ConversationState = {
   webAvailable: boolean;
   // Whether the server stores chats at all. Groups and documents need it.
   cloudAvailable: boolean;
+  // The server answered that it keeps no chats. While both are false, nobody knows yet: the first list has not arrived.
+  cloudOff: boolean;
   // This person's ID inside study groups.
   viewerId: string | null;
   // An answer is streaming, or another feature called beginWork.
@@ -50,6 +52,7 @@ export const initialState: ConversationState = {
   includeWeb: true,
   webAvailable: true,
   cloudAvailable: false,
+  cloudOff: false,
   viewerId: null,
   busy: false,
   error: "",
@@ -73,8 +76,14 @@ export function lastWebChoice(messages: Message[]): boolean {
   return messages.findLast((message) => message.role === "user")?.includeWeb ?? true;
 }
 
+// Cuts text without leaving half an emoji at the end.
+export const cutText = (text: string, limit: number) => text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
+
+// The server cuts a new chat's title too, and what was half an emoji there can arrive as a replacement character.
+const readableTitle = (title: string) => title.replace(/[\uD800-\uDBFF\uFFFD]$/, "").trimEnd() || title;
+
 export const fromSummary = ({ id, title, updatedAt, type, role, memberCount }: ConversationSummary, messages = notLoaded): Conversation =>
-  ({ id, title, updatedAt, type, role, memberCount, messages });
+  ({ id, title: readableTitle(title), updatedAt, type, role, memberCount, messages });
 
 // The server decides which chats exist. Direct chats it does not know stay as chats on this phone only. A study group it
 // does not list is dropped, because this person is no longer a member. The open chat is kept even when it is too old for
@@ -115,5 +124,5 @@ export function settleAnswer(answer: Message, status: "stopped" | "error", notic
 }
 
 export function appendToDraft(draft: string, text: string): string {
-  return (draft.trim() ? `${draft.trimEnd()}\n${text}` : text).slice(0, maxQuestionLength);
+  return cutText(draft.trim() ? `${draft.trimEnd()}\n${text}` : text, maxQuestionLength);
 }

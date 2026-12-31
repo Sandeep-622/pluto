@@ -60,11 +60,36 @@ function useSeenRoom(): void {
   }, [id, updatedAt, count]);
 }
 
-// The code stays until this person is signed in, past the profile questions, and their chats have loaded.
+const firstRetryMs = 5_000;
+const longestRetryMs = 60_000;
+
+// The code stays until this person is signed in, past the profile questions, and their chats have loaded. Without a
+// connection it is tried again after a while, and at once when the app comes back to the screen.
 function usePendingJoin(signedIn: boolean): void {
   const code = useObservable(pendingJoin.code, (value) => value);
   const possible = useConversations((state) => state.cloudAvailable && !state.busy);
   useEffect(() => {
-    if (signedIn && possible && code) void joinPendingGroup();
+    if (!signedIn || !possible || !code) return;
+    let current = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = firstRetryMs;
+    async function attempt() {
+      clearTimeout(timer);
+      const outcome = await joinPendingGroup();
+      if (!current || outcome === "done" || AppState.currentState === "background") return;
+      clearTimeout(timer);
+      timer = setTimeout(() => void attempt(), delay);
+      delay = Math.min(delay * 2, longestRetryMs);
+    }
+    void attempt();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void attempt();
+      else if (state === "background") clearTimeout(timer);
+    });
+    return () => {
+      current = false;
+      clearTimeout(timer);
+      subscription.remove();
+    };
   }, [signedIn, possible, code]);
 }
