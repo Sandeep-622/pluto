@@ -117,7 +117,7 @@ a { color: inherit; }
 .brand > span:last-child { font-size: 36px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
 .brand-dot { color: var(--accent); }
 .medeula-mark { width: 36px; height: 36px; display: inline-flex; align-items: center; color: var(--ink); }
-.medeula-mark img { width: 100%; height: auto; }
+.medeula-mark img, .room-avatar .medeula-mark img { width: 100%; height: auto; object-fit: contain; }
 .medeula-mark.small { width: 25px; height: 25px; }
 .sidebar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 24px; }
 .sidebar-head .sidebar-toggle { border-color: transparent; background: transparent; color: var(--ink); margin-bottom: -3px; }
