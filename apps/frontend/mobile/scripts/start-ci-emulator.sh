@@ -45,3 +45,6 @@ adb shell settings put global hide_error_dialogs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
+# Maestro follows the phone's log over the emulator's debug connection, and most of that log is its own. Under that load the
+# connection breaks now and then, which ends a journey.
+adb shell setprop log.tag.Maestro S

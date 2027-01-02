@@ -305,20 +305,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      # Not while the simulator starts: both wait for the disk, and together they take twice as long.
+      # Before the simulator starts, not meanwhile: both wait for the disk, and together they take twice as long.
       - name: Install tools
         run: apps/frontend/mobile/scripts/install-ci-test-tools.sh
-      - name: Start the simulator
-        run: |
-          id="$(xcrun simctl create medeula-ci "iPhone 17")"
-          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
-          xcrun simctl boot "$id"
       - name: Get the native build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: native
           key: native-ios-demo-${{ needs.plan.outputs.key }}
           fail-on-cache-miss: true
+      - name: Start the simulator
+        run: |
+          id="$(xcrun simctl create medeula-ci "iPhone 17")"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
       - name: Add this commit's JavaScript
         env:
           GH_TOKEN: ${{ github.token }}

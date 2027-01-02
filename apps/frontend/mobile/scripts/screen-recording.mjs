@@ -41,7 +41,7 @@ async function startAndroid(id, file) {
 async function startIos(id, file) {
   const full = `${file}.full.mp4`;
   let output = "";
-  // On GitHub's Macs the recorder can take long to start, and sometimes never does, so it gets a second try.
+  // On GitHub's Macs the recorder sometimes never starts, so it gets a second try.
   for (let attempt = 1; attempt <= 2; attempt++) {
     const child = spawn("xcrun", ["simctl", "io", id, "recordVideo", "--codec", "h264", "--force", full], { stdio: ["ignore", "pipe", "pipe"] });
     output = "";
@@ -55,7 +55,7 @@ async function startIos(id, file) {
       child.once("error", () => done(false));
       child.once("exit", () => done(false));
     });
-    if (await within(60_000, started)) {
+    if (await within(20_000, started)) {
       return async () => {
         child.kill("SIGINT");
         if (!await within(60_000, exitOf(child))) {
