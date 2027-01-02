@@ -1,0 +1,334 @@
+name: Mobile app tests
+
+# Uses the demo app and the demo server only, so it needs no secrets and never reaches production.
+on:
+  pull_request:
+  workflow_dispatch:
+  # deploy-production.yml runs these tests on main before it deploys or releases anything.
+  workflow_call:
+    outputs:
+      passed:
+        value: ${{ jobs.passed.outputs.passed }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  APP_VARIANT: demo
+  MAESTRO_VERSION: 2.14.0
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  # GitHub's Macs can need minutes to start Maestro's driver.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "300000"
+
+jobs:
+  build-android:
+    name: Build Android demo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Generate Android project
+        run: bun run --filter @pluto/mobile prebuild:android
+      - name: Build demo app
+        working-directory: apps/frontend/mobile/android
+        env:
+          NODE_ENV: production
+        run: |
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+          mkdir -p "$RUNNER_TEMP/android"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/android/demo.apk"
+      - name: Build accessibility audit
+        working-directory: apps/frontend/mobile
+        run: |
+          ./android/gradlew -p accessibility/android assembleDebug --no-daemon
+          cp accessibility/android/build/outputs/apk/debug/medeula-accessibility-debug.apk "$RUNNER_TEMP/android/audit.apk"
+      - name: Upload builds
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-android-builds
+          path: ${{ runner.temp }}/android
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  build-ios:
+    name: Build iPhone demo
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Generate iPhone project
+        run: |
+          bun run --filter @pluto/mobile prebuild:ios
+          cd apps/frontend/mobile/ios && pod install
+      - name: Build demo app
+        working-directory: apps/frontend/mobile/ios
+        run: |
+          xcodebuild -workspace MedeulaDemo.xcworkspace -scheme MedeulaDemo -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet ARCHS=arm64 build
+      - name: Build accessibility audit
+        working-directory: apps/frontend/mobile/accessibility/ios
+        run: |
+          xcodebuild build-for-testing -project AccessibilityAudit.xcodeproj -scheme AccessibilityAudit \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build -quiet ARCHS=arm64
+      # A tar file keeps the permissions and links inside the apps, which an artifact does not.
+      - name: Pack builds
+        working-directory: apps/frontend/mobile
+        run: |
+          tar -czf "$RUNNER_TEMP/ios-builds.tar.gz" \
+            -C ios/build/Build/Products/Release-iphonesimulator MedeulaDemo.app \
+            -C "$PWD/accessibility/ios/build/Build" Products
+      - name: Upload builds
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-ios-builds
+          path: ${{ runner.temp }}/ios-builds.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  android:
+    name: Android ${{ matrix.name }}
+    needs: build-android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: journeys 1, shard: 1/2 }
+          - { name: journeys 2, shard: 2/2 }
+          - { name: accessibility and stress }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install demo server and Maestro
+        run: apps/frontend/mobile/scripts/install-ci-test-tools.sh
+      - name: Download builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tmp-tests-android-builds
+          path: ${{ runner.temp }}/builds
+      - name: Start the emulator
+        run: apps/frontend/mobile/scripts/start-ci-emulator.sh
+      - name: Install demo app
+        run: adb install "$RUNNER_TEMP/builds/demo.apk"
+      - name: Journeys
+        if: matrix.shard
+        working-directory: apps/frontend/mobile
+        run: node e2e/run.mjs --device emulator-5554 --shard ${{ matrix.shard }} --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - name: Accessibility audit
+        if: ${{ !matrix.shard }}
+        working-directory: apps/frontend/mobile
+        run: node scripts/accessibility.mjs --device emulator-5554 --tests "$RUNNER_TEMP/builds/audit.apk" --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - name: Stress test
+        if: ${{ !cancelled() && !matrix.shard }}
+        working-directory: apps/frontend/mobile
+        run: node scripts/stress-test.mjs --device emulator-5554 --record "$RUNNER_TEMP/recording"
+      - name: Save the phone's log
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          adb logcat -d > "$RUNNER_TEMP/logs/logcat.txt"
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/logs/emulator.txt"
+      - &upload-recordings
+        name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-recording-${{ github.job }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/recording
+          if-no-files-found: warn
+          retention-days: 1
+          compression-level: 0
+      - &upload-logs
+        name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-test-logs-${{ github.job }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/logs/**/*.txt
+            ${{ runner.temp }}/logs/**/*.log
+            ${{ runner.temp }}/logs/**/*.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+  ios:
+    name: iPhone ${{ matrix.name }}
+    needs: build-ios
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: journeys 1, shard: 1/2 }
+          - { name: journeys 2, shard: 2/2 }
+          - { name: accessibility }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install demo server and Maestro
+        run: apps/frontend/mobile/scripts/install-ci-test-tools.sh
+      - name: Download builds
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tmp-tests-ios-builds
+          path: ${{ runner.temp }}/builds
+      - name: Start the simulator
+        run: |
+          tar -xzf "$RUNNER_TEMP/builds/ios-builds.tar.gz" -C "$RUNNER_TEMP/builds"
+          id="$(xcrun simctl create medeula-ci "iPhone 17")"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$id" -b
+          # Apple's introduction to the keyboard would cover the app.
+          xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$id" "$RUNNER_TEMP/builds/MedeulaDemo.app"
+      - name: Journeys
+        if: matrix.shard
+        working-directory: apps/frontend/mobile
+        run: node e2e/run.mjs --device "$SIMULATOR" --shard ${{ matrix.shard }} --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - name: Accessibility audit
+        if: ${{ !matrix.shard }}
+        working-directory: apps/frontend/mobile
+        run: node scripts/accessibility.mjs --device "$SIMULATOR" --tests "$RUNNER_TEMP/builds/Products" --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - *upload-recordings
+      - *upload-logs
+
+  videos:
+    name: Videos and summary
+    needs: [android, ios]
+    if: always() && (needs.android.result != 'skipped' || needs.ios.result != 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      # A video that cannot be made is no reason to hold back an app that passed its tests.
+      - name: Download recordings
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tmp-tests-recording-*
+          path: ${{ runner.temp }}/recordings
+      - name: Join recordings
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          node apps/frontend/mobile/scripts/join-videos.mjs "$RUNNER_TEMP/recordings" --out "$RUNNER_TEMP/videos"
+      # Without an archive the artifact is the video itself, which opens in the browser.
+      - name: Upload Android video
+        id: android
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/videos/android-tests.mp4
+          archive: false
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Upload iPhone video
+        id: ios
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/videos/ios-tests.mp4
+          archive: false
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Write the summary
+        continue-on-error: true
+        env:
+          ANDROID_VIDEO: ${{ steps.android.outputs.artifact-url }}
+          IOS_VIDEO: ${{ steps.ios.outputs.artifact-url }}
+        run: |
+          {
+            if [ -n "$ANDROID_VIDEO" ]; then echo "- [Android video]($ANDROID_VIDEO)"; fi
+            if [ -n "$IOS_VIDEO" ]; then echo "- [iPhone video]($IOS_VIDEO)"; fi
+            echo
+            cat "$RUNNER_TEMP/videos/summary.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    name: Remove temporary files
+    needs: [build-android, build-ios, android, ios, videos]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove artifacts that are no longer needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+        run: node scripts/clean-artifacts.mjs tmp-tests-
+
+  passed:
+    name: Mobile app tests passed
+    needs: [build-android, build-ios, android, ios]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require every job
+        id: check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-passed.mjs build-android build-ios android ios

@@ -117,7 +117,7 @@ Coverage includes input/body limits, exact-origin CORS/preflight, failure/paused
 
 The existing **billable** smoke commands remain available only for deliberate manual use: `bun run test:azure` and `bun run test:azure -- --web`. They are not part of automated verification.
 
-The `performance` job in `.github/workflows/ci.yml` builds the static export and runs Lighthouse CI from `tools/performance` (`bun run budgets`) against `/` and `/cases/`, three desktop runs each. It fails when the performance score is below 0.9, First Contentful Paint exceeds 1.8 s, Largest Contentful Paint exceeds 2.5 s, Time to Interactive exceeds 3.8 s, Total Blocking Time exceeds 300 ms, Cumulative Layout Shift exceeds 0.1, JavaScript exceeds 1000 KiB, or total transfer exceeds 1100 KiB. Reports are uploaded as the `lighthouse-reports` artifact for seven days. These are lab measurements on a shared runner, so change a budget only with recorded evidence rather than to clear a regression. To run locally after `bun run build`, use `cd tools/performance && bun install --frozen-lockfile && bun run budgets`; set `CHROME_PATH` if Lighthouse cannot find Chrome.
+The `performance` job in `.github/workflows/ci.yml` builds the static export and runs Lighthouse CI from `tools/performance` (`bun run budgets`) against `/` and `/cases/`, three desktop runs each. It fails when the performance score is below 0.9, First Contentful Paint exceeds 1.8 s, Largest Contentful Paint exceeds 2.5 s, Time to Interactive exceeds 3.8 s, Total Blocking Time exceeds 300 ms, Cumulative Layout Shift exceeds 0.1, JavaScript exceeds 1000 KiB, or total transfer exceeds 1100 KiB. Reports are uploaded as the `lighthouse-reports` artifact for three days. These are lab measurements on a shared runner, so change a budget only with recorded evidence rather than to clear a regression. To run locally after `bun run build`, use `cd tools/performance && bun install --frozen-lockfile && bun run budgets`; set `CHROME_PATH` if Lighthouse cannot find Chrome.
 
 ## Streaming and cancellation limitation
 
@@ -140,11 +140,21 @@ Web research uses a separate bounded Responses call only when requested. It requ
 
 ## GitHub Actions deployment
 
-`.github\workflows\mobile-android-apk.yml` builds and releases the Android app, and is described in the [mobile README](apps/frontend/mobile/README.md#release-workflow). The rest of this section is about the website and API.
+`.github\workflows\deploy-production.yml` is the only workflow that deploys the website and API or releases the Android app. It runs when `main` changes, for a `mobile-v*` tag, or through **Actions > Deploy production > Run workflow** with `main` selected and a target. The Android release is described in the [mobile README](apps/frontend/mobile/README.md#release-workflow); the rest of this section is about the website and API.
 
-`.github\workflows\deploy-production.yml` is a **deployment-only** workflow. It runs when `main` changes, or through **Actions > Deploy production > Run workflow** with `main` selected. It does not run lint, unit, browser, host, or billable model/Search tests, and does not make CI a merge requirement. Perform correctness checks yourself before approving publication. After publication, the **Smoke test production** job runs read-only infrastructure checks, described below.
+**Nothing is published unless every test passed for exactly that commit.** The workflow calls the same three workflows that run on pull requests, so their results belong to this run and this commit:
 
-The workflow builds with Node 24 on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and retains the release artifact for 14 days. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
+| Job | Runs |
+| --- | --- |
+| **CI** | `ci.yml`: lint, typecheck, unit, build, host, conformance, browser and performance tests |
+| **APK** | `mobile-android-apk.yml`: the signed Android build and its smoke test |
+| **Mobile app tests** | `mobile-tests.yml`: journeys, accessibility and stress tests on Android and iPhone |
+
+The **Everything passed** job then checks the three results with `scripts/require-passed.mjs`. Failed, cancelled, skipped, missing or unfinished all count as not passed, and publishing needs this job. Running the workflow by hand or for a tag, or repeating only the publishing job, goes through the same check. After a random failure use **Re-run all jobs**.
+
+Merging is not blocked by this. To block the merge button too, an administrator can require the checks **CI passed**, **APK passed** and **Mobile app tests passed** in the ruleset of `main`.
+
+The **Build release** job builds with Node 24 on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and keeps the release artifact for 3 days, so approve a deployment within that time. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
 
 The **Publish production** job waits for approval through the GitHub `production` environment. Publication is restricted to `main`; an older release fails explicitly if `main` changed while it was waiting. Deployments are serialized: `cancel-in-progress: false` protects a running publication, but the concurrency group allows only one pending publication. A newly queued publication cancels and replaces any existing pending publication; it does not interrupt the running one. Azure authentication uses short-lived OIDC tokens, not a stored Azure password or client secret.
 
@@ -179,7 +189,7 @@ The identity has **Website Contributor** only on the Function App and **Contribu
 
 ### Publishing and manual validation
 
-Merge the deployment workflow into `main`, let **Build release** finish, then use **Review deployments** to approve **Publish production** after your checks. The same release artifact is published to both hosts. The workflow changes application files only: it preserves existing Function App settings, including `CHAT_ENABLED`, provider keys, Google configuration, storage identity, CORS and scale settings.
+Merge into `main`, let **Everything passed** finish, then use **Review deployments** to approve **Publish production** after your checks. The same release artifact is published to both hosts. The workflow changes application files only: it preserves existing Function App settings, including `CHAT_ENABLED`, provider keys, Google configuration, storage identity, CORS and scale settings.
 
 The backend and frontend publish sequentially, not atomically. If the frontend step fails after the backend succeeds, the job reports failure but does not automatically roll back either host. Inspect the failed step and rerun the latest `main` release when ready. For a code rollback, revert the change on `main` and approve the resulting release.
 
