@@ -46,6 +46,7 @@ export function Icon({ name, size = 20, style }: { name: keyof typeof paths; siz
 
 export function MedeulaMark({ small = false }: { small?: boolean }) {
   return <span className={`medeula-mark ${small ? "small" : ""}`} aria-hidden="true">
-    <Image src="/brand/medeula-symbol.svg" alt="" width={489} height={344} unoptimized />
+    <Image className="medeula-mark-light" src="/brand/medeula-symbol.svg" alt="" width={489} height={344} unoptimized />
+    <Image className="medeula-mark-dark" src="/brand/medeula-symbol-dark.svg" alt="" width={489} height={344} unoptimized />
   </span>;
 }

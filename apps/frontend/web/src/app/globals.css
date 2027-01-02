@@ -113,12 +113,15 @@ a { color: inherit; }
 .sidebar.collapsed { width: 0; padding-left: 0; padding-right: 0; border-right-color: transparent; pointer-events: none; }
 .sidebar-toggle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; color: var(--copy); border: 1px solid var(--line); background: var(--surface-pill); flex-shrink: 0; }
 .sidebar-toggle:hover { color: var(--ink); border-color: var(--line-strong); transform: translateY(-1px); }
-.brand { display: inline-flex; gap: 10px; align-items: center; text-decoration: none; width: fit-content; color: var(--ink); }
-.brand > span:last-child { font-size: 36px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
+.brand { display: inline-flex; gap: .3em; align-items: center; text-decoration: none; width: fit-content; color: var(--ink); font-size: 32px; }
+.brand > span:last-child { font-size: 1em; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
 .brand-dot { color: var(--accent); }
 .medeula-mark { width: 36px; height: 36px; display: inline-flex; align-items: center; color: var(--ink); }
 .medeula-mark img, .room-avatar .medeula-mark img { width: 100%; height: auto; object-fit: contain; }
+.medeula-mark .medeula-mark-dark, html[data-theme="dark"] .medeula-mark .medeula-mark-light { display: none; }
+html[data-theme="dark"] .medeula-mark .medeula-mark-dark { display: block; }
 .medeula-mark.small { width: 25px; height: 25px; }
+.brand .medeula-mark { flex: 0 0 auto; width: 1.5em; height: auto; aspect-ratio: 489 / 344; }
 .sidebar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 24px; }
 .sidebar-head .sidebar-toggle { border-color: transparent; background: transparent; color: var(--ink); margin-bottom: -3px; }
 .sidebar-head .sidebar-toggle:hover { background: var(--surface-select); color: var(--ink); transform: none; }
@@ -521,7 +524,7 @@ html[data-session] .session-restore-landing { display: none; }
 @media (max-width: 359px) {
   .landing-shell { padding-left: 14px; padding-right: 14px; }
   .landing-header { gap: 8px; }
-  .brand > span:last-child { font-size: 30px; }
+  .brand { font-size: 30px; }
 }
 @media (max-width: 760px) {
   .topbar-left > span, .topbar-left > .topbar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

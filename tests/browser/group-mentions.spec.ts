@@ -101,7 +101,7 @@ test("an empty @ lists every other member, then Medeula; arrow keys wrap, and Es
     await page.keyboard.type("@");
     // The viewer is not offered to themselves. Each member's option also holds its initials, so the names are matched loosely.
     await expect(picker.getByRole("option")).toHaveText([/Priya Sharma/, /Ravi Kumar/, /Medeula/]);
-    const mark = picker.getByRole("option", { name: /Medeula/ }).locator(".medeula-mark img");
+    const mark = picker.getByRole("option", { name: /Medeula/ }).locator(".medeula-mark img:visible");
     await expect.poll(() => mark.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
     const naturalRatio = await mark.evaluate((image: HTMLImageElement) => image.naturalWidth / image.naturalHeight);
     const rendered = (await mark.boundingBox())!;

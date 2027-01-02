@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 
 // Reusable vector artwork shared with public/brand/medeula-symbol.svg.
+// Shared gradient offsets preserve both finishes when CSS switches their colors.
 export function MedeulaArtwork({ prefix, svgRef }: { prefix: string; svgRef: Ref<SVGSVGElement> }) {
   return (
 <svg ref={svgRef} width="606" height="532" viewBox="-55 -112 606 532" aria-hidden="true" focusable="false">
@@ -35,14 +36,24 @@ export function MedeulaArtwork({ prefix, svgRef }: { prefix: string; svgRef: Ref
       <stop offset="1" stopColor="#020304" stopOpacity="0" />
     </linearGradient>
     <linearGradient id={`${prefix}-navy`} x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
-      <stop offset="0" stopColor="#030b43" stopOpacity="1" />
-      <stop offset="0.57" stopColor="#030b43" stopOpacity="1" />
-      <stop offset="1" stopColor="#040f49" stopOpacity="1" />
+      <stop offset="0.0" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.2" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.37" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.44" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.52" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.57" stopColor="rgb(3.000000, 11.000000, 67.000000)" />
+      <stop offset="0.78" stopColor="rgb(3.488372, 12.953488, 69.930233)" />
+      <stop offset="1.0" stopColor="rgb(4.000000, 15.000000, 73.000000)" />
     </linearGradient>
     <linearGradient id={`${prefix}-navy-center`} x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
-      <stop offset="0" stopColor="#04134e" stopOpacity="1" />
-      <stop offset="0.57" stopColor="#04134e" stopOpacity="1" />
-      <stop offset="1" stopColor="#051752" stopOpacity="1" />
+      <stop offset="0.0" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.2" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.37" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.44" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.52" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.57" stopColor="rgb(4.000000, 19.000000, 78.000000)" />
+      <stop offset="0.78" stopColor="rgb(4.488372, 20.953488, 79.953488)" />
+      <stop offset="1.0" stopColor="rgb(5.000000, 23.000000, 82.000000)" />
     </linearGradient>
     <linearGradient id={`${prefix}-face-edge`} x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
       <stop offset="0" stopColor="#172651" stopOpacity="1" />
