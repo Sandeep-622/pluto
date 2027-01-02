@@ -116,8 +116,8 @@ a { color: inherit; }
 .brand { display: inline-flex; gap: 10px; align-items: center; text-decoration: none; width: fit-content; color: var(--ink); }
 .brand > span:last-child { font-size: 36px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
 .brand-dot { color: var(--accent); }
-.medeula-mark { width: 36px; height: 36px; display: inline-flex; color: var(--ink); }
-.medeula-mark svg { width: 100%; height: 100%; }
+.medeula-mark { width: 36px; height: 36px; display: inline-flex; align-items: center; color: var(--ink); }
+.medeula-mark img, .room-avatar .medeula-mark img { width: 100%; height: auto; object-fit: contain; }
 .medeula-mark.small { width: 25px; height: 25px; }
 .sidebar-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 24px; }
 .sidebar-head .sidebar-toggle { border-color: transparent; background: transparent; color: var(--ink); margin-bottom: -3px; }
@@ -359,11 +359,9 @@ h1 em { font-weight: 300; color: var(--accent-hi); }
 .global-warning { margin: 10px 26px 0; }
 
 .landing-shell { min-height: 100dvh; display: flex; flex-direction: column; background: radial-gradient(ellipse 70% 55% at 75% 18%, var(--haze) 0%, var(--paper) 58%); padding: 28px 36px 24px; }
-.landing-loading { align-items: center; justify-content: center; }
-/* Signed-in visitors (marked by layout.tsx before hydration) see only the brand until the session is restored. */
-html[data-session] .landing-shell { justify-content: center; }
-html[data-session] .landing-header { justify-content: center; }
-html[data-session] .landing-main, html[data-session] .landing-header-actions { display: none; }
+.session-restore-loading { display: none; }
+html[data-session] .session-restore-loading { display: block; }
+html[data-session] .session-restore-landing { display: none; }
 .landing-header { max-width: 1020px; width: 100%; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .landing-header-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .landing-badge { display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; color: var(--copy); border: 1px solid var(--line); background: var(--surface-pill); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }

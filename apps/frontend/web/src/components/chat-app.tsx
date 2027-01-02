@@ -40,6 +40,7 @@ import { CalcHistoryMenu } from "./calculators/calc-history-menu";
 import { addCalcItem, loadCalcHistory, moveCalcItems, removeCalcItem, saveCalcHistory, updateCalcItem, type CalcHistory, type CalcItem } from "@/lib/calculators/history";
 import { SPECIALTIES, findSpecialty, findTool, specialtyOf } from "@/lib/calculators/registry";
 import { Icon, MedeulaMark } from "./icon";
+import { MedeulaLoadingScreen } from "./brand/medeula-loading-screen";
 import { ParticleField } from "./particle-field";
 import { LandingPage } from "./landing-page";
 import { Onboarding } from "./onboarding";
@@ -1435,14 +1436,17 @@ export function ChatApp() {
 
   if (!ready) {
     // Same markup as the prerendered HTML, so the landing heading is visible before any script runs.
-    return <LandingPage
-      showSignIn={false}
-      error={error}
-      hasPendingInvite={Boolean(pendingJoinCode)}
-      onDismissError={() => setError("")}
-      onCredential={handleCredential}
-      onError={(message) => setError(message)}
-    />;
+    return <>
+      <div className="session-restore-loading"><MedeulaLoadingScreen restoringSession /></div>
+      <div className="session-restore-landing"><LandingPage
+        showSignIn={false}
+        error={error}
+        hasPendingInvite={Boolean(pendingJoinCode)}
+        onDismissError={() => setError("")}
+        onCredential={handleCredential}
+        onError={(message) => setError(message)}
+      /></div>
+    </>;
   }
 
   if (!auth) {
@@ -1456,9 +1460,7 @@ export function ChatApp() {
   }
 
   if (profileStatus === "checking") {
-    return <div className="landing-shell landing-loading" aria-busy="true">
-      <div className="brand"><MedeulaMark /><span>medeula<span className="brand-dot">.</span></span></div>
-    </div>;
+    return <MedeulaLoadingScreen />;
   }
 
   if (profileStatus === "needed") {

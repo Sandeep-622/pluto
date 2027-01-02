@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import Image from "next/image";
 
 const paths = {
   plus: "M12 5v14M5 12h14",
@@ -44,5 +45,7 @@ export function Icon({ name, size = 20, style }: { name: keyof typeof paths; siz
 }
 
 export function MedeulaMark({ small = false }: { small?: boolean }) {
-  return <span className={`medeula-mark ${small ? "small" : ""}`} aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M16 3v26M3 16h26M7 7l18 18M7 25 25 7" stroke="currentColor" strokeWidth="4.5" strokeLinecap="round"/><circle cx="16" cy="16" r="5" fill="currentColor"/></svg></span>;
+  return <span className={`medeula-mark ${small ? "small" : ""}`} aria-hidden="true">
+    <Image src="/brand/medeula-symbol.svg" alt="" width={489} height={344} unoptimized />
+  </span>;
 }

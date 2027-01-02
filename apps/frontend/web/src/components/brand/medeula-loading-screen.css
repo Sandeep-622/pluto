@@ -1,0 +1,24 @@
+.medeula-loading-screen {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(ellipse at 50% 46%, var(--surface), var(--paper) 72%);
+}
+
+.medeula-loading-logo {
+  width: min(52vw, 180px);
+  max-width: 100%;
+  line-height: 0;
+}
+
+.medeula-loading-logo > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+html[data-theme="dark"] .medeula-loading-logo {
+  filter: drop-shadow(0 0 14px rgb(66 109 217 / 12%));
+}
