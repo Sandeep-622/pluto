@@ -55,6 +55,8 @@ sleep 2
 adb kill-server
 ADB_LOCAL_TRANSPORT_MAX_PORT=5553 adb start-server
 for _ in $(seq 1 15); do
+  # adb keeps an attempt that came too early as "already connected" and never repeats it by itself.
+  adb disconnect localhost:5557 > /dev/null 2>&1 || true
   adb connect localhost:5557 || true
   if [ "$(adb -s localhost:5557 get-state 2> /dev/null)" = "device" ]; then
     echo "The emulator is ready as localhost:5557."
