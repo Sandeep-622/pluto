@@ -1,4 +1,5 @@
-// Checks the accessibility of the demo app's main screens, with Google's checks on Android and Apple's on iPhone. Fails on missing labels and low contrast, apart from accessibility/exceptions.json.
+// Checks the accessibility of the demo app's main screens, with Google's checks on Android and Apple's on iPhone. Fails on
+// missing labels and low contrast, apart from accessibility/exceptions.json.
 // Run: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun>
 //   [--retries <n>] [--record <folder>] [--out <folder>]
 import { execFileSync, spawn } from "node:child_process";

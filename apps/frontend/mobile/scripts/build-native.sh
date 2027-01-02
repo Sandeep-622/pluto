@@ -6,12 +6,12 @@
 #      scripts/build-native.sh ios-demo <new folder>
 # Changing this number forces a new build everywhere: 1
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
 name="$1"
 out="${!#}"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
+cd "$(dirname "$0")/.."
 export NODE_ENV=production
 if [[ "$name" == *-demo ]]; then export APP_VARIANT=demo; fi
 

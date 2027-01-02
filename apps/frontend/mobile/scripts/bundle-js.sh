@@ -2,11 +2,11 @@
 # Builds only the app's JavaScript and the images it uses, with the same commands as the Gradle and Xcode builds.
 # Run: APP_VARIANT=demo scripts/bundle-js.sh android|ios <new folder>
 set -euo pipefail
-cd "$(dirname "$0")/.."
 
 platform="$1"
 mkdir -p "$2/assets"
 out="$(cd "$2" && pwd)"
+cd "$(dirname "$0")/.."
 case "$(uname -s)" in
   Darwin) hermesc=osx-bin/hermesc ;;
   *) hermesc=linux64-bin/hermesc ;;
