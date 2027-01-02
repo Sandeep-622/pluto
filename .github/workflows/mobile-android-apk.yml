@@ -1,49 +1,114 @@
 name: Mobile Android APK
 
+# Native code is built only when it changed, without the release key. This commit's JavaScript, the version code and the
+# release signature are added to it for every run (see scripts/build-native.sh in the app's folder).
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: "Create a GitHub prerelease with the signed APK. Leave unchecked to build and keep the APK as a workflow artifact only."
-        type: boolean
-        default: false
   pull_request:
-    types: [labeled, synchronize, reopened]
-  push:
-    branches:
-      - main
-    paths:
-      - "apps/frontend/**"
-      - "packages/shared/**"
-      - ".github/workflows/mobile-android-apk.yml"
-    tags:
-      - "mobile-v*"
+  # deploy-production.yml builds and tests the APK on main and for a tag, and is the only workflow that releases it.
+  workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: true
+      ANDROID_KEYSTORE_PASSWORD:
+        required: true
+    outputs:
+      passed:
+        value: ${{ jobs.passed.outputs.passed }}
+      version_name:
+        value: ${{ jobs.build-android-apk.outputs.version_name }}
+      version_code:
+        value: ${{ jobs.build-android-apk.outputs.version_code }}
+      apk_name:
+        value: ${{ jobs.build-android-apk.outputs.apk_name }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-android-apk-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: mobile-android-apk-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Look for native builds
+    # A pull request from a fork cannot read the signing key, so it skips this workflow.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      found: ${{ steps.phone.outputs.cache-hit == 'true' && steps.emulator.outputs.cache-hit == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Work out the key
+        id: key
+        run: echo "key=$(apps/frontend/mobile/scripts/native-key.sh)" | tee -a "$GITHUB_OUTPUT"
+      - name: Look for the phone build
+        id: phone
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-arm64-v8a-${{ steps.key.outputs.key }}
+          lookup-only: true
+      - name: Look for the emulator build
+        id: emulator
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-x86_64-${{ steps.key.outputs.key }}
+          lookup-only: true
+
+  # Phones need arm64-v8a and the smoke test's emulator needs x86_64. One app for both would be 29 MB larger, so there are
+  # two. The verify step below fails if anything but the native libraries differs.
+  native:
+    name: Build native code for ${{ matrix.abi }}
+    needs: plan
+    if: needs.plan.outputs.found != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: apps/frontend/mobile/scripts/build-native.sh android-release ${{ matrix.abi }} native
+      - name: Save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-${{ matrix.abi }}-${{ needs.plan.outputs.key }}
+
   build-android-apk:
     name: Build signed release APK
-    if: >-
-      github.event_name != 'pull_request' ||
-      (
-        contains(github.event.pull_request.labels.*.name, 'build-apk') &&
-        github.event.pull_request.head.repo.full_name == github.repository
-      )
+    needs: [plan, native]
+    # The native build is skipped only when the cache has it. If it failed, nothing below runs and nothing counts as passed.
+    if: ${{ !cancelled() && (needs.plan.outputs.found == 'true' || needs.native.result == 'success') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 8
     permissions:
       contents: read
     outputs:
       version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
       apk_name: ${{ steps.package.outputs.apk_name }}
     env:
-      ANDROID_VERSION_CODE: ${{ github.run_number }}
       ANDROID_KEY_ALIAS: ${{ vars.ANDROID_KEY_ALIAS || 'pluto-release' }}
       # The web app's repository variables, under the names that Expo puts into the JavaScript bundle.
       EXPO_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
@@ -115,8 +180,13 @@ jobs:
             echo "::error::Could not read version from apps/frontend/mobile/package.json."
             exit 1
           fi
+          # Android installs an update only when this number is not lower. Pull requests and releases are built by different
+          # workflows that each count their own runs, so the number is the time in minutes.
+          version_code="$(($(date +%s) / 60))"
           echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
-          echo "Building Medeula ${version_name} with versionCode ${GITHUB_RUN_NUMBER}."
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "ANDROID_VERSION_CODE=$version_code" >> "$GITHUB_ENV"
+          echo "Building Medeula ${version_name} with versionCode ${version_code}."
 
       - name: Decode release keystore
         env:
@@ -140,24 +210,38 @@ jobs:
           fi
           echo "Release keystore decoded and verified."
 
-      - name: Generate Android project
-        run: bun run --filter @pluto/mobile prebuild:android
+      - name: Bundle this commit's JavaScript
+        run: apps/frontend/mobile/scripts/bundle-js.sh android bundle
 
-      - name: Build release APK
-        working-directory: apps/frontend/mobile/android
+      - name: Get the native build for the phone
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-arm64-v8a-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Repack it for the phone
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          NODE_ENV: production
         run: |
-          set -euo pipefail
-          chmod +x gradlew
-          # Phones need arm64-v8a and the smoke test's emulator needs x86_64. One APK for both would be 29 MB larger, so the
-          # same code is packaged twice. The verify step fails if anything but the native libraries differs.
-          for abi in x86_64 arm64-v8a; do
-            ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$abi"
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-$abi.apk"
-          done
+          node apps/frontend/mobile/scripts/repack-android.mjs native bundle "$RUNNER_TEMP/app-arm64-v8a.apk"
+          rm -r native
+
+      - name: Get the native build for the emulator
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-x86_64-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Repack it for the emulator
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          node apps/frontend/mobile/scripts/repack-android.mjs native bundle "$RUNNER_TEMP/app-x86_64.apk"
+          rm -r native
 
       - name: Name and verify APK
         id: package
@@ -176,8 +260,8 @@ jobs:
           "${build_tools}aapt2" dump badging "$RUNNER_TEMP/apk/$apk_name" > "$RUNNER_TEMP/apk-badging.txt"
           badging="$(head -n 1 "$RUNNER_TEMP/apk-badging.txt")"
           rm -f "$RUNNER_TEMP/apk-badging.txt"
-          if [[ "$badging" != *"name='com.medeula.app'"* ]] || [[ "$badging" != *"versionCode='${GITHUB_RUN_NUMBER}'"* ]]; then
-            echo "::error::Unexpected APK package metadata: $badging (expected com.medeula.app versionCode ${GITHUB_RUN_NUMBER})."
+          if [[ "$badging" != *"name='com.medeula.app'"* ]] || [[ "$badging" != *"versionCode='${ANDROID_VERSION_CODE}'"* ]]; then
+            echo "::error::Unexpected APK package metadata: $badging (expected com.medeula.app versionCode ${ANDROID_VERSION_CODE})."
             exit 1
           fi
 
@@ -241,16 +325,17 @@ jobs:
           name: medeula-android-apk
           path: ${{ runner.temp }}/apk/*.apk
           if-no-files-found: error
-          retention-days: 14
+          # A release keeps its own copy of the APK.
+          retention-days: ${{ github.event_name == 'pull_request' && 3 || 1 }}
           compression-level: 0
 
       - name: Upload the emulator APK for the smoke test
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: medeula-android-apk-emulator
+          name: tmp-apk-emulator
           path: ${{ runner.temp }}/apk-emulator/*.apk
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 1
           compression-level: 0
 
       - name: Remove decoded keystore
@@ -260,12 +345,11 @@ jobs:
   smoke-test-android-apk:
     name: Smoke test signed APK on Android emulator
     needs: build-android-apk
+    if: ${{ !cancelled() && needs.build-android-apk.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
-    env:
-      ANDROID_AVD_HOME: /tmp/medeula-avd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,131 +362,101 @@ jobs:
       - name: Download APK artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: medeula-android-apk-emulator
+          name: tmp-apk-emulator
           path: ${{ runner.temp }}/apk
 
-      - name: Enable KVM for Android emulator
-        run: |
-          if [ ! -e /dev/kvm ]; then
-            echo "::error::/dev/kvm is not available on this runner; cannot boot the Android emulator reliably."
-            exit 1
-          fi
-          sudo chmod 666 /dev/kvm
+      - name: Start the emulator
+        run: apps/frontend/mobile/scripts/start-ci-emulator.sh
 
-      - name: Install Android 15 emulator system image
-        run: |
-          set -euo pipefail
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64"
-          echo "no" | avdmanager create avd -n medeula_ci -k "system-images;android-35;google_apis;x86_64" -d "pixel_7" -p "$ANDROID_AVD_HOME/medeula_ci.avd" --force
-          emulator -list-avds
-
-      - name: Boot emulator and smoke-test APK
+      - name: Smoke-test the APK
         env:
           APK_NAME: ${{ needs.build-android-apk.outputs.apk_name }}
+        run: node apps/frontend/mobile/scripts/smoke-test-apk.mjs "$RUNNER_TEMP/apk/$APK_NAME" --record "$RUNNER_TEMP/recording"
+
+      - name: Save the logs
+        if: failure() || cancelled()
         run: |
-          set -euo pipefail
-          export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-          emulator -avd medeula_ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          EMU_PID=$!
-          trap 'kill "$EMU_PID" 2>/dev/null || true' EXIT
+          mkdir -p "$RUNNER_TEMP/logs"
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/logs/emulator.txt"
+          timeout 60 adb logcat -d > "$RUNNER_TEMP/logs/logcat.txt"
 
-          timeout 120 adb wait-for-device
-          booted=""
-          for i in $(seq 1 90); do
-            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-            if [ "$booted" = "1" ]; then
-              echo "Emulator booted after $((i * 2))s."
-              break
-            fi
-            sleep 2
-          done
-          if [ "$booted" != "1" ]; then
-            echo "::error::Android emulator did not finish booting within 180s."
-            tail -n 50 "$RUNNER_TEMP/emulator.log" || true
-            exit 1
-          fi
-
-          node apps/frontend/mobile/scripts/smoke-test-apk.mjs \
-            "$RUNNER_TEMP/apk/$APK_NAME" \
-            --out-dir "$RUNNER_TEMP/apk-smoke"
-
-      - name: Upload emulator smoke-test artifacts
-        if: always()
+      - name: Upload logs
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: medeula-android-apk-smoke-screenshots
-          path: |
-            ${{ runner.temp }}/apk-smoke/*.png
-            ${{ runner.temp }}/emulator.log
+          name: smoke-test-logs
+          path: ${{ runner.temp }}/logs
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
-  publish-release:
-    name: Publish GitHub release
-    needs: [build-android-apk, smoke-test-android-apk]
-    if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/mobile-v')))
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Download APK artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A video that cannot be made or kept is no reason to hold back an app that passed.
+      - name: Prepare the video
+        if: always()
+        continue-on-error: true
+        run: |
+          apps/frontend/mobile/scripts/install-ci-ffmpeg.sh
+          node apps/frontend/mobile/scripts/join-videos.mjs "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/videos"
+
+      # Without an archive the artifact is the video itself, which opens in the browser.
+      - name: Upload the video
+        id: video
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: medeula-android-apk
-          path: ${{ runner.temp }}/apk
+          path: ${{ runner.temp }}/videos/android-smoke-test.mp4
+          archive: false
+          if-no-files-found: warn
+          retention-days: 3
 
-      - name: Create GitHub release
+      - name: Write the summary
+        if: always()
+        continue-on-error: true
+        env:
+          VIDEO: ${{ steps.video.outputs.artifact-url }}
+        run: |
+          {
+            if [ -n "$VIDEO" ]; then echo "- [Smoke test video]($VIDEO)"; fi
+            echo
+            cat "$RUNNER_TEMP/videos/summary.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    name: Remove temporary files
+    needs: [plan, build-android-apk, smoke-test-android-apk]
+    if: always() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove artifacts and native builds that are no longer needed
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION_NAME: ${{ needs.build-android-apk.outputs.version_name }}
-          APK_NAME: ${{ needs.build-android-apk.outputs.apk_name }}
-        run: |
-          set -euo pipefail
-          apk="$RUNNER_TEMP/apk/$APK_NAME"
-          if [ ! -s "$apk" ]; then
-            echo "::error::The APK artifact does not contain $APK_NAME."
-            exit 1
-          fi
-          if [[ "$GITHUB_REF" == refs/tags/mobile-v* ]]; then
-            tag="${GITHUB_REF#refs/tags/}"
-            version_part="${tag#mobile-v}"
-            if [[ "$version_part" != "$VERSION_NAME" && "$version_part" != "$VERSION_NAME"-* ]]; then
-              echo "::error::Tag ${tag} does not match apps/frontend/mobile/package.json version ${VERSION_NAME}."
-              exit 1
-            fi
-            if [[ "$version_part" == *-* ]]; then
-              prerelease_flag="--prerelease"
-            else
-              prerelease_flag=""
-            fi
-            title="Medeula Android ${version_part} (build ${GITHUB_RUN_NUMBER})"
-          else
-            tag="mobile-v${VERSION_NAME}-${GITHUB_RUN_NUMBER}"
-            prerelease_flag="--prerelease"
-            title="Medeula Android ${VERSION_NAME} (build ${GITHUB_RUN_NUMBER})"
-          fi
-          sha256="$(sha256sum "$apk" | cut -d ' ' -f 1)"
-          notes="$(printf '%s\n' \
-            "Android release of the Medeula app (package com.medeula.app)." \
-            "" \
-            "Version: ${VERSION_NAME} (versionCode ${GITHUB_RUN_NUMBER})" \
-            "Commit: ${GITHUB_SHA}" \
-            "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
-            "APK: ${APK_NAME}" \
-            "SHA-256: ${sha256}" \
-            "" \
-            "Verified on an Android 15 emulator before publish. To install, open the APK on an Android phone and allow installs from the app that opened it. An update installs over an earlier build only when both are signed with the same release key.")"
-          gh release create "$tag" "$apk" \
-            ${prerelease_flag:+$prerelease_flag} \
-            --title "$title" \
-            --notes "$notes" \
-            --target "$GITHUB_SHA"
-          release_url="$(gh release view "$tag" --json url --jq .url)"
-          echo "Published [${tag}](${release_url})" >> "$GITHUB_STEP_SUMMARY"
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          NATIVE_KEY: ${{ needs.plan.outputs.key }}
+        run: node scripts/clean-artifacts.mjs tmp-apk-
+
+  passed:
+    name: APK passed
+    # The native build is not listed, because it is skipped when nothing native changed. The APK cannot be built without it.
+    needs: [plan, build-android-apk, smoke-test-android-apk]
+    # Skipped only for a pull request from a fork, like the jobs above. Nothing is released from there.
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require every job
+        id: check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-passed.mjs plan build-android-apk smoke-test-android-apk

@@ -84,17 +84,45 @@ bun run e2e -- --device emulator-5554 --device <simulator UDID>         # on bot
 bun run e2e -- --device emulator-5554 --times 3 drawer group-chat       # some journeys, three times each
 ```
 
+Add `--record <folder>` for a video of each journey, and `--retries 1` to run a failed journey once more.
+
 Every journey clears the demo app and gets a new demo server, so the order does not matter. The script starts the server itself, so stop `bun run demo:api` first, or set `DEMO_PORT_OFFSET` to run beside it. On Android the script then connects the ports. An iPhone app has to be built with the other port in `src/demo/demo-variant.demo.ts`.
 
 Results and screenshots are written to `/tmp/medeula-e2e` (`--out` changes it). Set `MAESTRO` if `maestro` is not on your path.
 
 | Folder | Holds |
 | --- | --- |
-| `e2e/journeys` | One file per journey. A new file is picked up by itself, for example for calculators or documents |
+| `e2e/journeys` | One file per journey. Add a new one to the lists in `mobile-tests.yml` too; a unit test checks that |
 | `e2e/two-phones` | Demo Doctor on Android and Rohan Iyer on iPhone writing to each other |
 | `e2e/shared` | Steps the journeys share: signing in, typing, opening a chat. `people.js` has each person's sample chats |
 
 On the empty chat Maestro is slow, because it waits for the moving background to come to rest.
+
+`offline.yaml` needs a connection that it can cut. An iPhone simulator has no airplane mode, so the demo server goes offline instead: `bun run demo:api --offline-switch` takes `POST /offline` and `POST /online` on port 7073. Both phones would share that switch, so the script runs this journey on one phone at a time.
+
+## Accessibility audit
+
+Two small test apps open the installed demo app from outside and check the sign-in screen, a chat, the drawer, the calculator list, a calculator and the group members. Android uses Google's Accessibility Test Framework, iPhone uses Apple's `performAccessibilityAudit`. Run these from `apps/frontend/mobile`, after `prebuild`:
+
+```bash
+./android/gradlew -p accessibility/android assembleDebug
+node scripts/accessibility.mjs --device emulator-5554 --tests accessibility/android/build/outputs/apk/debug/medeula-accessibility-debug.apk
+
+(cd accessibility/ios && xcodebuild build-for-testing -project AccessibilityAudit.xcodeproj -scheme AccessibilityAudit \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build ARCHS=arm64)
+node scripts/accessibility.mjs --device <simulator UDID> --tests accessibility/ios/build/Build/Products
+```
+
+- **Fails:** a missing label, and text with too little contrast.
+- **Only reported:** everything else, such as small touch areas. The app enlarges many of them with `hitSlop`, which these tools do not see.
+- **Exceptions:** `accessibility/exceptions.json` names one element each, with a reason.
+- **Limit:** Apple's audit does not notice low contrast in React Native text. Both apps use the same colours, so the Android audit, which checks light and dark mode, covers them. The iPhone audit checks labels in light mode.
+
+It clears the demo app, and on iPhone also the simulator's keychain.
+
+## Stress test
+
+`node scripts/stress-test.mjs --device emulator-5554` signs in to the demo app on Android and makes 2,000 random taps and swipes inside it. It fails if the app crashes, freezes, or does not open normally afterwards. It prints a seed, and `--seed <number>` repeats the same taps.
 
 ## Google sign-in
 
@@ -111,17 +139,38 @@ Credential Manager cannot renew from a timer: [Google's migration guide](https:/
 - **Android setup:** the Google Cloud project needs an Android OAuth client for `com.medeula.app` with the release certificate's SHA-1. `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` is the ID of the existing web client, not the Android one.
 - **iPhone:** uses the library for everything. Create an iOS OAuth client for the bundle ID `com.medeula.app`, set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, add the ID to the API's accepted client IDs, and run `prebuild:ios` again. Until then the app starts normally and sign-in says it is not set up. Apple also requires Sign in with Apple for an App Store release that offers Google sign-in.
 
+## Checks on a pull request
+
+`mobile-android-apk.yml` starts by itself on every pull request. It puts together the real Android app, signs it with the release key, checks it and runs the smoke test on an emulator. The run's summary page links to `android-smoke-test.mp4`. The signed APK is the artifact `medeula-android-apk`. A pull request from a fork cannot read the signing key, so it gets no APK.
+
+- **Native code** is built only when it may have changed, which makes a run take 15 to 20 minutes instead of about 5. Otherwise this commit's JavaScript goes into the cached native app. `scripts/native-key.sh` lists what counts as native: packages, app configuration, plugins, modules, images, fonts and the build scripts. To force a new build, raise the number at the top of `scripts/build-native.sh`. The cache never holds the release key or a signed app, and `main` cannot use a build from a pull request.
+- **Storage:** the APK, the video and logs of failures are kept for 3 days, and a newer run of the same pull request removes the APK and video of its earlier runs. Files that one job passes to the next are removed when the run ends, and so are native builds that were replaced. To repeat a failed run, use **Re-run all jobs**: **Re-run failed jobs** would look for those files.
+
+### Switched off: the mobile app tests
+
+The journeys, the accessibility audits and the stress test on Android and iPhone do not run by themselves, and nothing waits for them. You can run them on your computer as described above, or start **Mobile app tests** by hand under **Actions**. On GitHub, all journeys take about 8 minutes on Android and 25 to 40 minutes on an iPhone, and some still need a second try.
+
+To switch them on again:
+
+1. In `.github/workflows/mobile-tests.yml`, uncomment `pull_request`. Pull requests then test Android only, because GitHub's Macs are too slow.
+2. In `.github/workflows/deploy-production.yml`, uncomment the job `mobile-tests` and add it to `needs` and `run` of the job `gate`. Then nothing is deployed or released unless they pass, on the iPhone too.
+3. In `tests/release-gate.test.ts`, add `"mobile-tests"` to `pipelines`.
+
 ## Release workflow
 
-`.github/workflows/mobile-android-apk.yml` builds the real Android app and signs it with the release key. The version code is the workflow run number.
+`.github/workflows/deploy-production.yml` publishes the Android app, and also the website and API. It runs every test first and publishes only if [all of them passed for that commit](../../../README.md#github-actions-deployment).
 
-- **On a pull request:** add the `build-apk` label. The APK and screenshots are kept as workflow artifacts, and nothing is published.
-- **On `main`:** a change under `apps/frontend` or `packages/shared` also publishes a GitHub prerelease.
-- **Official release:** push a `mobile-v<version>` tag that matches `package.json`. To publish a prerelease by hand, run the workflow with `publish` checked.
+- **On `main`:** a change under `apps/frontend` or `packages/shared` publishes a GitHub prerelease.
+- **Official release:** push a `mobile-v<version>` tag that matches `package.json`.
+- **By hand:** run **Deploy production** on `main` with the target `android-release`. Running **Mobile Android APK** by hand only builds and tests an APK.
+
+After a release is out, `scripts/prune-releases.mjs` keeps the newest 3 Android releases and removes the older ones with their APKs. It also removes the tags of automatic builds, but never the tag of an official version. Without `--delete` it only lists what it would remove: `GH_REPO=<owner/name> node scripts/prune-releases.mjs`.
+
+The version code is the time of the run in minutes, so a later build always installs over an earlier one. The number in the release name is the run number of the workflow.
 
 Before the upload it checks the app ID, version code, signing key, processor type, and that the JavaScript has the release settings and no demo code.
 
-The APK is for 64-bit ARM phones (`arm64-v8a`). Old 32-bit phones cannot install it. GitHub's emulator has an x86_64 processor, so the workflow packages the same code a second time for it, checks that only the native libraries differ, and runs `scripts/smoke-test-apk.mjs` there on Android 15. The script goes as far as a phone without a Google account can: the sign-in screen, dark mode, Google's sign-in, and the message after leaving it. You can run it against any emulator that has no account; it reinstalls `com.medeula.app`.
+The APK is for 64-bit ARM phones (`arm64-v8a`). Old 32-bit phones cannot install it. GitHub's emulator has an x86_64 processor, so the workflow packages the same code a second time for it, checks that only the native libraries differ, and runs `scripts/smoke-test-apk.mjs` there on Android 15, recording the screen with `--record <folder>`. The script goes as far as a phone without a Google account can: the sign-in screen, dark mode, Google's sign-in, and the message after leaving it. You can run it against any emulator that has no account; it reinstalls `com.medeula.app`.
 
 The workflow uses the repository variables `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, the optional `ANDROID_KEY_ALIAS`, and the secrets `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`.
 

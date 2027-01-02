@@ -13,7 +13,7 @@ type HandlerDependencies = NonNullable<Parameters<typeof createHandlers>[0]>;
 type RunChat = HandlerDependencies["runChat"];
 
 const answerMs = 9000;
-// The local Functions host does not report a closed connection, so a stopped answer still runs to its end.
+// The host does not report a closed connection, so a stopped answer still runs to its end.
 const slowAnswerMs = 30_000;
 const replyDelayMs = 3000;
 const documentStepMs = 2500;

@@ -33,12 +33,7 @@ appId: com.medeula.app.demo
       TEXT: Hello from the night shift
 - assertVisible:
     id: group-message-mine
-- tapOn:
-    id: composer-input
-    waitToSettleTimeoutMs: 500
-- longPressOn:
-    id: composer-input
-- tapOn: "Paste"
+- runFlow: ../shared/paste.yaml
 - extendedWaitUntil:
     visible:
       id: composer-input
@@ -72,9 +67,28 @@ appId: com.medeula.app.demo
     id: group-members
 - tapOn:
     id: invite-members
-- assertVisible: "Link copied!"
+    waitToSettleTimeoutMs: 500
+# The button says so for 2.5 seconds, which a slow Android emulator misses. There the link is pasted instead. Each
+# tap makes a new code, so a link with another code than before comes from this button.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Link copied!"
 - takeScreenshot: invite-copied
 - runFlow: ../shared/close-members.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow: ../shared/paste.yaml
+      - assertVisible:
+          id: composer-input
+          text: "http://localhost:3201/join\\?code=.*"
+      - copyTextFrom:
+          id: composer-input
+      - assertTrue: ${!maestro.copiedText.includes(output.code)}
+      - eraseText: 100
 
 - runFlow: ../shared/open-drawer.yaml
 - tapOn:

@@ -3,12 +3,17 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+  # deploy-production.yml runs these tests on main before it deploys or releases anything.
+  workflow_call:
+    outputs:
+      passed:
+        value: ${{ jobs.passed.outputs.passed }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -116,4 +121,22 @@ jobs:
           path: tools/performance/.lighthouseci
           include-hidden-files: true
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 3
+
+  passed:
+    name: CI passed
+    needs: [verify, browser, performance]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require every job
+        id: check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-passed.mjs verify browser performance

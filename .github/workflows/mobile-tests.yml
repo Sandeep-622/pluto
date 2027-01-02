@@ -1,0 +1,442 @@
+name: Mobile app tests
+
+# Switched off for now: it runs only when started by hand. To switch it on again, remove the "#" below and the ones in
+# deploy-production.yml that say "mobile app tests", and change tests/release-gate.test.ts to match.
+#
+# Uses the demo app and the demo server only, so it needs no secrets and never reaches production.
+#
+# The phones start while the app is put together, because both take minutes. Native code is built only when it changed;
+# otherwise this commit's JavaScript goes into the cached native app (see scripts/build-native.sh in the app's folder).
+on:
+  # Uncomment to test every pull request again.
+  # pull_request:
+  workflow_dispatch:
+  # For deploy-production.yml, which can run these tests on main before it deploys or releases anything. There, and when
+  # started by hand, the iPhone is tested too.
+  workflow_call:
+    outputs:
+      passed:
+        value: ${{ jobs.passed.outputs.passed }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-tests-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  APP_VARIANT: demo
+  MAESTRO_VERSION: 2.14.0
+  MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  # GitHub's Macs can be slow to start Maestro's driver.
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
+
+jobs:
+  plan:
+    name: Look for native builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      android: ${{ steps.android.outputs.cache-hit }}
+      ios: ${{ steps.ios.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Work out the key
+        id: key
+        run: echo "key=$(apps/frontend/mobile/scripts/native-key.sh)" | tee -a "$GITHUB_OUTPUT"
+      - name: Look for the Android build
+        id: android
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-demo-${{ steps.key.outputs.key }}
+          lookup-only: true
+      - name: Look for the iPhone build
+        id: ios
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-ios-demo-${{ steps.key.outputs.key }}
+          lookup-only: true
+
+  native-android:
+    name: Build native Android code
+    needs: plan
+    if: needs.plan.outputs.android != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: apps/frontend/mobile/scripts/build-native.sh android-demo x86_64 native
+      - name: Save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-demo-${{ needs.plan.outputs.key }}
+
+  native-ios:
+    name: Build native iPhone code
+    needs: plan
+    if: needs.plan.outputs.ios != 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: apps/frontend/mobile/scripts/build-native.sh ios-demo native
+      - name: Save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-ios-demo-${{ needs.plan.outputs.key }}
+
+  android-app:
+    name: Put together the Android app
+    needs: [plan, native-android]
+    # The native build is skipped only when the cache has it. If it failed, nothing below runs and nothing counts as passed.
+    if: ${{ !cancelled() && (needs.plan.outputs.android == 'true' || needs.native-android.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Get the native build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-demo-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Add this commit's JavaScript
+        run: |
+          apps/frontend/mobile/scripts/bundle-js.sh android bundle
+          mkdir app
+          node apps/frontend/mobile/scripts/repack-android.mjs native bundle app/demo.apk
+          cp native/audit.apk app/
+      - name: Upload the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-android-app
+          path: app
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  ios-bundle:
+    name: Bundle the iPhone JavaScript
+    needs: [plan, native-ios]
+    if: ${{ !cancelled() && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Bundle
+        run: apps/frontend/mobile/scripts/bundle-js.sh ios bundle
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-ios-bundle
+          path: bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  android:
+    name: Android ${{ matrix.name }}
+    needs: [plan, native-android]
+    if: ${{ !cancelled() && (needs.plan.outputs.android == 'true' || needs.native-android.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # Balanced by measured time. tests/release-gate.test.ts checks that every journey is in a group.
+        include:
+          - { name: accessibility and stress }
+          - { name: journeys 1, journeys: group-create }
+          - { name: journeys 2, journeys: offline group-join }
+          - { name: journeys 3, journeys: new-case old-chats }
+          - { name: journeys 4, journeys: drawer group-chat }
+          - { name: journeys 5, journeys: clear-history sign-in }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Start the emulator and install tools
+        run: |
+          apps/frontend/mobile/scripts/start-ci-emulator.sh &
+          emulator=$!
+          apps/frontend/mobile/scripts/install-ci-test-tools.sh
+          wait "$emulator"
+      - name: Install the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apps/frontend/mobile/scripts/wait-for-artifact.sh tmp-tests-android-app app
+          adb install app/demo.apk
+      - name: Journeys
+        id: journeys
+        if: matrix.journeys
+        working-directory: apps/frontend/mobile
+        run: node e2e/run.mjs --device localhost:5557 --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ matrix.journeys }}
+      - name: Accessibility audit
+        if: ${{ !matrix.journeys }}
+        working-directory: apps/frontend/mobile
+        run: node scripts/accessibility.mjs --device localhost:5557 --tests "$GITHUB_WORKSPACE/app/audit.apk" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - name: Stress test
+        if: ${{ !cancelled() && !matrix.journeys }}
+        working-directory: apps/frontend/mobile
+        run: node scripts/stress-test.mjs --device localhost:5557 --record "$RUNNER_TEMP/recording"
+      - name: Save the phone's log
+        if: failure() || cancelled()
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/logs/emulator.txt"
+          timeout 60 adb logcat -d > "$RUNNER_TEMP/logs/logcat.txt"
+      - &upload-recordings
+        name: Upload recordings
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tmp-tests-recording-${{ github.job }}-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/recording
+          if-no-files-found: warn
+          retention-days: 1
+          compression-level: 0
+      - &upload-logs
+        name: Upload logs
+        if: failure() || cancelled() || steps.journeys.outputs.retried
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-test-logs-${{ github.job }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/logs/**/*.txt
+            ${{ runner.temp }}/logs/**/*.log
+            ${{ runner.temp }}/logs/**/*.json
+            !${{ runner.temp }}/logs/**/device-simulator.log
+          if-no-files-found: ignore
+          retention-days: 3
+
+  ios:
+    name: iPhone ${{ matrix.name }}
+    needs: [plan, native-ios]
+    # GitHub's Macs need five to ten minutes for one journey, and at most 5 run at a time. That does not fit into the 10
+    # minutes of a pull request, so there only Android runs the tests. Before a deployment or a release the iPhone must pass.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: accessibility and journeys, audit: true, journeys: old-chats }
+          - { name: journeys 1, journeys: group-join drawer }
+          - { name: journeys 2, journeys: offline group-chat }
+          - { name: journeys 3, journeys: new-case clear-history }
+          - { name: journeys 4, journeys: sign-in group-create }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Before the simulator starts, not meanwhile: both wait for the disk, and together they take twice as long.
+      - name: Install tools
+        run: apps/frontend/mobile/scripts/install-ci-test-tools.sh
+      - name: Get the native build
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-ios-demo-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Start the simulator
+        run: |
+          id="$(xcrun simctl create medeula-ci "iPhone 17")"
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl boot "$id"
+      - name: Add this commit's JavaScript
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apps/frontend/mobile/scripts/wait-for-artifact.sh tmp-tests-ios-bundle bundle
+          apps/frontend/mobile/scripts/repack-ios.sh native bundle
+      - name: Install the app
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR" | tail -n 1
+          # These Macs draw the moving background of an empty chat very slowly, so animations are off, as on Android.
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
+          # Apple's introduction to the keyboard would cover the app.
+          xcrun simctl spawn "$SIMULATOR" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl install "$SIMULATOR" native/MedeulaDemo.app
+      - name: Accessibility audit
+        if: matrix.audit
+        working-directory: apps/frontend/mobile
+        run: node scripts/accessibility.mjs --device "$SIMULATOR" --tests "$GITHUB_WORKSPACE/native/audit" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+      - name: Journeys
+        id: journeys
+        if: ${{ !cancelled() && matrix.journeys }}
+        working-directory: apps/frontend/mobile
+        run: node e2e/run.mjs --device "$SIMULATOR" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ matrix.journeys }}
+      - *upload-recordings
+      - *upload-logs
+
+  videos:
+    name: Videos and summary
+    needs: [android, ios]
+    if: always() && (needs.android.result != 'skipped' || needs.ios.result != 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      # A video that cannot be made is no reason to hold back an app that passed its tests.
+      - name: Download recordings
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tmp-tests-recording-*
+          path: ${{ runner.temp }}/recordings
+      - name: Join recordings
+        continue-on-error: true
+        run: |
+          apps/frontend/mobile/scripts/install-ci-ffmpeg.sh
+          node apps/frontend/mobile/scripts/join-videos.mjs "$RUNNER_TEMP/recordings" --out "$RUNNER_TEMP/videos"
+      # Without an archive the artifact is the video itself, which opens in the browser.
+      - name: Upload Android video
+        id: android
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/videos/android-tests.mp4
+          archive: false
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Upload iPhone video
+        id: ios
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/videos/ios-tests.mp4
+          archive: false
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Write the summary
+        continue-on-error: true
+        env:
+          ANDROID_VIDEO: ${{ steps.android.outputs.artifact-url }}
+          IOS_VIDEO: ${{ steps.ios.outputs.artifact-url }}
+        run: |
+          {
+            if [ -n "$ANDROID_VIDEO" ]; then echo "- [Android video]($ANDROID_VIDEO)"; fi
+            if [ -n "$IOS_VIDEO" ]; then echo "- [iPhone video]($IOS_VIDEO)"; fi
+            echo
+            cat "$RUNNER_TEMP/videos/summary.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    name: Remove temporary files
+    needs: [plan, android-app, ios-bundle, android, ios, videos]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove artifacts and native builds that are no longer needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          NATIVE_KEY: ${{ needs.plan.outputs.key }}
+        run: node scripts/clean-artifacts.mjs tmp-tests-
+
+  passed:
+    name: Mobile app tests passed
+    # The native builds are not listed, because they are skipped when nothing native changed. The tests cannot run without them.
+    needs: [plan, android-app, ios-bundle, android, ios]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require every job
+        id: check
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-passed.mjs plan android-app ios-bundle android ${{ github.event_name == 'pull_request' && '--skipped ios' || 'ios' }}

@@ -10,6 +10,7 @@
       "@azure/functions": ["./apps/api/node_modules/@azure/functions"],
       "@azure/data-tables": ["./apps/api/node_modules/@azure/data-tables"],
       "@azure/storage-blob": ["./apps/api/node_modules/@azure/storage-blob"],
+      "@azure/storage-queue": ["./apps/api/node_modules/@azure/storage-queue"],
       "google-auth-library": ["./apps/api/node_modules/google-auth-library"]
     }
   },
