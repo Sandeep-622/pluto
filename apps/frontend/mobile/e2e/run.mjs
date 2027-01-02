@@ -90,7 +90,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-// GitHub's emulators sometimes drop their connection to adb, which ends the journey. That says nothing about the app.
+// An emulator can lose its connection to adb, which ends the journey. That says nothing about the app.
 const maxLost = 2;
 
 // Resolves to each phone with the try on which it passed, or 0 if it never did. A try during which the connection to the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Creates and starts an Android 15 emulator on a GitHub runner and waits until it can be used. It keeps running for the
-# steps that follow. Needs ANDROID_HOME and RUNNER_TEMP.
+# steps that follow, as the only device and with the name localhost:5557. Needs ANDROID_HOME and RUNNER_TEMP.
 set -euo pipefail
 
 if [ ! -e /dev/kvm ]; then
@@ -45,6 +45,22 @@ adb shell settings put global hide_error_dialogs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
-# Maestro follows the phone's log over the emulator's debug connection, and most of that log is its own. Under that load the
-# connection breaks now and then, which ends a journey.
-adb shell setprop log.tag.Maestro S
+
+# The emulator's own connection to adb breaks under the load of a journey, and once it has broken it keeps breaking. From
+# here on adb uses the emulator's network instead. Maestro cannot list devices while the old connection is there as
+# "offline", so the new adb server does not look for emulators.
+adb emu redir add tcp:5557:5557
+adb tcpip 5557
+sleep 2
+adb kill-server
+ADB_LOCAL_TRANSPORT_MAX_PORT=5553 adb start-server
+for _ in $(seq 1 15); do
+  adb connect localhost:5557 || true
+  if [ "$(adb -s localhost:5557 get-state 2> /dev/null)" = "device" ]; then
+    echo "The emulator is ready as localhost:5557."
+    exit 0
+  fi
+  sleep 2
+done
+echo "::error::adb did not reach the emulator over its network."
+exit 1

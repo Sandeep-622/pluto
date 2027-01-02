@@ -231,15 +231,15 @@ jobs:
         id: journeys
         if: matrix.journeys
         working-directory: apps/frontend/mobile
-        run: node e2e/run.mjs --device emulator-5554 --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ matrix.journeys }}
+        run: node e2e/run.mjs --device localhost:5557 --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ matrix.journeys }}
       - name: Accessibility audit
         if: ${{ !matrix.journeys }}
         working-directory: apps/frontend/mobile
-        run: node scripts/accessibility.mjs --device emulator-5554 --tests "$GITHUB_WORKSPACE/app/audit.apk" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+        run: node scripts/accessibility.mjs --device localhost:5557 --tests "$GITHUB_WORKSPACE/app/audit.apk" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - name: Stress test
         if: ${{ !cancelled() && !matrix.journeys }}
         working-directory: apps/frontend/mobile
-        run: node scripts/stress-test.mjs --device emulator-5554 --record "$RUNNER_TEMP/recording"
+        run: node scripts/stress-test.mjs --device localhost:5557 --record "$RUNNER_TEMP/recording"
       - name: Save the phone's log
         if: failure() || cancelled()
         run: |
