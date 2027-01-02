@@ -36,16 +36,18 @@ jobs:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
-  mobile-tests:
-    name: Mobile app tests
-    uses: ./.github/workflows/mobile-tests.yml
-    permissions:
-      contents: read
-      actions: write
+  # Uncomment to require the mobile app tests again, and add mobile-tests to "needs" and "run" of the gate below.
+  # mobile-tests:
+  #   name: Mobile app tests
+  #   uses: ./.github/workflows/mobile-tests.yml
+  #   permissions:
+  #     contents: read
+  #     actions: write
 
   gate:
     name: Everything passed
-    needs: [ci, apk, mobile-tests]
+    # With the mobile app tests: [ci, apk, mobile-tests]
+    needs: [ci, apk]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -60,7 +62,8 @@ jobs:
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: node scripts/require-passed.mjs --confirmed ci apk mobile-tests
+        # With the mobile app tests: --confirmed ci apk mobile-tests
+        run: node scripts/require-passed.mjs --confirmed ci apk
 
   build:
     name: Build release

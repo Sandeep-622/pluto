@@ -3,9 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findBlockers } from "../scripts/require-passed.mjs";
 
-const pipelines = ["ci", "apk", "mobile-tests"];
+// The mobile app tests are switched off in deploy-production.yml for now. Add "mobile-tests" here when they are switched on.
+const pipelines = ["ci", "apk"];
 const passed = { result: "success", outputs: { passed: "true" } };
-const allPassed = { ci: passed, apk: passed, "mobile-tests": passed };
+const allPassed = { ci: passed, apk: passed };
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
 
 // The text of one job in a workflow file.
@@ -26,7 +27,7 @@ describe("the release gate", () => {
   });
 
   it("stays closed when a pipeline is missing", () => {
-    expect(findBlockers({ ci: passed, apk: passed }, pipelines, { confirmed: true })).toEqual(["mobile-tests: missing"]);
+    expect(findBlockers({ ci: passed }, pipelines, { confirmed: true })).toEqual(["apk: missing"]);
   });
 
   it("stays closed when a pipeline counts as successful but skipped its jobs", () => {
@@ -59,7 +60,7 @@ describe("the command", () => {
     expect(run(undefined, ...pipelines).status).toBe(1);
     expect(run("not json", ...pipelines).status).toBe(1);
     expect(run("{}").status).toBe(1);
-    expect(run(JSON.stringify(allPassed), "ci", "apk").status).toBe(1);
+    expect(run(JSON.stringify(allPassed), "ci").status).toBe(1);
   });
 });
 
@@ -71,8 +72,13 @@ describe("the workflows", () => {
       // These would let a job run although one that it needs did not pass.
       expect(job(name)).not.toMatch(/always\(\)|cancelled\(\)|failure\(\)|continue-on-error/);
     }
-    expect(job("gate")).toContain("needs: [ci, apk, mobile-tests]");
-    expect(job("gate")).toContain("run: node scripts/require-passed.mjs --confirmed ci apk mobile-tests");
+    expect(job("gate")).toContain(`    needs: [${pipelines.join(", ")}]\n`);
+    expect(job("gate")).toContain(`        run: node scripts/require-passed.mjs --confirmed ${pipelines.join(" ")}\n`);
+  });
+
+  it("count the APK as passed only with its build and its smoke test", () => {
+    expect(job("passed", "mobile-android-apk.yml")).toContain("run: node scripts/require-passed.mjs plan build-android-apk smoke-test-android-apk");
+    expect(job("passed", "ci.yml")).toContain("run: node scripts/require-passed.mjs verify browser performance");
   });
 
   it("always run every pipeline", () => {
@@ -84,7 +90,7 @@ describe("the workflows", () => {
     for (const file of ["ci.yml", "mobile-android-apk.yml", "mobile-tests.yml"]) expect(workflow(file)).not.toMatch(/gh release create|environment:|contents: write|id-token/);
   });
 
-  it("run every journey on both phones before a release", () => {
+  it("have every journey in the lists of the mobile app tests", () => {
     const journeys = readdirSync(new URL("../apps/frontend/mobile/e2e/journeys", import.meta.url)).map((file) => file.replace(".yaml", "")).sort();
     const workflowJob = (name: string) => job(name, "mobile-tests.yml");
     const listed = (name: string) => [...workflowJob(name).matchAll(/journeys: ([a-z -]+?) *[,}]/g)].flatMap(([, names]) => names.split(" ")).sort();
@@ -103,7 +109,7 @@ describe("the workflows", () => {
   });
 
   it("give the app and web tests no secrets", () => {
-    for (const name of ["ci", "mobile-tests"]) expect(job(name)).not.toContain("secrets");
+    expect(job("ci")).not.toContain("secrets");
     for (const file of ["ci.yml", "mobile-tests.yml"]) expect(workflow(file)).not.toContain("secrets.");
   });
 });

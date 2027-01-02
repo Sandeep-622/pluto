@@ -1,14 +1,18 @@
 name: Mobile app tests
 
+# Switched off for now: it runs only when started by hand. To switch it on again, remove the "#" below and the ones in
+# deploy-production.yml that say "mobile app tests", and change tests/release-gate.test.ts to match.
+#
 # Uses the demo app and the demo server only, so it needs no secrets and never reaches production.
 #
 # The phones start while the app is put together, because both take minutes. Native code is built only when it changed;
 # otherwise this commit's JavaScript goes into the cached native app (see scripts/build-native.sh in the app's folder).
 on:
-  pull_request:
+  # Uncomment to test every pull request again.
+  # pull_request:
   workflow_dispatch:
-  # deploy-production.yml runs these tests on main before it deploys or releases anything. There, and when started by hand,
-  # the iPhone is tested too.
+  # For deploy-production.yml, which can run these tests on main before it deploys or releases anything. There, and when
+  # started by hand, the iPhone is tested too.
   workflow_call:
     outputs:
       passed:

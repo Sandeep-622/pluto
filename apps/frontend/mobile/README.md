@@ -141,25 +141,20 @@ Credential Manager cannot renew from a timer: [Google's migration guide](https:/
 
 ## Checks on a pull request
 
-Two workflows start by themselves on every pull request. Each ends with links to its videos on the run's summary page. They are built to finish within 10 minutes, as long as nothing native changed.
+`mobile-android-apk.yml` starts by itself on every pull request. It puts together the real Android app, signs it with the release key, checks it and runs the smoke test on an emulator. The run's summary page links to `android-smoke-test.mp4`. The signed APK is the artifact `medeula-android-apk`. A pull request from a fork cannot read the signing key, so it gets no APK.
 
-| Workflow | Does | Videos |
-| --- | --- | --- |
-| `mobile-android-apk.yml` | Puts together the real Android app, signs it with the release key and runs the smoke test | `android-smoke-test.mp4` |
-| `mobile-tests.yml` | Tests the demo app, as below | `android-tests.mp4`, and `ios-tests.mp4` when the iPhone is tested |
+- **Native code** is built only when it may have changed, which makes a run take 15 to 20 minutes instead of about 5. Otherwise this commit's JavaScript goes into the cached native app. `scripts/native-key.sh` lists what counts as native: packages, app configuration, plugins, modules, images, fonts and the build scripts. To force a new build, raise the number at the top of `scripts/build-native.sh`. The cache never holds the release key or a signed app, and `main` cannot use a build from a pull request.
+- **Storage:** the APK, the video and logs of failures are kept for 3 days, and a newer run of the same pull request removes the APK and video of its earlier runs. Files that one job passes to the next are removed when the run ends, and so are native builds that were replaced. To repeat a failed run, use **Re-run all jobs**: **Re-run failed jobs** would look for those files.
 
-| Test | Android | iPhone |
-| --- | --- | --- |
-| All journeys except `two-phones` | Every time | Before a deployment or release |
-| Accessibility audit | Every time, light and dark mode | Before a deployment or release, light mode |
-| Stress test | Every time | Not available |
+### Switched off: the mobile app tests
 
-GitHub's Macs need five to ten minutes for one journey, so a pull request only checks that the iPhone app builds. The iPhone tests run on `main`, and nothing is deployed or released unless they pass. To run them before merging, start **Mobile app tests** by hand on your branch. `two-phones` runs only on your computer, because one GitHub runner cannot hold both phones.
+The journeys, the accessibility audits and the stress test on Android and iPhone do not run by themselves, and nothing waits for them. You can run them on your computer as described above, or start **Mobile app tests** by hand under **Actions**. On GitHub, all journeys take about 8 minutes on Android and 25 to 40 minutes on an iPhone, and some still need a second try.
 
-- **Retries:** a journey that fails, or an audit that gets stuck, is tried once more. The summary says so when it passed only then. An accessibility finding is never retried.
-- **Native code** is built only when it may have changed, which takes about 20 minutes. Otherwise this commit's JavaScript goes into the cached native app. `scripts/native-key.sh` lists what counts as native: packages, app configuration, plugins, modules, images, fonts and the build scripts. To force a new build, raise the number at the top of `scripts/build-native.sh`. The cache never holds the release key or a signed app, and `main` cannot use a build from a pull request.
-- **APK:** the signed APK is the artifact `medeula-android-apk`. A pull request from a fork cannot read the signing key, so it gets none.
-- **Storage:** the APK, videos and logs of failures are kept for 3 days, and a newer run of the same pull request removes the APK and videos of its earlier runs. Files that one job passes to the next are removed when the run ends, and so are native builds that were replaced. To repeat a failed run, use **Re-run all jobs**: **Re-run failed jobs** would look for those files.
+To switch them on again:
+
+1. In `.github/workflows/mobile-tests.yml`, uncomment `pull_request`. Pull requests then test Android only, because GitHub's Macs are too slow.
+2. In `.github/workflows/deploy-production.yml`, uncomment the job `mobile-tests` and add it to `needs` and `run` of the job `gate`. Then nothing is deployed or released unless they pass, on the iPhone too.
+3. In `tests/release-gate.test.ts`, add `"mobile-tests"` to `pipelines`.
 
 ## Release workflow
 

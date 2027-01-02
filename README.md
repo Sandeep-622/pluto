@@ -142,17 +142,18 @@ Web research uses a separate bounded Responses call only when requested. It requ
 
 `.github\workflows\deploy-production.yml` is the only workflow that deploys the website and API or releases the Android app. It runs when `main` changes, for a `mobile-v*` tag, or through **Actions > Deploy production > Run workflow** with `main` selected and a target. The Android release is described in the [mobile README](apps/frontend/mobile/README.md#release-workflow); the rest of this section is about the website and API.
 
-**Nothing is published unless every test passed for exactly that commit.** The workflow calls the same three workflows that run on pull requests, so their results belong to this run and this commit:
+**Nothing is published unless every test passed for exactly that commit.** The workflow calls the same two workflows that run on pull requests, so their results belong to this run and this commit:
 
 | Job | Runs |
 | --- | --- |
 | **CI** | `ci.yml`: lint, typecheck, unit, build, host, conformance, browser and performance tests |
 | **APK** | `mobile-android-apk.yml`: the signed Android build and its smoke test |
-| **Mobile app tests** | `mobile-tests.yml`: journeys, accessibility and stress tests on Android and iPhone. A pull request runs them on Android only |
 
-The **Everything passed** job then checks the three results with `scripts/require-passed.mjs`. Failed, cancelled, skipped, missing or unfinished all count as not passed, and publishing needs this job. Running the workflow by hand or for a tag, or repeating only the publishing job, goes through the same check. After a random failure use **Re-run all jobs**.
+The **Everything passed** job then checks both results with `scripts/require-passed.mjs`. Failed, cancelled, skipped, missing or unfinished all count as not passed, and publishing needs this job. Running the workflow by hand or for a tag, or repeating only the publishing job, goes through the same check. After a random failure use **Re-run all jobs**.
 
-Merging is not blocked by this. To block the merge button too, an administrator can require the checks **CI passed**, **APK passed** and **Mobile app tests passed** in the ruleset of `main`.
+The larger **Mobile app tests** are switched off for now and are not part of this check. The mobile README says [how to switch them on](apps/frontend/mobile/README.md#switched-off-the-mobile-app-tests).
+
+Merging is not blocked by this. To block the merge button too, an administrator can require the checks **CI passed** and **APK passed** in the ruleset of `main`.
 
 The **Build release** job builds with Node 24 on Ubuntu, creates the static export and an independent API ZIP with Linux-installed production dependencies, and keeps the release artifact for 3 days, so approve a deployment within that time. Normal compiler/build failures still stop the release. It never packages `.env`, local settings, test fixtures, development tools, or the root Next.js server into the API.
 
