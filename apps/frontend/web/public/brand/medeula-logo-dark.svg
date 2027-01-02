@@ -1,0 +1,320 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" width="622" height="454" viewBox="-63 -2 622 454" role="img" aria-labelledby="title description">
+  <title id="title">Medeula logo - dark theme</title>
+  <desc id="description">Seven polished metallic-grey hexagons with silver reflections and a blue tint, forming the Medeula symbol for dark backgrounds.</desc>
+  <defs>
+    <linearGradient id="shell-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#d3d9e1" stop-opacity="1" />
+      <stop offset="0.22" stop-color="#8a94a3" stop-opacity="1" />
+      <stop offset="0.47" stop-color="#3c4655" stop-opacity="1" />
+      <stop offset="0.85" stop-color="#a8b7c9" stop-opacity="1" />
+      <stop offset="1" stop-color="#59697c" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="housing-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#fafbfd" stop-opacity="1" />
+      <stop offset="0.12" stop-color="#b4becb" stop-opacity="1" />
+      <stop offset="0.29" stop-color="#626d7c" stop-opacity="1" />
+      <stop offset="0.51" stop-color="#343e4c" stop-opacity="1" />
+      <stop offset="0.76" stop-color="#a6b5c8" stop-opacity="1" />
+      <stop offset="1" stop-color="#5a6a80" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="perimeter" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#f4f6f9" stop-opacity="1" />
+      <stop offset="0.22" stop-color="#a5afbe" stop-opacity="1" />
+      <stop offset="0.65" stop-color="#394555" stop-opacity="1" />
+      <stop offset="1" stop-color="#b9c5d6" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="perimeter-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.8" />
+      <stop offset="0.12" stop-color="#d8e1ed" stop-opacity="0.5" />
+      <stop offset="0.3" stop-color="#8291a4" stop-opacity="0" />
+      <stop offset="0.65" stop-color="#526378" stop-opacity="0" />
+      <stop offset="0.83" stop-color="#d0deef" stop-opacity="0.25" />
+      <stop offset="1" stop-color="#788ba4" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="navy" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#dae5f2" />
+      <stop offset=".20" stop-color="#9db5d2" />
+      <stop offset=".37" stop-color="#e4eefb" />
+      <stop offset=".44" stop-color="#f9fbfe" />
+      <stop offset=".52" stop-color="#aec5e0" />
+      <stop offset=".78" stop-color="#768da9" />
+      <stop offset="1" stop-color="#9ab3d2" />
+    </linearGradient>
+    <linearGradient id="navy-center" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#dae5f2" />
+      <stop offset=".20" stop-color="#9db5d2" />
+      <stop offset=".37" stop-color="#e4eefb" />
+      <stop offset=".44" stop-color="#f9fbfe" />
+      <stop offset=".52" stop-color="#aec5e0" />
+      <stop offset=".78" stop-color="#768da9" />
+      <stop offset="1" stop-color="#9ab3d2" />
+    </linearGradient>
+    <linearGradient id="face-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
+      <stop offset="0" stop-color="#f5f8fd" stop-opacity="1" />
+      <stop offset="0.22" stop-color="#d4dce8" stop-opacity="1" />
+      <stop offset="0.5" stop-color="#74879e" stop-opacity="1" />
+      <stop offset="0.78" stop-color="#4b5d76" stop-opacity="1" />
+      <stop offset="1" stop-color="#b5c6db" stop-opacity="1" />
+    </linearGradient>
+    <linearGradient id="connector" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5f6b7d" stop-opacity="1" />
+      <stop offset="0.25" stop-color="#eef3fa" stop-opacity="1" />
+      <stop offset="0.37" stop-color="#b0bdcf" stop-opacity="1" />
+      <stop offset="0.63" stop-color="#4f5f75" stop-opacity="1" />
+      <stop offset="0.83" stop-color="#9fb9da" stop-opacity="1" />
+      <stop offset="1" stop-color="#637790" stop-opacity="1" />
+    </linearGradient>
+    <radialGradient id="cobalt" cx=".5" cy=".5" r=".5" gradientTransform="matrix(.769230769 0 0 1.111111111 -.294615385 -.225555556)">
+      <stop offset="0" stop-color="#d8e8f9" />
+      <stop offset="0.17" stop-color="#9eb7d4" />
+      <stop offset="0.43" stop-color="#687d98" />
+      <stop offset="0.74" stop-color="#344356" />
+      <stop offset="1" stop-color="#273442" />
+    </radialGradient>
+    <linearGradient id="glint-left" x1="0" y1="18" x2="0" y2="93" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b5bfcd" stop-opacity="0" />
+      <stop offset="0.23" stop-color="#ffffff" stop-opacity=".9" />
+      <stop offset="0.56" stop-color="#d7e5f6" stop-opacity="0.54" />
+      <stop offset="0.83" stop-color="#a9bdd7" stop-opacity="0.3" />
+      <stop offset="1" stop-color="#53657e" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="glint-top" x1="29" y1="2" x2="78" y2="13" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#b6c0cd" stop-opacity="0" />
+      <stop offset="0.42" stop-color="#ffffff" stop-opacity=".78" />
+      <stop offset="0.76" stop-color="#d0dded" stop-opacity="0.13" />
+      <stop offset="1" stop-color="#63758e" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="glint-right" x1="95" y1="27" x2="97" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#d9e4f2" stop-opacity="0" />
+      <stop offset="0.4" stop-color="#d4e6fc" stop-opacity="0.36" />
+      <stop offset="1" stop-color="#7891b0" stop-opacity="0" />
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.2" flood-color="#080b14" flood-opacity=".12" />
+    </filter>
+    <filter id="inset" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+      <feOffset in="SourceAlpha" dx=".45" dy=".8" result="offset" />
+      <feGaussianBlur in="offset" stdDeviation=".7" result="blur" />
+      <feComposite in="SourceAlpha" in2="blur" operator="out" result="edge" />
+      <feFlood flood-color="#00031a" flood-opacity=".26" result="shade" />
+      <feComposite in="shade" in2="edge" operator="in" result="inner" />
+      <feMerge>
+        <feMergeNode in="SourceGraphic" />
+        <feMergeNode in="inner" />
+      </feMerge>
+    </filter>
+    <linearGradient id="link-0" gradientUnits="userSpaceOnUse" x1="107.0" y1="142.5" x2="115.0" y2="142.5">
+      <stop offset="0" stop-color="#5f6b7d" />
+      <stop offset="0.25" stop-color="#eef3fa" />
+      <stop offset="0.37" stop-color="#b0bdcf" />
+      <stop offset="0.63" stop-color="#4f5f75" />
+      <stop offset="0.83" stop-color="#9fb9da" />
+      <stop offset="1" stop-color="#637790" />
+    </linearGradient>
+    <linearGradient id="link-1" gradientUnits="userSpaceOnUse" x1="362.0" y1="149.5" x2="370.0" y2="149.5">
+      <stop offset="0" stop-color="#5f6b7d" />
+      <stop offset="0.25" stop-color="#eef3fa" />
+      <stop offset="0.37" stop-color="#b0bdcf" />
+      <stop offset="0.63" stop-color="#4f5f75" />
+      <stop offset="0.83" stop-color="#9fb9da" />
+      <stop offset="1" stop-color="#637790" />
+    </linearGradient>
+    <linearGradient id="link-2" gradientUnits="userSpaceOnUse" x1="173.48594111455907" y1="104.3315456996908" x2="178.8032434554409" y2="98.3543979003092">
+      <stop offset="0" stop-color="#5f6b7d" />
+      <stop offset="0.25" stop-color="#eef3fa" />
+      <stop offset="0.37" stop-color="#b0bdcf" />
+      <stop offset="0.63" stop-color="#4f5f75" />
+      <stop offset="0.83" stop-color="#9fb9da" />
+      <stop offset="1" stop-color="#637790" />
+    </linearGradient>
+    <linearGradient id="link-3" gradientUnits="userSpaceOnUse" x1="302.1967565445591" y1="98.6684543003092" x2="307.51405888544093" y2="104.6456020996908">
+      <stop offset="0" stop-color="#5f6b7d" />
+      <stop offset="0.25" stop-color="#eef3fa" />
+      <stop offset="0.37" stop-color="#b0bdcf" />
+      <stop offset="0.63" stop-color="#4f5f75" />
+      <stop offset="0.83" stop-color="#9fb9da" />
+      <stop offset="1" stop-color="#637790" />
+    </linearGradient>
+  </defs>
+  <g id="symbol">
+    <g aria-label="Reflective connector">
+      <line x1="111" y1="111" x2="111" y2="174" stroke="#3d4b5e" stroke-width="12" />
+      <line x1="111" y1="111" x2="111" y2="174" stroke="url(#link-0)" stroke-width="8" />
+      <line x1="111" y1="111" x2="111" y2="174" stroke="#88a6cb" stroke-width="1" />
+    </g>
+    <g aria-label="Reflective connector">
+      <line x1="366" y1="118" x2="366" y2="181" stroke="#3d4b5e" stroke-width="12" />
+      <line x1="366" y1="118" x2="366" y2="181" stroke="url(#link-1)" stroke-width="8" />
+      <line x1="366" y1="118" x2="366" y2="181" stroke="#88a6cb" stroke-width="1" />
+    </g>
+    <g aria-label="Reflective connector">
+      <line x1="165.28918457" y1="91.6859436" x2="187" y2="111" stroke="#3d4b5e" stroke-width="12" />
+      <line x1="165.28918457" y1="91.6859436" x2="187" y2="111" stroke="url(#link-2)" stroke-width="8" />
+      <line x1="165.28918457" y1="91.6859436" x2="187" y2="111" stroke="#88a6cb" stroke-width="1" />
+    </g>
+    <g aria-label="Reflective connector">
+      <line x1="315.71081543" y1="92" x2="294" y2="111.3140564" stroke="#3d4b5e" stroke-width="12" />
+      <line x1="315.71081543" y1="92" x2="294" y2="111.3140564" stroke="url(#link-3)" stroke-width="8" />
+      <line x1="315.71081543" y1="92" x2="294" y2="111.3140564" stroke="#88a6cb" stroke-width="1" />
+    </g>
+    <g id="hexagon-1">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(55.0 0.0) scale(1.15 1.1451307148712295)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(54 -2) scale(1.15 1.1451307148712295)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(56.07 -0.3620000000000001) scale(1.11205 1.1153573162845776)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.49458207814396843" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(61.475 5.56) scale(1.0005 1.0077150290866819)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(71.825 17.026) scale(0.7935 0.7993012389801181)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="54" y="-2" width="115" height="126" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-2">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(25.504347826086956 113.00869565217391) scale(0.58 0.6270953914771018)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(25 112) scale(0.58 0.6270953914771018)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(26.044 112.897) scale(0.56086 0.6107909112986972)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.4945820781439684" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(28.77 116.14) scale(0.5046 0.5518439444998496)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(33.99 122.419) scale(0.40019999999999994 0.4377125832510171)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967865" />
+      </g>
+      <svg x="25" y="112" width="58" height="69" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-3">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(394.6695652173913 103.3391304347826) scale(0.77 0.7906854936015631)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(394 102) scale(0.77 0.7906854936015631)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(395.386 103.131) scale(0.7445900000000001 0.7701276707679225)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.4945820781439684" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(399.005 107.22) scale(0.6698999999999999 0.6958032343693756)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(405.935 115.137) scale(0.5313 0.5518984745338911)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="394" y="102" width="77" height="87" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-4">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(310.9826086956522 -0.034782608695652195) scale(1.13 1.1451307148712295)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043479" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(310 -2) scale(1.13 1.1451307148712295)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043479" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(312.034 -0.3620000000000001) scale(1.09271 1.1153573162845776)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.4945820781439684" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(317.345 5.56) scale(0.9831 1.0077150290866819)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(327.515 17.026) scale(0.7797 0.7993012389801181)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="310" y="-2" width="113" height="126" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-5">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(55.0 171.0) scale(1.15 1.1633073928850584)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(54 169) scale(1.15 1.1633073928850584)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(56.07 170.664) scale(1.11205 1.133061400670047)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.49458207814396843" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(61.475 176.68) scale(1.0005 1.0237105057388514)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(71.825 188.328) scale(0.7935 0.8119885602337708)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="54" y="169" width="115" height="128" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-6">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(310.9826086956522 170.96521739130435) scale(1.13 1.1633073928850584)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043479" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(310 169) scale(1.13 1.1633073928850584)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043479" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(312.034 170.664) scale(1.09271 1.133061400670047)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.4945820781439684" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(317.345 176.68) scale(0.9831 1.0237105057388514)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(327.515 188.328) scale(0.7797 0.8119885602337708)" fill="url(#navy)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="310" y="169" width="113" height="128" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+    <g id="hexagon-7">
+      <g aria-label="Shallow extrusion" filter="url(#shadow)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(183.0 82.0) scale(1.15 1.1451307148712295)" fill="#303a48" stroke="url(#shell-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Rounded black housing">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(182 80) scale(1.15 1.1451307148712295)" fill="#404b5a" stroke="url(#housing-edge)" stroke-width="0.5652173913043478" />
+      </g>
+      <g aria-label="Polished perimeter">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(184.07 81.638) scale(1.11205 1.1153573162845776)" fill="url(#perimeter)" stroke="url(#perimeter-edge)" stroke-width="0.49458207814396843" />
+      </g>
+      <g aria-label="Cobalt bevel reflection">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(189.475 87.56) scale(1.0005 1.0077150290866819)" fill="url(#cobalt)" />
+      </g>
+      <g aria-label="Navy inset" filter="url(#inset)">
+        <path d="M50 0 C57 0 61 3 68 7 L86 18 C96 24 100 31 100 44 L100 67 C100 79 96 86 86 92 L64 105 C54 111 47 112 37 106 L14 92 C4 86 0 80 0 67 L0 43 C0 31 4 24 14 18 L36 5 C42 1 46 0 50 0 Z" transform="translate(199.825 99.026) scale(0.7935 0.7993012389801181)" fill="url(#navy-center)" stroke="url(#face-edge)" stroke-width="0.7561436672967864" />
+      </g>
+      <svg x="182" y="80" width="115" height="126" viewBox="0 0 100 110" overflow="visible">
+        <path d="M22 15 C8 23 2.5 28 2.5 44 L2.5 66 C2.5 77 4.5 82 10 87" fill="none" stroke="url(#glint-left)" stroke-width="0.65" stroke-linecap="round" />
+        <path d="M30 10 L39 5.5 C46 1.7 52 1.8 58 4.2 L76 14" fill="none" stroke="url(#glint-top)" stroke-width="0.62" stroke-linecap="round" />
+        <path d="M93 28 C97 33 98 39 98 46 L98 66 C98 72 97 76 95 80" fill="none" stroke="url(#glint-right)" stroke-width="0.5" stroke-linecap="round" />
+      </svg>
+    </g>
+  </g>
+  <g id="wordmark" aria-label="medeula.">
+    <path d="M98.7233 419.5803 C89.3873 417.0694 79.4651 408.1442 75.5242 398.7122 C72.8757 392.3734 71.7996 382.9734 72.9235 375.9944 C75.9014 357.5032 88.8282 345.3524 106.7458 344.2025 C128.8125 342.7864 144.2645 356.6168 146.5520 379.8312 L147.2584 387.0000 L115.6292 387.0000 C79.3081 387.0000 81.7413 386.1605 87.0824 396.8489 C91.7711 406.2319 99.8141 411.0000 110.9529 411.0000 C118.3179 411.0000 126.1903 407.2084 129.8634 401.8920 C132.3938 398.2296 132.7316 398.0744 138.2500 398.0380 C142.4023 398.0105 144.0000 398.3716 144.0000 399.3372 C144.0000 401.7958 135.9696 411.9249 131.6812 414.8753 C123.3570 420.6025 109.7478 422.5453 98.7233 419.5803 Z M180.5000 419.3874 C164.5024 414.3009 154.9394 398.3047 156.2721 378.8609 C157.2434 364.6899 165.0279 352.6913 176.8446 347.1514 C181.7197 344.8658 183.8107 344.5000 192.0000 344.5000 C200.3725 344.5000 202.1743 344.8311 207.1816 347.2901 C210.3065 348.8246 214.2440 351.6528 215.9316 353.5749 L219.0000 357.0696 L219.0000 336.0348 L219.0000 315.0000 L224.5000 315.0000 L230.0000 315.0000 L230.0000 367.5000 L230.0000 420.0000 L224.5000 420.0000 L219.0000 420.0000 L219.0000 413.9652 L219.0000 407.9304 L215.9316 411.4251 C214.2440 413.3472 210.3552 416.1469 207.2898 417.6466 C202.8982 419.7952 199.9973 420.4374 193.6082 420.6753 C188.2014 420.8766 183.8342 420.4475 180.5000 419.3874 Z M272.7345 419.9681 C255.2186 415.5801 243.4352 397.5774 245.4172 378.2324 C246.3134 369.4847 249.3158 362.0589 254.1998 356.5104 C259.2621 350.7593 264.0332 347.6615 271.0281 345.5843 C281.9281 342.3473 294.2553 344.0844 303.4082 350.1470 C312.7658 356.3452 319.0000 368.7236 319.0000 381.1053 L319.0000 387.0000 L288.0000 387.0000 L257.0000 387.0000 L257.0000 389.3037 C257.0000 393.0358 261.8949 401.7678 265.7842 404.9737 C272.4400 410.4599 282.4266 412.3723 291.5000 409.8981 C294.1836 409.1663 297.2345 407.0291 300.7706 403.4037 C305.8810 398.1641 306.2076 398.0000 311.5206 398.0000 C314.5343 398.0000 317.0000 398.3619 317.0000 398.8042 C317.0000 400.3303 311.3140 408.5094 307.9118 411.8774 C306.0353 413.7349 302.0250 416.4109 299.0000 417.8240 C294.6893 419.8377 291.6619 420.4493 285.0000 420.6523 C280.3250 420.7948 274.8055 420.4869 272.7345 419.9681 Z M352.6980 419.6161 C343.8137 416.3069 336.6345 408.8432 333.8629 400.0345 C333.2304 398.0243 332.5418 385.3948 332.2664 370.7500 L331.7820 345.0000 L337.8910 345.0000 L344.0000 345.0000 L344.0000 370.2881 C344.0000 394.5281 344.0933 395.7606 346.2500 400.0247 C347.5673 402.6293 350.2990 405.7223 352.8400 407.4866 C356.7536 410.2039 357.9399 410.5000 364.9138 410.5000 C371.6827 410.5000 373.1677 410.1558 376.8153 407.7415 C379.1075 406.2243 382.2243 403.1084 383.7415 400.8173 L386.5000 396.6517 L386.7974 370.8258 L387.0947 345.0000 L393.0474 345.0000 L399.0000 345.0000 L399.0000 382.5000 L399.0000 420.0000 L393.0000 420.0000 L387.0000 420.0000 L387.0000 414.3333 L387.0000 408.6667 L383.2500 412.4313 C377.5143 418.1894 372.6412 420.2780 364.0000 420.6818 C359.1732 420.9073 355.1449 420.5275 352.6980 419.6161 Z M469.3242 419.6179 C452.3404 414.0741 441.7204 395.0284 444.8949 375.8066 C447.9483 357.3174 460.6156 345.2605 478.0850 344.2158 C488.5991 343.5870 495.2938 345.6604 501.8861 351.5875 L507.0000 356.1853 L507.0000 350.5927 L507.0000 345.0000 L513.0000 345.0000 L519.0000 345.0000 L519.0000 382.5000 L519.0000 420.0000 L513.0000 420.0000 L507.0000 420.0000 L507.0000 414.2971 L507.0000 408.5941 L503.2500 412.1910 C496.9910 418.1946 491.6760 420.3152 482.0000 420.6696 C476.7034 420.8636 471.9262 420.4672 469.3242 419.6179 Z M-53.0000 382.5000 L-53.0000 345.0000 L-47.5000 345.0000 L-42.0000 345.0000 L-42.0000 350.3162 L-42.0000 355.6323 L-37.1947 351.0006 C-31.3872 345.4030 -25.6245 343.4842 -16.9755 344.2685 C-9.7675 344.9221 -3.6231 348.2457 1.2723 354.1390 L4.7313 358.3032 L8.5320 354.0963 C10.6224 351.7825 14.3954 348.6767 16.9164 347.1947 C20.9317 344.8341 22.5635 344.5000 30.0784 344.5000 C37.8785 344.5000 39.1002 344.7741 43.5439 347.5214 C46.2318 349.1832 49.8974 352.4656 51.6898 354.8156 C57.3433 362.2277 58.0000 366.3768 58.0000 394.6815 L58.0000 420.0000 L52.5000 420.0000 L47.0000 420.0000 L46.9780 394.7500 C46.9585 372.3085 46.7501 369.0551 45.1041 365.5000 C41.6257 357.9870 35.5457 353.9807 27.6849 354.0220 C19.2282 354.0663 11.2091 359.9854 9.0440 367.7811 C8.4650 369.8659 8.0087 382.1553 8.0056 395.7500 L8.0000 420.0000 L2.5000 420.0000 L-3.0000 420.0000 L-3.0056 395.7500 C-3.0088 381.9147 -3.4617 369.8777 -4.0601 367.7227 C-5.3654 363.0225 -10.4282 357.1369 -14.7023 355.3510 C-21.5722 352.4806 -31.6896 354.6791 -36.7023 360.1317 C-41.5770 365.4343 -42.0000 368.2158 -42.0000 394.9679 L-42.0000 420.0000 L-47.5000 420.0000 L-53.0000 420.0000 L-53.0000 382.5000 Z M418.0000 367.5000 L418.0000 315.0000 L423.5000 315.0000 L429.0000 315.0000 L429.0000 367.5000 L429.0000 420.0000 L423.5000 420.0000 L418.0000 420.0000 L418.0000 367.5000 Z M202.1932 409.8240 C207.8398 408.1322 214.3140 402.0077 217.0311 395.7877 C218.8063 391.7236 219.3432 388.6487 219.3510 382.5000 C219.3674 369.5830 214.5681 361.1430 204.5000 356.3833 C195.1945 351.9841 183.0045 353.8545 175.6568 360.8090 C174.0930 362.2890 171.6221 365.7500 170.1660 368.5000 C167.8697 372.8365 167.5181 374.6943 167.5164 382.5000 C167.5147 390.0107 167.9037 392.2446 169.8672 396.0000 C173.8085 403.5380 178.7750 407.8699 185.9935 410.0657 C189.8684 411.2443 197.8498 411.1253 202.1932 409.8240 Z M491.0902 409.6289 C500.7462 406.1773 506.8996 397.1352 507.7581 385.1363 C508.9999 367.7807 499.4256 355.3094 484.0035 354.1939 C472.1922 353.3395 463.6547 358.2395 458.7709 368.6758 C456.3457 373.8585 455.7013 376.5972 455.6691 381.8588 C455.6131 391.0017 458.2373 398.2899 463.4689 403.5216 C465.7801 405.8327 469.6576 408.4253 472.0855 409.2829 C477.4927 411.1927 486.2683 411.3525 491.0902 409.6289 Z M134.9780 375.2500 C134.9442 372.5531 131.6236 365.8725 128.4455 362.1071 C121.8183 354.2554 108.4777 351.7016 98.4591 356.3669 C91.2999 359.7007 86.6200 365.6972 84.4595 374.3054 L83.7832 377.0000 L109.3916 377.0000 C133.1223 377.0000 134.9984 376.8717 134.9780 375.2500 Z M307.2942 376.2500 C308.1031 374.7782 305.9500 369.1514 302.7511 364.3778 C300.8357 361.5195 297.7188 358.5463 295.1647 357.1411 C289.9563 354.2757 280.3709 353.2707 274.1933 354.9423 C268.5904 356.4584 262.2834 362.2202 259.3528 368.5000 C255.1193 377.5719 253.5995 377.0000 281.9410 377.0000 C295.6585 377.0000 307.0675 376.6625 307.2942 376.2500 Z" fill="#edf3fc" fill-rule="evenodd" />
+    <rect x="537" y="405" width="14" height="15" fill="#7a9abd" />
+  </g>
+</svg>

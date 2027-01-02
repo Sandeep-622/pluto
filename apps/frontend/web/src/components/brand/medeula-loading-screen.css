@@ -20,5 +20,71 @@
 }
 
 html[data-theme="dark"] .medeula-loading-logo {
-  filter: drop-shadow(0 0 14px rgb(66 109 217 / 12%));
+  & [id$="-shell-edge"] stop:nth-child(1) { stop-color: #d3d9e1; stop-opacity: 1; }
+  & [id$="-shell-edge"] stop:nth-child(2) { stop-color: #8a94a3; stop-opacity: 1; }
+  & [id$="-shell-edge"] stop:nth-child(3) { stop-color: #3c4655; stop-opacity: 1; }
+  & [id$="-shell-edge"] stop:nth-child(4) { stop-color: #a8b7c9; stop-opacity: 1; }
+  & [id$="-shell-edge"] stop:nth-child(5) { stop-color: #59697c; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(1) { stop-color: #fafbfd; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(2) { stop-color: #b4becb; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(3) { stop-color: #626d7c; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(4) { stop-color: #343e4c; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(5) { stop-color: #a6b5c8; stop-opacity: 1; }
+  & [id$="-housing-edge"] stop:nth-child(6) { stop-color: #5a6a80; stop-opacity: 1; }
+  & [id$="-perimeter"] stop:nth-child(1) { stop-color: #f4f6f9; stop-opacity: 1; }
+  & [id$="-perimeter"] stop:nth-child(2) { stop-color: #a5afbe; stop-opacity: 1; }
+  & [id$="-perimeter"] stop:nth-child(3) { stop-color: #394555; stop-opacity: 1; }
+  & [id$="-perimeter"] stop:nth-child(4) { stop-color: #b9c5d6; stop-opacity: 1; }
+  & [id$="-perimeter-edge"] stop:nth-child(1) { stop-color: #ffffff; stop-opacity: 0.8; }
+  & [id$="-perimeter-edge"] stop:nth-child(2) { stop-color: #d8e1ed; stop-opacity: 0.5; }
+  & [id$="-perimeter-edge"] stop:nth-child(3) { stop-color: #8291a4; stop-opacity: 0; }
+  & [id$="-perimeter-edge"] stop:nth-child(4) { stop-color: #526378; stop-opacity: 0; }
+  & [id$="-perimeter-edge"] stop:nth-child(5) { stop-color: #d0deef; stop-opacity: 0.25; }
+  & [id$="-perimeter-edge"] stop:nth-child(6) { stop-color: #788ba4; stop-opacity: 0; }
+  & [id$="-navy"] stop:nth-child(1), & [id$="-navy-center"] stop:nth-child(1) { stop-color: rgb(218.000000, 229.000000, 242.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(2), & [id$="-navy-center"] stop:nth-child(2) { stop-color: rgb(157.000000, 181.000000, 210.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(3), & [id$="-navy-center"] stop:nth-child(3) { stop-color: rgb(228.000000, 238.000000, 251.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(4), & [id$="-navy-center"] stop:nth-child(4) { stop-color: rgb(249.000000, 251.000000, 254.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(5), & [id$="-navy-center"] stop:nth-child(5) { stop-color: rgb(174.000000, 197.000000, 224.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(6), & [id$="-navy-center"] stop:nth-child(6) { stop-color: rgb(163.230769, 186.230769, 213.423077); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(7), & [id$="-navy-center"] stop:nth-child(7) { stop-color: rgb(118.000000, 141.000000, 169.000000); stop-opacity: 1; }
+  & [id$="-navy"] stop:nth-child(8), & [id$="-navy-center"] stop:nth-child(8) { stop-color: rgb(154.000000, 179.000000, 210.000000); stop-opacity: 1; }
+  & [id$="-face-edge"] stop:nth-child(1) { stop-color: #f5f8fd; stop-opacity: 1; }
+  & [id$="-face-edge"] stop:nth-child(2) { stop-color: #d4dce8; stop-opacity: 1; }
+  & [id$="-face-edge"] stop:nth-child(3) { stop-color: #74879e; stop-opacity: 1; }
+  & [id$="-face-edge"] stop:nth-child(4) { stop-color: #4b5d76; stop-opacity: 1; }
+  & [id$="-face-edge"] stop:nth-child(5) { stop-color: #b5c6db; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(1), & [id*="-moving-link-"] stop:nth-child(1) { stop-color: #5f6b7d; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(2), & [id*="-moving-link-"] stop:nth-child(2) { stop-color: #eef3fa; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(3), & [id*="-moving-link-"] stop:nth-child(3) { stop-color: #b0bdcf; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(4), & [id*="-moving-link-"] stop:nth-child(4) { stop-color: #4f5f75; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(5), & [id*="-moving-link-"] stop:nth-child(5) { stop-color: #9fb9da; stop-opacity: 1; }
+  & [id$="-connector"] stop:nth-child(6), & [id*="-moving-link-"] stop:nth-child(6) { stop-color: #637790; stop-opacity: 1; }
+  & [id$="-cobalt"] stop:nth-child(1) { stop-color: #d8e8f9; stop-opacity: 1; }
+  & [id$="-cobalt"] stop:nth-child(2) { stop-color: #9eb7d4; stop-opacity: 1; }
+  & [id$="-cobalt"] stop:nth-child(3) { stop-color: #687d98; stop-opacity: 1; }
+  & [id$="-cobalt"] stop:nth-child(4) { stop-color: #344356; stop-opacity: 1; }
+  & [id$="-cobalt"] stop:nth-child(5) { stop-color: #273442; stop-opacity: 1; }
+  & [id$="-glint-left"] stop:nth-child(1) { stop-color: #b5bfcd; stop-opacity: 0; }
+  & [id$="-glint-left"] stop:nth-child(2) { stop-color: #ffffff; stop-opacity: .9; }
+  & [id$="-glint-left"] stop:nth-child(3) { stop-color: #d7e5f6; stop-opacity: 0.54; }
+  & [id$="-glint-left"] stop:nth-child(4) { stop-color: #a9bdd7; stop-opacity: 0.3; }
+  & [id$="-glint-left"] stop:nth-child(5) { stop-color: #53657e; stop-opacity: 0; }
+  & [id$="-glint-top"] stop:nth-child(1) { stop-color: #b6c0cd; stop-opacity: 0; }
+  & [id$="-glint-top"] stop:nth-child(2) { stop-color: #ffffff; stop-opacity: .78; }
+  & [id$="-glint-top"] stop:nth-child(3) { stop-color: #d0dded; stop-opacity: 0.13; }
+  & [id$="-glint-top"] stop:nth-child(4) { stop-color: #63758e; stop-opacity: 0; }
+  & [id$="-glint-right"] stop:nth-child(1) { stop-color: #d9e4f2; stop-opacity: 0; }
+  & [id$="-glint-right"] stop:nth-child(2) { stop-color: #d4e6fc; stop-opacity: 0.36; }
+  & [id$="-glint-right"] stop:nth-child(3) { stop-color: #7891b0; stop-opacity: 0; }
+  & [id$="-link-0"] stop:nth-child(1), & [id$="-link-1"] stop:nth-child(1), & [id$="-link-2"] stop:nth-child(1), & [id$="-link-3"] stop:nth-child(1) { stop-color: #5f6b7d; stop-opacity: 1; }
+  & [id$="-link-0"] stop:nth-child(2), & [id$="-link-1"] stop:nth-child(2), & [id$="-link-2"] stop:nth-child(2), & [id$="-link-3"] stop:nth-child(2) { stop-color: #eef3fa; stop-opacity: 1; }
+  & [id$="-link-0"] stop:nth-child(3), & [id$="-link-1"] stop:nth-child(3), & [id$="-link-2"] stop:nth-child(3), & [id$="-link-3"] stop:nth-child(3) { stop-color: #b0bdcf; stop-opacity: 1; }
+  & [id$="-link-0"] stop:nth-child(4), & [id$="-link-1"] stop:nth-child(4), & [id$="-link-2"] stop:nth-child(4), & [id$="-link-3"] stop:nth-child(4) { stop-color: #4f5f75; stop-opacity: 1; }
+  & [id$="-link-0"] stop:nth-child(5), & [id$="-link-1"] stop:nth-child(5), & [id$="-link-2"] stop:nth-child(5), & [id$="-link-3"] stop:nth-child(5) { stop-color: #9fb9da; stop-opacity: 1; }
+  & [id$="-link-0"] stop:nth-child(6), & [id$="-link-1"] stop:nth-child(6), & [id$="-link-2"] stop:nth-child(6), & [id$="-link-3"] stop:nth-child(6) { stop-color: #637790; stop-opacity: 1; }
+  & [aria-label="Shallow extrusion"] > path { fill: #303a48; }
+  & [aria-label="Rounded black housing"] > path { fill: #404b5a; }
+  & [aria-label="Reflective connector"] > line:first-child, & [data-connections] line:first-child { stroke: #3d4b5e; }
+  & [aria-label="Reflective connector"] > line:last-child, & [data-connections] line:last-child { stroke: #88a6cb; }
 }

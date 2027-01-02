@@ -2,6 +2,77 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="489" height="344" viewBox="4 -24 489 344" role="img" aria-labelledby="title description">
   <title id="title">Medeula symbol</title>
   <desc id="description">Seven dark navy hexagons with cobalt reflections forming the Medeula symbol.</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #shell-edge stop:nth-child(1) { stop-color: #d3d9e1; stop-opacity: 1; }
+      #shell-edge stop:nth-child(2) { stop-color: #8a94a3; stop-opacity: 1; }
+      #shell-edge stop:nth-child(3) { stop-color: #3c4655; stop-opacity: 1; }
+      #shell-edge stop:nth-child(4) { stop-color: #a8b7c9; stop-opacity: 1; }
+      #shell-edge stop:nth-child(5) { stop-color: #59697c; stop-opacity: 1; }
+      #housing-edge stop:nth-child(1) { stop-color: #fafbfd; stop-opacity: 1; }
+      #housing-edge stop:nth-child(2) { stop-color: #b4becb; stop-opacity: 1; }
+      #housing-edge stop:nth-child(3) { stop-color: #626d7c; stop-opacity: 1; }
+      #housing-edge stop:nth-child(4) { stop-color: #343e4c; stop-opacity: 1; }
+      #housing-edge stop:nth-child(5) { stop-color: #a6b5c8; stop-opacity: 1; }
+      #housing-edge stop:nth-child(6) { stop-color: #5a6a80; stop-opacity: 1; }
+      #perimeter stop:nth-child(1) { stop-color: #f4f6f9; stop-opacity: 1; }
+      #perimeter stop:nth-child(2) { stop-color: #a5afbe; stop-opacity: 1; }
+      #perimeter stop:nth-child(3) { stop-color: #394555; stop-opacity: 1; }
+      #perimeter stop:nth-child(4) { stop-color: #b9c5d6; stop-opacity: 1; }
+      #perimeter-edge stop:nth-child(1) { stop-color: #ffffff; stop-opacity: 0.8; }
+      #perimeter-edge stop:nth-child(2) { stop-color: #d8e1ed; stop-opacity: 0.5; }
+      #perimeter-edge stop:nth-child(3) { stop-color: #8291a4; stop-opacity: 0; }
+      #perimeter-edge stop:nth-child(4) { stop-color: #526378; stop-opacity: 0; }
+      #perimeter-edge stop:nth-child(5) { stop-color: #d0deef; stop-opacity: 0.25; }
+      #perimeter-edge stop:nth-child(6) { stop-color: #788ba4; stop-opacity: 0; }
+      #navy stop:nth-child(1), #navy-center stop:nth-child(1) { stop-color: rgb(218.000000, 229.000000, 242.000000); stop-opacity: 1; }
+      #navy stop:nth-child(2), #navy-center stop:nth-child(2) { stop-color: rgb(157.000000, 181.000000, 210.000000); stop-opacity: 1; }
+      #navy stop:nth-child(3), #navy-center stop:nth-child(3) { stop-color: rgb(228.000000, 238.000000, 251.000000); stop-opacity: 1; }
+      #navy stop:nth-child(4), #navy-center stop:nth-child(4) { stop-color: rgb(249.000000, 251.000000, 254.000000); stop-opacity: 1; }
+      #navy stop:nth-child(5), #navy-center stop:nth-child(5) { stop-color: rgb(174.000000, 197.000000, 224.000000); stop-opacity: 1; }
+      #navy stop:nth-child(6), #navy-center stop:nth-child(6) { stop-color: rgb(163.230769, 186.230769, 213.423077); stop-opacity: 1; }
+      #navy stop:nth-child(7), #navy-center stop:nth-child(7) { stop-color: rgb(118.000000, 141.000000, 169.000000); stop-opacity: 1; }
+      #navy stop:nth-child(8), #navy-center stop:nth-child(8) { stop-color: rgb(154.000000, 179.000000, 210.000000); stop-opacity: 1; }
+      #face-edge stop:nth-child(1) { stop-color: #f5f8fd; stop-opacity: 1; }
+      #face-edge stop:nth-child(2) { stop-color: #d4dce8; stop-opacity: 1; }
+      #face-edge stop:nth-child(3) { stop-color: #74879e; stop-opacity: 1; }
+      #face-edge stop:nth-child(4) { stop-color: #4b5d76; stop-opacity: 1; }
+      #face-edge stop:nth-child(5) { stop-color: #b5c6db; stop-opacity: 1; }
+      #connector stop:nth-child(1) { stop-color: #5f6b7d; stop-opacity: 1; }
+      #connector stop:nth-child(2) { stop-color: #eef3fa; stop-opacity: 1; }
+      #connector stop:nth-child(3) { stop-color: #b0bdcf; stop-opacity: 1; }
+      #connector stop:nth-child(4) { stop-color: #4f5f75; stop-opacity: 1; }
+      #connector stop:nth-child(5) { stop-color: #9fb9da; stop-opacity: 1; }
+      #connector stop:nth-child(6) { stop-color: #637790; stop-opacity: 1; }
+      #cobalt stop:nth-child(1) { stop-color: #d8e8f9; stop-opacity: 1; }
+      #cobalt stop:nth-child(2) { stop-color: #9eb7d4; stop-opacity: 1; }
+      #cobalt stop:nth-child(3) { stop-color: #687d98; stop-opacity: 1; }
+      #cobalt stop:nth-child(4) { stop-color: #344356; stop-opacity: 1; }
+      #cobalt stop:nth-child(5) { stop-color: #273442; stop-opacity: 1; }
+      #glint-left stop:nth-child(1) { stop-color: #b5bfcd; stop-opacity: 0; }
+      #glint-left stop:nth-child(2) { stop-color: #ffffff; stop-opacity: .9; }
+      #glint-left stop:nth-child(3) { stop-color: #d7e5f6; stop-opacity: 0.54; }
+      #glint-left stop:nth-child(4) { stop-color: #a9bdd7; stop-opacity: 0.3; }
+      #glint-left stop:nth-child(5) { stop-color: #53657e; stop-opacity: 0; }
+      #glint-top stop:nth-child(1) { stop-color: #b6c0cd; stop-opacity: 0; }
+      #glint-top stop:nth-child(2) { stop-color: #ffffff; stop-opacity: .78; }
+      #glint-top stop:nth-child(3) { stop-color: #d0dded; stop-opacity: 0.13; }
+      #glint-top stop:nth-child(4) { stop-color: #63758e; stop-opacity: 0; }
+      #glint-right stop:nth-child(1) { stop-color: #d9e4f2; stop-opacity: 0; }
+      #glint-right stop:nth-child(2) { stop-color: #d4e6fc; stop-opacity: 0.36; }
+      #glint-right stop:nth-child(3) { stop-color: #7891b0; stop-opacity: 0; }
+      #link-0 stop:nth-child(1), #link-1 stop:nth-child(1), #link-2 stop:nth-child(1), #link-3 stop:nth-child(1) { stop-color: #5f6b7d; stop-opacity: 1; }
+      #link-0 stop:nth-child(2), #link-1 stop:nth-child(2), #link-2 stop:nth-child(2), #link-3 stop:nth-child(2) { stop-color: #eef3fa; stop-opacity: 1; }
+      #link-0 stop:nth-child(3), #link-1 stop:nth-child(3), #link-2 stop:nth-child(3), #link-3 stop:nth-child(3) { stop-color: #b0bdcf; stop-opacity: 1; }
+      #link-0 stop:nth-child(4), #link-1 stop:nth-child(4), #link-2 stop:nth-child(4), #link-3 stop:nth-child(4) { stop-color: #4f5f75; stop-opacity: 1; }
+      #link-0 stop:nth-child(5), #link-1 stop:nth-child(5), #link-2 stop:nth-child(5), #link-3 stop:nth-child(5) { stop-color: #9fb9da; stop-opacity: 1; }
+      #link-0 stop:nth-child(6), #link-1 stop:nth-child(6), #link-2 stop:nth-child(6), #link-3 stop:nth-child(6) { stop-color: #637790; stop-opacity: 1; }
+      [aria-label="Shallow extrusion"] &gt; path { fill: #303a48; }
+      [aria-label="Rounded black housing"] &gt; path { fill: #404b5a; }
+      [aria-label="Reflective connector"] &gt; line:first-child { stroke: #3d4b5e; }
+      [aria-label="Reflective connector"] &gt; line:last-child { stroke: #88a6cb; }
+    }
+  </style>
   <defs>
     <linearGradient id="shell-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
       <stop offset="0" stop-color="#36404c" stop-opacity="1" />
@@ -33,15 +104,9 @@
       <stop offset="1" stop-color="#020304" stop-opacity="0" />
     </linearGradient>
     <linearGradient id="navy" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
-      <stop offset="0" stop-color="#030b43" stop-opacity="1" />
-      <stop offset="0.57" stop-color="#030b43" stop-opacity="1" />
-      <stop offset="1" stop-color="#040f49" stop-opacity="1" />
-    </linearGradient>
+      <stop offset="0.0" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.2" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.37" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.44" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.52" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.57" stop-color="rgb(3.000000, 11.000000, 67.000000)" /><stop offset="0.78" stop-color="rgb(3.488372, 12.953488, 69.930233)" /><stop offset="1.0" stop-color="rgb(4.000000, 15.000000, 73.000000)" /></linearGradient>
     <linearGradient id="navy-center" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
-      <stop offset="0" stop-color="#04134e" stop-opacity="1" />
-      <stop offset="0.57" stop-color="#04134e" stop-opacity="1" />
-      <stop offset="1" stop-color="#051752" stop-opacity="1" />
-    </linearGradient>
+      <stop offset="0.0" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.2" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.37" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.44" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.52" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.57" stop-color="rgb(4.000000, 19.000000, 78.000000)" /><stop offset="0.78" stop-color="rgb(4.488372, 20.953488, 79.953488)" /><stop offset="1.0" stop-color="rgb(5.000000, 23.000000, 82.000000)" /></linearGradient>
     <linearGradient id="face-edge" x1="0.14280047600158666" y1="0.1388337961126537" x2="0.85680285600952" y2="0.8330027766759222">
       <stop offset="0" stop-color="#172651" stop-opacity="1" />
       <stop offset="0.22" stop-color="#0c1a44" stop-opacity="1" />
