@@ -12,7 +12,19 @@ const root = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../.."
  * Without an id, adb uses the only connected device.
  */
 export function connectAndroid(id) {
-  for (const [from, to] of [[7071, demoPorts.api], [demoPorts.realtime, demoPorts.realtime]]) execFileSync("adb", [...(id ? ["-s", id] : []), "reverse", `tcp:${from}`, `tcp:${to}`]);
+  const adb = (...args) => execFileSync("adb", [...(id ? ["-s", id] : []), ...args], { timeout: 60_000 });
+  // An emulator that lost its connection takes a moment to come back.
+  adb("wait-for-device");
+  for (const [from, to] of [[7071, demoPorts.api], [demoPorts.realtime, demoPorts.realtime]]) adb("reverse", `tcp:${from}`, `tcp:${to}`);
+}
+
+/** Whether adb has lost the phone since connectAndroid. The ports are then gone too, and with them the app's server. */
+export function lostAndroid(id) {
+  try {
+    return !execFileSync("adb", ["-s", id, "reverse", "--list"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).includes("tcp:7071");
+  } catch {
+    return true;
+  }
 }
 
 /** Resolves to the function that stops the server. */

@@ -6,7 +6,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { demoPorts } from "../../../../scripts/demo-ports.mjs";
-import { connectAndroid, startDemoServer } from "../scripts/demo-server.mjs";
+import { connectAndroid, lostAndroid, startDemoServer } from "../scripts/demo-server.mjs";
 import { recordTest } from "../scripts/screen-recording.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -90,10 +90,15 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
   });
 }
 
-// Resolves to each phone with the try on which it passed, or 0 if it never did.
+// GitHub's emulators sometimes drop their connection to adb, which ends the journey. That says nothing about the app.
+const maxLost = 2;
+
+// Resolves to each phone with the try on which it passed, or 0 if it never did. A try during which the connection to the
+// emulator broke does not count as one of the retries.
 async function runJourney(journey, round, group) {
   const passedOn = new Map(group.map((phone) => [phone, 0]));
-  for (let attempt = 1; attempt <= retries + 1 && !stopping; attempt++) {
+  let lost = 0;
+  for (let attempt = 1; attempt <= retries + 1 + lost && !stopping; attempt++) {
     const failed = group.filter((phone) => !passedOn.get(phone));
     if (!failed.length) break;
     // Before every try, because an emulator forgets this whenever adb loses it for a moment.
@@ -103,7 +108,13 @@ async function runJourney(journey, round, group) {
       // The two phones of a shared journey need each other, so both start again.
       await Promise.all((journey === twoPhones ? group : failed).map(async (phone) => {
         const test = times > 1 ? `${journey}-round${round}` : journey;
-        const { passed, note } = await recordTest({ phone, folder: values.record, video: `${phone.platform}-tests`, test, attempt }, () => runFlow(phone, journey, round, attempt));
+        const { passed, note } = await recordTest({ phone, folder: values.record, video: `${phone.platform}-tests`, test, attempt }, async () => {
+          const result = await runFlow(phone, journey, round, attempt);
+          if (result.passed || phone.platform !== "android" || !lostAndroid(phone.id)) return result;
+          if (retries && lost < maxLost) lost++;
+          const reason = "The emulator lost its connection to adb during this try.";
+          return { ...result, note: reason, notes: [reason] };
+        });
         if (note) console.error(note);
         passedOn.set(phone, passed ? attempt : 0);
       }));
