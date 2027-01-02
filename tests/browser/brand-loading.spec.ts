@@ -5,10 +5,15 @@ for (const width of [1280, 390]) {
   test(`the brand stays proportionate and adapts to manual theme changes at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+    const imageRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.resourceType() === "image") imageRequests.push(new URL(request.url()).pathname);
+    });
     await page.goto("/");
     const brand = page.locator(".landing-header .brand");
     const image = brand.locator("img:visible");
     await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+    expect(imageRequests).not.toContain("/brand/medeula-symbol-dark.svg");
     const wordmark = brand.locator(":scope > span:last-child");
     const fontSize = await wordmark.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     const imageBox = (await image.boundingBox())!;
@@ -36,6 +41,7 @@ for (const width of [1280, 390]) {
     await expect(image).toHaveCount(1);
     await expect(image).toHaveAttribute("src", "/brand/medeula-symbol-dark.svg");
     await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0);
+    expect(imageRequests).toContain("/brand/medeula-symbol-dark.svg");
     await expect.poll(faceColor).not.toEqual(lightFace);
     const darkFace = await faceColor();
     expect(darkFace[0]).toBeGreaterThan(120);
