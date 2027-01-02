@@ -16,7 +16,6 @@ const offline = "offline";
 const usage = `Usage: bun run e2e -- --device <id> [--device <id>] [journey ...]
   --times <n>       run each journey n times
   --retries <n>     run a failed journey up to n times more, and say so
-  --shard <i>/<n>   run only part i of n, to share the journeys between computers
   --record <folder> save a video of each journey
   --out <folder>    where results and screenshots go (/tmp/medeula-e2e)`;
 const all = [...readdirSync(join(here, "journeys")).map((file) => basename(file, ".yaml")).sort(), twoPhones];
@@ -27,16 +26,14 @@ const { values, positionals } = parseArgs({
     device: { type: "string", multiple: true, default: [] },
     times: { type: "string", default: "1" },
     retries: { type: "string", default: "0" },
-    shard: { type: "string", default: "1/1" },
     record: { type: "string" },
     out: { type: "string", default: "/tmp/medeula-e2e" }
   }
 });
 const times = Number(values.times);
 const retries = Number(values.retries);
-const [shard, shards] = values.shard.split("/").map(Number);
 const unknown = positionals.filter((name) => !all.includes(name));
-if (!values.device.length || unknown.length || !(times >= 1) || !(retries >= 0) || !(shard >= 1 && shard <= shards)) {
+if (!values.device.length || unknown.length || !(times >= 1) || !(retries >= 0)) {
   if (unknown.length) console.error(`Unknown journey: ${unknown.join(", ")}`);
   console.error(`${usage}\nJourneys: ${all.join(", ")}`);
   process.exit(1);
@@ -49,7 +46,7 @@ const journeys = (positionals.length ? positionals : all).filter((name) => {
   if (name !== twoPhones || bothPlatforms) return true;
   console.log(`${twoPhones} is skipped: it needs one Android device and one iPhone.`);
   return false;
-}).filter((_, index) => index % shards === shard - 1);
+});
 
 let stopServer = async () => undefined;
 let stopping = false;

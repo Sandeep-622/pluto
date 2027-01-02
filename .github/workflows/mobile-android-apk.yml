@@ -1,5 +1,7 @@
 name: Mobile Android APK
 
+# Native code is built only when it changed, without the release key. This commit's JavaScript, the version code and the
+# release signature are added to it for every run (see scripts/build-native.sh in the app's folder).
 on:
   workflow_dispatch:
   pull_request:
@@ -28,12 +30,78 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-android-apk:
-    name: Build signed release APK
+  plan:
+    name: Look for native builds
     # A pull request from a fork cannot read the signing key, so it skips this workflow.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 3
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      found: ${{ steps.phone.outputs.cache-hit == 'true' && steps.emulator.outputs.cache-hit == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Work out the key
+        id: key
+        run: echo "key=$(apps/frontend/mobile/scripts/native-key.sh)" | tee -a "$GITHUB_OUTPUT"
+      - name: Look for the phone build
+        id: phone
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-arm64-v8a-${{ steps.key.outputs.key }}
+          lookup-only: true
+      - name: Look for the emulator build
+        id: emulator
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-x86_64-${{ steps.key.outputs.key }}
+          lookup-only: true
+
+  # Phones need arm64-v8a and the smoke test's emulator needs x86_64. One app for both would be 29 MB larger, so there are
+  # two. The verify step below fails if anything but the native libraries differs.
+  native:
+    name: Build native code for ${{ matrix.abi }}
+    needs: plan
+    if: needs.plan.outputs.found != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Bun
+        run: npm install --global bun@1.4.0
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: apps/frontend/mobile/scripts/build-native.sh android-release ${{ matrix.abi }} native
+      - name: Save
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-${{ matrix.abi }}-${{ needs.plan.outputs.key }}
+
+  build-android-apk:
+    name: Build signed release APK
+    needs: [plan, native]
+    # The native build is skipped only when the cache has it. If it failed, nothing below runs and nothing counts as passed.
+    if: ${{ !cancelled() && (needs.plan.outputs.found == 'true' || needs.native.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     permissions:
       contents: read
     outputs:
@@ -142,24 +210,38 @@ jobs:
           fi
           echo "Release keystore decoded and verified."
 
-      - name: Generate Android project
-        run: bun run --filter @pluto/mobile prebuild:android
+      - name: Bundle this commit's JavaScript
+        run: apps/frontend/mobile/scripts/bundle-js.sh android bundle
 
-      - name: Build release APK
-        working-directory: apps/frontend/mobile/android
+      - name: Get the native build for the phone
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-arm64-v8a-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Repack it for the phone
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          NODE_ENV: production
         run: |
-          set -euo pipefail
-          chmod +x gradlew
-          # Phones need arm64-v8a and the smoke test's emulator needs x86_64. One APK for both would be 29 MB larger, so the
-          # same code is packaged twice. The verify step fails if anything but the native libraries differs.
-          for abi in x86_64 arm64-v8a; do
-            ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$abi"
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app-$abi.apk"
-          done
+          node apps/frontend/mobile/scripts/repack-android.mjs native bundle "$RUNNER_TEMP/app-arm64-v8a.apk"
+          rm -r native
+
+      - name: Get the native build for the emulator
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native
+          key: native-android-release-x86_64-${{ needs.plan.outputs.key }}
+          fail-on-cache-miss: true
+
+      - name: Repack it for the emulator
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/release.p12
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          node apps/frontend/mobile/scripts/repack-android.mjs native bundle "$RUNNER_TEMP/app-x86_64.apk"
+          rm -r native
 
       - name: Name and verify APK
         id: package
@@ -263,8 +345,9 @@ jobs:
   smoke-test-android-apk:
     name: Smoke test signed APK on Android emulator
     needs: build-android-apk
+    if: ${{ !cancelled() && needs.build-android-apk.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -311,7 +394,7 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          apps/frontend/mobile/scripts/install-ci-ffmpeg.sh
           node apps/frontend/mobile/scripts/join-videos.mjs "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/videos"
 
       # Without an archive the artifact is the video itself, which opens in the browser.
@@ -340,10 +423,10 @@ jobs:
 
   cleanup:
     name: Remove temporary files
-    needs: [build-android-apk, smoke-test-android-apk]
-    if: always() && needs.build-android-apk.result != 'skipped'
+    needs: [plan, build-android-apk, smoke-test-android-apk]
+    if: always() && needs.plan.result != 'skipped'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 3
     permissions:
       contents: read
       actions: write
@@ -351,19 +434,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Remove artifacts that are no longer needed
+      - name: Remove artifacts and native builds that are no longer needed
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
+          NATIVE_KEY: ${{ needs.plan.outputs.key }}
         run: node scripts/clean-artifacts.mjs tmp-apk-
 
   passed:
     name: APK passed
-    needs: [build-android-apk, smoke-test-android-apk]
+    # The native build is not listed, because it is skipped when nothing native changed. The APK cannot be built without it.
+    needs: [plan, build-android-apk, smoke-test-android-apk]
     # Skipped only for a pull request from a fork, like the jobs above. Nothing is released from there.
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 3
     outputs:
       passed: ${{ steps.check.outputs.passed }}
     steps:
@@ -374,4 +459,4 @@ jobs:
         id: check
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: node scripts/require-passed.mjs build-android-apk smoke-test-android-apk
+        run: node scripts/require-passed.mjs plan build-android-apk smoke-test-android-apk

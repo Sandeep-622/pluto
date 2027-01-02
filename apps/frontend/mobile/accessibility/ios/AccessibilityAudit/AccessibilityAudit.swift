@@ -1,11 +1,11 @@
 import XCTest
 
-/// Opens the main screens of the installed demo app in light and dark mode and runs Apple's accessibility audit on each.
-/// It only reports what it finds. scripts/accessibility.mjs decides what fails.
+/// Opens the main screens of the installed demo app and runs Apple's accessibility audit on each. It only reports what it
+/// finds. scripts/accessibility.mjs decides what fails. Apple's audit does not see the colours of React Native text, and
+/// nothing else depends on dark mode, so this checks light mode only. The Android audit checks both.
 final class AccessibilityAudit: XCTestCase {
   // The test bundle has no target app. It opens the demo app that is already installed.
   private let app = XCUIApplication(bundleIdentifier: "com.medeula.app.demo")
-  private var theme = "light"
 
   override func setUp() {
     continueAfterFailure = false
@@ -15,15 +15,8 @@ final class AccessibilityAudit: XCTestCase {
     app.launch()
     find(app.buttons["Continue as demo user"], timeout: 60)
     try audit("sign-in")
-    switchTheme()
-    try audit("sign-in")
     tap(app.buttons["Continue as demo user"])
-    try signedInScreens()
-    switchTheme()
-    try signedInScreens()
-  }
 
-  private func signedInScreens() throws {
     tap(element("open-navigation"))
     openChat("Ejection fraction groups")
     find(element("feedback-helpful"))
@@ -49,8 +42,6 @@ final class AccessibilityAudit: XCTestCase {
     tap(element("group-members"))
     find(element("leave-group"))
     try audit("group-members")
-    // The strip below the panel closes it.
-    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
   }
 
   private func element(_ id: String) -> XCUIElement {
@@ -60,13 +51,6 @@ final class AccessibilityAudit: XCTestCase {
   private func openChat(_ chat: String) {
     tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", chat)).firstMatch)
     XCTAssertTrue(element("account-menu").waitForNonExistence(timeout: 10), "The drawer did not close.")
-  }
-
-  private func switchTheme() {
-    let next = theme == "light" ? "dark" : "light"
-    tap(app.buttons["Switch to \(next) mode"])
-    find(app.buttons["Switch to \(theme) mode"])
-    theme = next
   }
 
   private func find(_ element: XCUIElement, timeout: TimeInterval = 20) {
@@ -91,11 +75,11 @@ final class AccessibilityAudit: XCTestCase {
   private func audit(_ screen: String) throws {
     // Panels slide and fade for up to half a second. Half-faded text would count as low contrast.
     Thread.sleep(forTimeInterval: 2)
-    report(["screen": screen, "theme": theme])
+    report(["screen": screen, "theme": "light"])
     try app.performAccessibilityAudit(for: .all) { issue in
       self.report([
         "screen": screen,
-        "theme": self.theme,
+        "theme": "light",
         "check": Self.names[issue.auditType.rawValue] ?? "other",
         "id": issue.element?.identifier ?? "",
         "label": issue.element?.label ?? "",

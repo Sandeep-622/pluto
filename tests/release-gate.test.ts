@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findBlockers } from "../scripts/require-passed.mjs";
 
@@ -72,6 +72,19 @@ describe("the workflows", () => {
 
   it("have one way to production and to a release", () => {
     for (const file of ["ci.yml", "mobile-android-apk.yml", "mobile-tests.yml"]) expect(workflow(file)).not.toMatch(/gh release create|environment:|contents: write|id-token/);
+  });
+
+  it("run every journey on both phones before a release", () => {
+    const journeys = readdirSync(new URL("../apps/frontend/mobile/e2e/journeys", import.meta.url)).map((file) => file.replace(".yaml", "")).sort();
+    const listed = (name: string) => [...job(name, "mobile-tests.yml").matchAll(/\b(?:journeys|main): ([a-z -]+?) *[,}]/g)].flatMap(([, names]) => names.split(" ")).sort();
+    expect(listed("android")).toEqual(journeys);
+    expect(listed("ios")).toEqual(journeys);
+  });
+
+  it("count a failed native build as failed, although a cached one is skipped", () => {
+    for (const [name, native, file] of [["android", "native-android", "mobile-tests.yml"], ["ios", "native-ios", "mobile-tests.yml"], ["build-android-apk", "native", "mobile-android-apk.yml"]]) {
+      expect(job(name, file)).toMatch(new RegExp(`if: .*== 'true' \\|\\| needs\\.${native}\\.result == 'success'`));
+    }
   });
 
   it("give the app and web tests no secrets", () => {

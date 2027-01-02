@@ -43,7 +43,7 @@ for (const video of [...new Set(results.map((result) => result.video))].sort()) 
         ffmpeg("-i", join(from, recording), "-an", "-vf", [
           "fps=10", `scale=${width}:${height}:force_original_aspect_ratio=decrease`, `pad=${width}:${height + titleHeight}:(ow-iw)/2:${titleHeight}:color=black`,
           "setsar=1", `drawtext=fontfile='${font}':text='${title}':fontcolor=${passed ? "white" : "red"}:fontsize=20:x=12:y=14`
-        ].join(","), "-c:v", "libx264", "-preset", "medium", "-crf", "30", "-pix_fmt", "yuv420p", "-video_track_timescale", "10240", part);
+        ].join(","), "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", "-video_track_timescale", "10240", part);
         start = clock(position);
         position += secondsOf(part);
         parts.push(part);

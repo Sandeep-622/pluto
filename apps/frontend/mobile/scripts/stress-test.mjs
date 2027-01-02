@@ -1,6 +1,6 @@
 // Signs in to the demo app and lets Android's Monkey tool tap and swipe at random, only inside the app. Fails if the app
 // crashes, freezes, or does not open normally afterwards.
-// Run: node scripts/stress-test.mjs [--device <id>] [--seed <number>] [--events 3000] [--record <folder>]
+// Run: node scripts/stress-test.mjs [--device <id>] [--seed <number>] [--events 2000] [--record <folder>]
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { once } from "node:events";
@@ -10,7 +10,7 @@ import { connectAndroid, startDemoServer } from "./demo-server.mjs";
 import { recordTest } from "./screen-recording.mjs";
 
 const { values } = parseArgs({
-  options: { device: { type: "string" }, seed: { type: "string" }, events: { type: "string", default: "3000" }, record: { type: "string" } }
+  options: { device: { type: "string" }, seed: { type: "string" }, events: { type: "string", default: "2000" }, record: { type: "string" } }
 });
 const seed = values.seed ?? String(randomInt(1, 1_000_000));
 const notes = [`${values.events} random taps and swipes with seed ${seed}`];

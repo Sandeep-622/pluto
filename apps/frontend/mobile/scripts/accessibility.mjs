@@ -1,5 +1,4 @@
-// Checks the accessibility of the demo app's main screens in light and dark mode, with Google's checks on Android and
-// Apple's on iPhone. Fails on missing labels and low contrast, apart from accessibility/exceptions.json.
+// Checks the accessibility of the demo app's main screens, with Google's checks on Android and Apple's on iPhone. Fails on missing labels and low contrast, apart from accessibility/exceptions.json.
 // Run: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun>
 //   [--retries <n>] [--record <folder>] [--out <folder>]
 import { execFileSync, spawn } from "node:child_process";
@@ -20,8 +19,8 @@ if (!device || !tests) {
 }
 const platform = tests.endsWith(".apk") ? "android" : "ios";
 const appId = "com.medeula.app.demo";
-// Six screens in light and dark mode. Fewer means that the audit did not get everywhere.
-const expectedScreens = 12;
+// Six screens, on Android in light and dark mode. Fewer means that the audit did not get everywhere.
+const expectedScreens = platform === "android" ? 12 : 6;
 
 const adb = (...args) => execFileSync("adb", ["-s", device, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const simctl = (...args) => execFileSync("xcrun", ["simctl", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();

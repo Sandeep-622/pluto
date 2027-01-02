@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { selectEarlierRuns, splitArtifacts } from "../scripts/clean-artifacts.mjs";
+import { selectEarlierRuns, selectOldCaches, splitArtifacts } from "../scripts/clean-artifacts.mjs";
 import { selectOldReleases } from "../scripts/prune-releases.mjs";
 
 const automatic = (build: number, published: string, more = {}) =>
@@ -51,5 +51,19 @@ describe("artifacts that are no longer needed", () => {
     expect(temporary).toEqual([{ name: "tmp-apk-emulator" }]);
     expect(replaced.has("medeula-android-apk")).toBe(true);
     expect(replaced.has("android-smoke-test.mp4")).toBe(false);
+  });
+});
+
+describe("old native builds", () => {
+  const cache = (key: string, ref: string) => ({ key, ref });
+  const main = [cache("native-ios-demo-new", "refs/heads/main"), cache("native-ios-demo-old", "refs/heads/main"), cache("node-cache-Linux", "refs/heads/main")];
+  const pulls = [cache("native-ios-demo-old", "refs/pull/7/merge"), cache("native-ios-demo-new", "refs/pull/7/merge"), cache("native-ios-demo-new", "refs/pull/8/merge")];
+
+  it("on a pull request are only its own replaced ones", () => {
+    expect(selectOldCaches([...main, ...pulls], { ref: "refs/pull/7/merge", key: "new", openPullRequests: [7, 8] })).toEqual([pulls[0]]);
+  });
+
+  it("on main are its replaced ones and those of closed pull requests", () => {
+    expect(selectOldCaches([...main, ...pulls], { ref: "refs/heads/main", key: "new", openPullRequests: [7] })).toEqual([main[1], pulls[2]]);
   });
 });
