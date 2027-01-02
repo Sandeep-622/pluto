@@ -51,8 +51,6 @@ const journeys = (positionals.length ? positionals : all).filter((name) => {
   return false;
 }).filter((_, index) => index % shards === shard - 1);
 
-for (const { id, platform } of phones) if (platform === "android") connectAndroid(id);
-
 let stopServer = async () => undefined;
 let stopping = false;
 process.on("uncaughtException", (error) => {
@@ -101,6 +99,8 @@ async function runJourney(journey, round, group) {
   for (let attempt = 1; attempt <= retries + 1 && !stopping; attempt++) {
     const failed = group.filter((phone) => !passedOn.get(phone));
     if (!failed.length) break;
+    // Before every try, because an emulator forgets this whenever adb loses it for a moment.
+    for (const { id, platform } of failed) if (platform === "android") connectAndroid(id);
     stopServer = await startDemoServer(...(journey === offline ? ["--offline-switch"] : []));
     try {
       // The two phones of a shared journey need each other, so both start again.

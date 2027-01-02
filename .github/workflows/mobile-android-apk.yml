@@ -291,14 +291,14 @@ jobs:
         run: node apps/frontend/mobile/scripts/smoke-test-apk.mjs "$RUNNER_TEMP/apk/$APK_NAME" --record "$RUNNER_TEMP/recording"
 
       - name: Save the logs
-        if: failure()
+        if: failure() || cancelled()
         run: |
           mkdir -p "$RUNNER_TEMP/logs"
           cp "$RUNNER_TEMP/emulator.log" "$RUNNER_TEMP/logs/emulator.txt"
           timeout 60 adb logcat -d > "$RUNNER_TEMP/logs/logcat.txt"
 
       - name: Upload logs
-        if: failure()
+        if: failure() || cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: smoke-test-logs

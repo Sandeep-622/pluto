@@ -38,8 +38,7 @@ final class AccessibilityAudit: XCTestCase {
     // Scrolling closes the keyboard, which the audit would check too.
     element("tools-list").swipeUp()
     try audit("calculators")
-    tap(element("tools-search"))
-    element("tools-search").typeText("curb-65")
+    type("curb-65", into: element("tools-search"))
     tap(element("tools-row-curb-65"))
     find(element("tool-reset"))
     try audit("calculator")
@@ -77,6 +76,16 @@ final class AccessibilityAudit: XCTestCase {
   private func tap(_ element: XCUIElement) {
     find(element)
     element.tap()
+  }
+
+  /// One letter at a time: on a slow Mac, letters typed faster than the app handles them get lost.
+  private func type(_ text: String, into field: XCUIElement) {
+    tap(field)
+    for end in text.indices {
+      field.typeText(String(text[end]))
+      let typed = expectation(for: NSPredicate(format: "value == %@", String(text[...end])), evaluatedWith: field)
+      wait(for: [typed], timeout: 20)
+    }
   }
 
   private func audit(_ screen: String) throws {

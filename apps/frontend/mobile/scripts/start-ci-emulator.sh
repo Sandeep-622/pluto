@@ -40,3 +40,8 @@ fi
 # A slow runner can make Android's own launcher freeze. Its message would cover the app, so such messages stay hidden. The
 # tests look for crashes and freezes of Medeula in the event log instead.
 adb shell settings put global hide_error_dialogs 1
+# Without a graphics card the moving background of an empty chat makes every step slow. The app stands still when the
+# phone has animations turned off.
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$scale" 0
+done

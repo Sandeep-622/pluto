@@ -13,17 +13,28 @@ const within = (ms, promise) => Promise.race([promise, delay(ms, false, { ref: f
 async function startAndroid(id, file) {
   const device = id ? ["-s", id] : [];
   const onPhone = "/sdcard/medeula-recording.mp4";
-  // Without a time limit Android 15 records for up to 30 minutes instead of 3.
-  const child = spawn("adb", [...device, "shell", "screenrecord", "--time-limit", "0", "--size", "540x1200", "--bit-rate", "1500000", onPhone], { stdio: "ignore" });
-  child.on("error", () => undefined);
-  if (await within(1000, exitOf(child))) throw new Error("screenrecord stopped at once.");
-  return async () => {
-    // screenrecord must end by itself on the phone, or the file cannot be played.
-    execFileSync("adb", [...device, "shell", "pkill", "-INT", "screenrecord"]);
-    if (!await within(20_000, exitOf(child))) throw new Error("screenrecord did not stop.");
-    execFileSync("adb", [...device, "pull", onPhone, file], { stdio: "ignore" });
-    execFileSync("adb", [...device, "shell", "rm", "-f", onPhone]);
-  };
+  let problem;
+  // Not every encoder accepts the smaller size. Without one, Android uses the size of the screen.
+  for (const size of [["--size", "540x1200"], []]) {
+    // Without a time limit Android 15 records for up to 30 minutes instead of 3.
+    const child = spawn("adb", [...device, "shell", "screenrecord", "--time-limit", "0", ...size, "--bit-rate", "1500000", onPhone], { stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    child.on("error", (error) => { output += error.message; });
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (data) => { output += data; });
+    if (await within(5000, exitOf(child))) {
+      problem = `screenrecord stopped at once. ${output.trim()}`;
+      continue;
+    }
+    return async () => {
+      // screenrecord must end by itself on the phone, or the file cannot be played.
+      if (child.exitCode === null) execFileSync("adb", [...device, "shell", "pkill", "-INT", "screenrecord"]);
+      else warn(`screenrecord stopped before the test ended. ${output.trim()}`);
+      if (!await within(20_000, exitOf(child))) throw new Error("screenrecord did not stop.");
+      execFileSync("adb", [...device, "pull", onPhone, file], { stdio: "ignore" });
+      execFileSync("adb", [...device, "shell", "rm", "-f", onPhone]);
+    };
+  }
+  throw new Error(problem);
 }
 
 async function startIos(id, file) {
