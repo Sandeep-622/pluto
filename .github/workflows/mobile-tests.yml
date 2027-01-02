@@ -149,13 +149,14 @@ jobs:
       - name: Install demo app
         run: adb install "$RUNNER_TEMP/builds/demo.apk"
       - name: Journeys
+        id: journeys
         if: matrix.shard
         working-directory: apps/frontend/mobile
         run: node e2e/run.mjs --device emulator-5554 --shard ${{ matrix.shard }} --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - name: Accessibility audit
         if: ${{ !matrix.shard }}
         working-directory: apps/frontend/mobile
-        run: node scripts/accessibility.mjs --device emulator-5554 --tests "$RUNNER_TEMP/builds/audit.apk" --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+        run: node scripts/accessibility.mjs --device emulator-5554 --tests "$RUNNER_TEMP/builds/audit.apk" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - name: Stress test
         if: ${{ !cancelled() && !matrix.shard }}
         working-directory: apps/frontend/mobile
@@ -178,7 +179,7 @@ jobs:
           compression-level: 0
       - &upload-logs
         name: Upload logs
-        if: failure() || cancelled()
+        if: failure() || cancelled() || steps.journeys.outputs.retried
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-test-logs-${{ github.job }}-${{ strategy.job-index }}
@@ -226,17 +227,20 @@ jobs:
           id="$(xcrun simctl create medeula-ci "iPhone 17")"
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
+          # These Macs draw the moving background of an empty chat very slowly, so animations are off, as on Android.
+          xcrun simctl spawn "$id" defaults write com.apple.Accessibility ReduceMotionEnabled -bool true
           # Apple's introduction to the keyboard would cover the app.
           xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl install "$id" "$RUNNER_TEMP/builds/MedeulaDemo.app"
       - name: Journeys
+        id: journeys
         if: matrix.shard
         working-directory: apps/frontend/mobile
         run: node e2e/run.mjs --device "$SIMULATOR" --shard ${{ matrix.shard }} --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - name: Accessibility audit
         if: ${{ !matrix.shard }}
         working-directory: apps/frontend/mobile
-        run: node scripts/accessibility.mjs --device "$SIMULATOR" --tests "$RUNNER_TEMP/builds/Products" --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
+        run: node scripts/accessibility.mjs --device "$SIMULATOR" --tests "$RUNNER_TEMP/builds/Products" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - *upload-recordings
       - *upload-logs
 

@@ -1,6 +1,7 @@
 // Checks the accessibility of the demo app's main screens in light and dark mode, with Google's checks on Android and
 // Apple's on iPhone. Fails on missing labels and low contrast, apart from accessibility/exceptions.json.
-// Run: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun> [--record <folder>] [--out <folder>]
+// Run: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun>
+//   [--retries <n>] [--record <folder>] [--out <folder>]
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,11 +11,11 @@ import { connectAndroid, startDemoServer } from "./demo-server.mjs";
 import { recordTest } from "./screen-recording.mjs";
 
 const { values } = parseArgs({
-  options: { device: { type: "string" }, tests: { type: "string" }, record: { type: "string" }, out: { type: "string", default: "/tmp/medeula-accessibility" } }
+  options: { device: { type: "string" }, tests: { type: "string" }, retries: { type: "string", default: "0" }, record: { type: "string" }, out: { type: "string", default: "/tmp/medeula-accessibility" } }
 });
 const { device, tests } = values;
 if (!device || !tests) {
-  console.error("Usage: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun> [--record <folder>] [--out <folder>]");
+  console.error("Usage: node scripts/accessibility.mjs --device <id> --tests <audit APK or folder with the .xctestrun> [--retries <n>] [--record <folder>] [--out <folder>]");
   process.exit(1);
 }
 const platform = tests.endsWith(".apk") ? "android" : "ios";
@@ -89,9 +90,21 @@ async function audit() {
   return { passed: failed.length === 0, notes };
 }
 
+// A walk through the app that gets stuck is tried again. A finding never is.
+async function auditWithRetries() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await recordTest({ phone: { platform, id: device }, folder: values.record, video: `${platform}-tests`, test: "accessibility", attempt }, audit);
+    } catch (error) {
+      if (attempt > Number(values.retries)) throw error;
+      console.log(`${error.message}\nTrying again.`);
+    }
+  }
+}
+
 const stopServer = await startDemoServer();
 try {
-  const { passed } = await recordTest({ phone: { platform, id: device }, folder: values.record, video: `${platform}-tests`, test: "accessibility" }, audit);
+  const { passed } = await auditWithRetries();
   console.log(`Accessibility audit ${passed ? "passed" : "FAILED"}.`);
   process.exitCode = passed ? 0 : 1;
 } catch (error) {

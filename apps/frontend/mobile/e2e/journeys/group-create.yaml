@@ -70,8 +70,10 @@ appId: com.medeula.app.demo
 
 - tapOn:
     id: group-members
+# The label stays for 2.5 seconds, so there is no time to wait for the screen to settle.
 - tapOn:
     id: invite-members
+    waitToSettleTimeoutMs: 500
 - assertVisible: "Link copied!"
 - takeScreenshot: invite-copied
 - runFlow: ../shared/close-members.yaml

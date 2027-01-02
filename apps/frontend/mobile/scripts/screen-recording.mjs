@@ -1,7 +1,7 @@
 // Records a phone's screen, and keeps the list of results from which join-videos.mjs makes the videos of a test run.
 // A recording problem only gives a warning. It never fails a test.
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -12,7 +12,8 @@ const within = (ms, promise) => Promise.race([promise, delay(ms, false, { ref: f
 
 async function startAndroid(id, file) {
   const device = id ? ["-s", id] : [];
-  const onPhone = "/sdcard/medeula-recording.mp4";
+  // Unlike /sdcard, this folder can be written to as soon as the phone has started.
+  const onPhone = "/data/local/tmp/medeula-recording.mp4";
   let problem;
   // Not every encoder accepts the smaller size. Without one, Android uses the size of the screen.
   for (const size of [["--size", "540x1200"], []]) {
@@ -39,16 +40,22 @@ async function startAndroid(id, file) {
 
 async function startIos(id, file) {
   const full = `${file}.full.mp4`;
-  // On GitHub's Macs the recorder sometimes never starts, so it gets a second try.
+  let output = "";
+  // On GitHub's Macs the recorder can take long to start, and sometimes never does, so it gets a second try.
   for (let attempt = 1; attempt <= 2; attempt++) {
     const child = spawn("xcrun", ["simctl", "io", id, "recordVideo", "--codec", "h264", "--force", full], { stdio: ["ignore", "pipe", "pipe"] });
-    child.on("error", () => undefined);
+    output = "";
     const started = new Promise((done) => {
-      const read = (data) => { if (String(data).includes("Recording started")) done(true); };
+      const read = (data) => {
+        output += data;
+        if (output.includes("Recording started")) done(true);
+      };
       child.stdout.on("data", read);
       child.stderr.on("data", read);
+      child.once("error", () => done(false));
+      child.once("exit", () => done(false));
     });
-    if (await within(20_000, started)) {
+    if (await within(60_000, started)) {
       return async () => {
         child.kill("SIGINT");
         if (!await within(60_000, exitOf(child))) {
@@ -56,14 +63,19 @@ async function startIos(id, file) {
           throw new Error("simctl did not finish the file.");
         }
         // simctl records at full size, about 25 MB a minute. macOS can make that three times smaller by itself.
-        execFileSync("avconvert", ["--source", full, "--output", file, "--preset", "Preset960x540", "--replace"], { stdio: "ignore" });
-        rmSync(full);
+        try {
+          execFileSync("avconvert", ["--source", full, "--output", file, "--preset", "Preset960x540", "--replace"], { stdio: "pipe" });
+          rmSync(full);
+        } catch {
+          renameSync(full, file);
+        }
       };
     }
-    child.kill("SIGKILL");
-    await exitOf(child);
+    // Killed at once, it would leave the simulator believing that a recording is still going on.
+    child.kill("SIGINT");
+    if (!await within(20_000, exitOf(child))) child.kill("SIGKILL");
   }
-  throw new Error("simctl did not start recording.");
+  throw new Error(`simctl did not start recording. ${output.trim()}`);
 }
 
 /** Starts recording and returns the function that stops it. That one resolves to whether there is a video. */

@@ -1,7 +1,7 @@
 // Runs the journeys on phones where the demo app is installed. Each journey gets a freshly started demo server, so none
 // depends on another. Run: bun run e2e -- --device <id> [--device <id>] [options] [journey ...]
 import { spawn } from "node:child_process";
-import { copyFileSync, createWriteStream, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, copyFileSync, createWriteStream, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -135,4 +135,6 @@ for (let round = 1; round <= times; round++) {
 }
 console.log(`\nPassed out of ${times}:`);
 for (const [key, { passed, retried }] of tally) console.log(`${passed}  ${key}${retried ? `  (${retried} only after a retry)` : ""}`);
+// Tells the workflow to keep the logs of a run that passed only after a retry.
+if (process.env.GITHUB_OUTPUT && [...tally.values()].some(({ retried }) => retried)) appendFileSync(process.env.GITHUB_OUTPUT, "retried=true\n");
 process.exitCode = failed ? 1 : 0;
