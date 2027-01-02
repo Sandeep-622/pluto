@@ -1,0 +1,10 @@
+[
+  {
+    "platform": "android",
+    "screen": "group-members",
+    "check": "TextContrastCheck",
+    "id": "",
+    "label": "Owner",
+    "reason": "The Owner badge writes the brand blue on a 14% tint of itself, as the web app does: 3.7:1 in light and 3.5:1 in dark mode instead of 4.5:1. Changing it changes a brand colour, which is for the owner of the design to decide."
+  }
+]

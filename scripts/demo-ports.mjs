@@ -3,7 +3,7 @@ import net from "node:net";
 // DEMO_PORT_OFFSET moves every port, so a second demo can run beside the first.
 const offset = Number(process.env.DEMO_PORT_OFFSET ?? 0);
 if (!Number.isInteger(offset) || offset < 0 || offset > 50_000) throw new Error("DEMO_PORT_OFFSET must be a whole number from 0 to 50000.");
-export const demoPorts = { web: 3201 + offset, api: 7071 + offset, realtime: 7072 + offset, storage: 10010 + offset };
+export const demoPorts = { web: 3201 + offset, api: 7071 + offset, realtime: 7072 + offset, control: 7073 + offset, gatedApi: 7074 + offset, storage: 10010 + offset };
 
 function answers(port, host) {
   return new Promise((resolve) => {

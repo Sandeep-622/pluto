@@ -1,0 +1,9 @@
+# Sends TEXT to the open group and waits for the answer that the demo lets a member give after about three seconds.
+appId: com.medeula.app.demo
+---
+- runFlow: send.yaml
+- extendedWaitUntil:
+    visible:
+      text: "(@.* )?(Good point|Thanks for sharing|I agree|That helps|Could we ask).*"
+      below: ${TEXT}
+    timeout: 25000

@@ -33,6 +33,7 @@ function decodeFrame(buffer) {
 export async function startDemoRealtime(port) {
   const key = randomBytes(32).toString("base64");
   const clients = new Set();
+  let online = true;
 
   function verify(token) {
     const [header, body, signature] = (token ?? "").split(".");
@@ -68,6 +69,7 @@ export async function startDemoRealtime(port) {
 
   server.on("upgrade", (request, socket) => {
     socket.on("error", () => socket.destroy());
+    if (!online) return socket.destroy();
     const url = new URL(request.url, "http://localhost");
     const claims = verify(url.searchParams.get("access_token"));
     const offered = (request.headers["sec-websocket-protocol"] ?? "").split(",").map((value) => value.trim());
@@ -118,6 +120,11 @@ export async function startDemoRealtime(port) {
   });
   return {
     connectionString: `Endpoint=http://localhost:${port};AccessKey=${key};Version=1.0;`,
+    /** Offline, phones are disconnected and cannot come back. The API can still send, as it could to the real service. */
+    setOnline(value) {
+      online = value;
+      if (!online) for (const client of clients) client.socket.destroy();
+    },
     async stop() {
       for (const client of clients) client.socket.destroy();
       await new Promise((resolve) => server.close(resolve));
