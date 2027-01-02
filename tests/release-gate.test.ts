@@ -76,9 +76,15 @@ describe("the workflows", () => {
 
   it("run every journey on both phones before a release", () => {
     const journeys = readdirSync(new URL("../apps/frontend/mobile/e2e/journeys", import.meta.url)).map((file) => file.replace(".yaml", "")).sort();
-    const listed = (name: string) => [...job(name, "mobile-tests.yml").matchAll(/\b(?:journeys|main): ([a-z -]+?) *[,}]/g)].flatMap(([, names]) => names.split(" ")).sort();
-    expect(listed("android")).toEqual(journeys);
-    expect(listed("ios")).toEqual(journeys);
+    const workflowJob = (name: string) => job(name, "mobile-tests.yml");
+    const listed = (text: string) => [...text.matchAll(/"?journeys"?: "?([a-z][a-z -]*?)"? *[,}]/g)].flatMap(([, names]) => names.split(" ")).sort();
+    expect(listed(workflowJob("android"))).toEqual(journeys);
+    // The iPhone has a short list for pull requests and, after "||", the whole one for everything else.
+    const [pullRequest, otherwise] = workflowJob("ios").split("' || '");
+    expect(pullRequest).toContain("github.event_name == 'pull_request' &&");
+    expect(listed(pullRequest)).toEqual(["group-join"]);
+    expect(listed(otherwise)).toEqual(journeys);
+    for (const list of [pullRequest, otherwise]) expect(list).toContain('"audit": true');
   });
 
   it("count a failed native build as failed, although a cached one is skipped", () => {

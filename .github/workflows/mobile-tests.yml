@@ -197,11 +197,11 @@ jobs:
         # Balanced by measured time. tests/release-gate.test.ts checks that every journey is in a group.
         include:
           - { name: accessibility and stress }
-          - { name: journeys 1, journeys: offline }
-          - { name: journeys 2, journeys: clear-history group-join }
-          - { name: journeys 3, journeys: drawer old-chats }
-          - { name: journeys 4, journeys: group-create sign-in }
-          - { name: journeys 5, journeys: new-case group-chat }
+          - { name: journeys 1, journeys: group-create }
+          - { name: journeys 2, journeys: offline group-join }
+          - { name: journeys 3, journeys: new-case old-chats }
+          - { name: journeys 4, journeys: drawer group-chat }
+          - { name: journeys 5, journeys: clear-history sign-in }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,6 +264,7 @@ jobs:
             ${{ runner.temp }}/logs/**/*.txt
             ${{ runner.temp }}/logs/**/*.log
             ${{ runner.temp }}/logs/**/*.json
+            !${{ runner.temp }}/logs/**/device-simulator.log
           if-no-files-found: ignore
           retention-days: 3
 
@@ -272,23 +273,27 @@ jobs:
     needs: [plan, native-ios]
     if: ${{ !cancelled() && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 30 }}
     permissions:
       contents: read
       actions: read
     strategy:
       fail-fast: false
       matrix:
-        # GitHub runs at most 5 Macs at a time, and they are slow. A pull request runs what differs on an iPhone; main also
-        # runs the journeys under "main" before anything is deployed or released.
-        include:
-          - { name: accessibility, main: drawer }
-          - { name: offline, journeys: offline, main: old-chats }
-          - { name: new case, journeys: new-case, main: group-chat }
-          - { name: sign-in, journeys: sign-in, main: clear-history }
-          - { name: group join, journeys: group-join, main: group-create }
-    env:
-      JOURNEYS: ${{ matrix.journeys }} ${{ github.event_name != 'pull_request' && matrix.main || '' }}
+        # GitHub's Macs are slow, and at most 5 run at a time. A pull request gets what fits into 10 minutes: the audit, which
+        # also signs in and opens every main screen, and an invite link. Android runs every journey there. Everywhere else,
+        # and so before each deployment and release, the iPhone runs every journey too.
+        include: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '[
+            { "name": "accessibility", "audit": true },
+            { "name": "group-join", "journeys": "group-join" }
+          ]' || '[
+            { "name": "accessibility and journeys", "audit": true, "journeys": "old-chats" },
+            { "name": "journeys 1", "journeys": "group-join drawer" },
+            { "name": "journeys 2", "journeys": "offline group-chat" },
+            { "name": "journeys 3", "journeys": "new-case clear-history" },
+            { "name": "journeys 4", "journeys": "sign-in group-create" }
+          ]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -300,12 +305,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Start the simulator and install tools
+      # Not while the simulator starts: both wait for the disk, and together they take twice as long.
+      - name: Install tools
+        run: apps/frontend/mobile/scripts/install-ci-test-tools.sh
+      - name: Start the simulator
         run: |
           id="$(xcrun simctl create medeula-ci "iPhone 17")"
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl boot "$id"
-          apps/frontend/mobile/scripts/install-ci-test-tools.sh
       - name: Get the native build
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -327,14 +334,14 @@ jobs:
           xcrun simctl spawn "$SIMULATOR" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcrun simctl install "$SIMULATOR" native/MedeulaDemo.app
       - name: Accessibility audit
-        if: ${{ !matrix.journeys }}
+        if: matrix.audit
         working-directory: apps/frontend/mobile
         run: node scripts/accessibility.mjs --device "$SIMULATOR" --tests "$GITHUB_WORKSPACE/native/audit" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs"
       - name: Journeys
         id: journeys
-        if: ${{ !cancelled() && env.JOURNEYS != ' ' }}
+        if: ${{ !cancelled() && matrix.journeys }}
         working-directory: apps/frontend/mobile
-        run: node e2e/run.mjs --device "$SIMULATOR" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ env.JOURNEYS }}
+        run: node e2e/run.mjs --device "$SIMULATOR" --retries 1 --record "$RUNNER_TEMP/recording" --out "$RUNNER_TEMP/logs" ${{ matrix.journeys }}
       - *upload-recordings
       - *upload-logs
 

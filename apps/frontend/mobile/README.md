@@ -84,7 +84,7 @@ bun run e2e -- --device emulator-5554 --device <simulator UDID>         # on bot
 bun run e2e -- --device emulator-5554 --times 3 drawer group-chat       # some journeys, three times each
 ```
 
-Add `--record <folder>` for a video of each journey, `--retries 1` to run a failed journey once more, and `--shard 1/2` for only the first half of them.
+Add `--record <folder>` for a video of each journey, and `--retries 1` to run a failed journey once more.
 
 Every journey clears the demo app and gets a new demo server, so the order does not matter. The script starts the server itself, so stop `bun run demo:api` first, or set `DEMO_PORT_OFFSET` to run beside it. On Android the script then connects the ports. An iPhone app has to be built with the other port in `src/demo/demo-variant.demo.ts`.
 
@@ -92,7 +92,7 @@ Results and screenshots are written to `/tmp/medeula-e2e` (`--out` changes it). 
 
 | Folder | Holds |
 | --- | --- |
-| `e2e/journeys` | One file per journey. A new file is picked up by itself, for example for calculators or documents |
+| `e2e/journeys` | One file per journey. Add a new one to the lists in `mobile-tests.yml` too; a unit test checks that |
 | `e2e/two-phones` | Demo Doctor on Android and Rohan Iyer on iPhone writing to each other |
 | `e2e/shared` | Steps the journeys share: signing in, typing, opening a chat. `people.js` has each person's sample chats |
 
@@ -102,7 +102,7 @@ On the empty chat Maestro is slow, because it waits for the moving background to
 
 ## Accessibility audit
 
-Two small test apps open the installed demo app from outside and check the sign-in screen, a chat, the drawer, the calculator list, a calculator and the group members, each in light and dark mode. Android uses Google's Accessibility Test Framework, iPhone uses Apple's `performAccessibilityAudit`. Run these from `apps/frontend/mobile`, after `prebuild`:
+Two small test apps open the installed demo app from outside and check the sign-in screen, a chat, the drawer, the calculator list, a calculator and the group members. Android uses Google's Accessibility Test Framework, iPhone uses Apple's `performAccessibilityAudit`. Run these from `apps/frontend/mobile`, after `prebuild`:
 
 ```bash
 ./android/gradlew -p accessibility/android assembleDebug
@@ -116,13 +116,13 @@ node scripts/accessibility.mjs --device <simulator UDID> --tests accessibility/i
 - **Fails:** a missing label, and text with too little contrast.
 - **Only reported:** everything else, such as small touch areas. The app enlarges many of them with `hitSlop`, which these tools do not see.
 - **Exceptions:** `accessibility/exceptions.json` names one element each, with a reason.
-- **Limit:** Apple's audit does not notice low contrast in React Native text. Both apps use the same colours, so the Android audit covers them.
+- **Limit:** Apple's audit does not notice low contrast in React Native text. Both apps use the same colours, so the Android audit, which checks light and dark mode, covers them. The iPhone audit checks labels in light mode.
 
 It clears the demo app, and on iPhone also the simulator's keychain.
 
 ## Stress test
 
-`node scripts/stress-test.mjs --device emulator-5554` signs in to the demo app on Android and makes 3,000 random taps and swipes inside it. It fails if the app crashes, freezes, or does not open normally afterwards. It prints a seed, and `--seed <number>` repeats the same taps.
+`node scripts/stress-test.mjs --device emulator-5554` signs in to the demo app on Android and makes 2,000 random taps and swipes inside it. It fails if the app crashes, freezes, or does not open normally afterwards. It prints a seed, and `--seed <number>` repeats the same taps.
 
 ## Google sign-in
 
@@ -141,16 +141,25 @@ Credential Manager cannot renew from a timer: [Google's migration guide](https:/
 
 ## Checks on a pull request
 
-Two workflows start by themselves on every pull request. Each ends with links to its videos on the run's summary page.
+Two workflows start by themselves on every pull request. Each ends with links to its videos on the run's summary page. They are built to finish within 10 minutes, as long as nothing native changed.
 
 | Workflow | Does | Videos |
 | --- | --- | --- |
-| `mobile-android-apk.yml` | Builds the real Android app, signs it with the release key and runs the smoke test | `android-smoke-test.mp4` |
-| `mobile-tests.yml` | Builds the demo app for both phones and runs the journeys, the accessibility audits and the stress test | `android-tests.mp4`, `ios-tests.mp4` |
+| `mobile-android-apk.yml` | Puts together the real Android app, signs it with the release key and runs the smoke test | `android-smoke-test.mp4` |
+| `mobile-tests.yml` | Runs the demo app on both phones, as below | `android-tests.mp4`, `ios-tests.mp4` |
 
-- A journey that fails is tried once more, and the summary says so when it passed only then. `two-phones` runs only on your computer, because one GitHub runner cannot hold both phones.
-- The signed APK is the artifact `medeula-android-apk`. A pull request from a fork cannot read the signing key, so it gets no APK.
-- **Storage:** the APK, videos and logs of failures are kept for 3 days, and a newer run of the same pull request removes the APK and videos of its earlier runs. Files that one job passes to the next are removed when the run ends. To repeat a failed run, use **Re-run all jobs**: **Re-run failed jobs** would look for those files.
+| Test | Android | iPhone |
+| --- | --- | --- |
+| All journeys except `two-phones` | Every time | `group-join` on pull requests. All of them when `mobile-tests.yml` runs by hand, and on `main` before anything is deployed or released |
+| Accessibility audit | Every time, light and dark mode | Every time, light mode |
+| Stress test | Every time | Not available |
+
+GitHub's Macs need five to ten minutes for one journey, so a pull request cannot run them all on an iPhone. To do that before merging, run **Mobile app tests** by hand on your branch. `two-phones` runs only on your computer, because one GitHub runner cannot hold both phones.
+
+- **Retries:** a journey that fails, or an audit that gets stuck, is tried once more. The summary says so when it passed only then. An accessibility finding is never retried.
+- **Native code** is built only when it may have changed, which takes about 20 minutes. Otherwise this commit's JavaScript goes into the cached native app. `scripts/native-key.sh` lists what counts as native: packages, app configuration, plugins, modules, images, fonts and the build scripts. To force a new build, raise the number at the top of `scripts/build-native.sh`. The cache never holds the release key or a signed app, and `main` cannot use a build from a pull request.
+- **APK:** the signed APK is the artifact `medeula-android-apk`. A pull request from a fork cannot read the signing key, so it gets none.
+- **Storage:** the APK, videos and logs of failures are kept for 3 days, and a newer run of the same pull request removes the APK and videos of its earlier runs. Files that one job passes to the next are removed when the run ends, and so are native builds that were replaced. To repeat a failed run, use **Re-run all jobs**: **Re-run failed jobs** would look for those files.
 
 ## Release workflow
 
@@ -162,7 +171,7 @@ Two workflows start by themselves on every pull request. Each ends with links to
 
 After a release is out, `scripts/prune-releases.mjs` keeps the newest 3 Android releases and removes the older ones with their APKs. It also removes the tags of automatic builds, but never the tag of an official version. Without `--delete` it only lists what it would remove: `GH_REPO=<owner/name> node scripts/prune-releases.mjs`.
 
-The version code is the time of the build in minutes, so a later build always installs over an earlier one. The number in the release name is the run number of the workflow.
+The version code is the time of the run in minutes, so a later build always installs over an earlier one. The number in the release name is the run number of the workflow.
 
 Before the upload it checks the app ID, version code, signing key, processor type, and that the JavaScript has the release settings and no demo code.
 

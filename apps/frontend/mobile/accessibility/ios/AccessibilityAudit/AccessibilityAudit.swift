@@ -31,7 +31,7 @@ final class AccessibilityAudit: XCTestCase {
     // Scrolling closes the keyboard, which the audit would check too.
     element("tools-list").swipeUp()
     try audit("calculators")
-    type("curb-65", into: element("tools-search"))
+    type("curb", into: element("tools-search"))
     tap(element("tools-row-curb-65"))
     find(element("tool-reset"))
     try audit("calculator")
@@ -76,7 +76,8 @@ final class AccessibilityAudit: XCTestCase {
     // Panels slide and fade for up to half a second. Half-faded text would count as low contrast.
     Thread.sleep(forTimeInterval: 2)
     report(["screen": screen, "theme": "light"])
-    try app.performAccessibilityAudit(for: .all) { issue in
+    // Without the checks for text size, which are slow and would only be reported: the app limits how far its text grows.
+    try app.performAccessibilityAudit(for: [.sufficientElementDescription, .contrast, .elementDetection, .hitRegion, .trait]) { issue in
       self.report([
         "screen": screen,
         "theme": "light",
@@ -96,8 +97,6 @@ final class AccessibilityAudit: XCTestCase {
     XCUIAccessibilityAuditType.elementDetection.rawValue: "elementDetection",
     XCUIAccessibilityAuditType.hitRegion.rawValue: "hitRegion",
     XCUIAccessibilityAuditType.sufficientElementDescription.rawValue: "sufficientElementDescription",
-    XCUIAccessibilityAuditType.dynamicType.rawValue: "dynamicType",
-    XCUIAccessibilityAuditType.textClipped.rawValue: "textClipped",
     XCUIAccessibilityAuditType.trait.rawValue: "trait"
   ]
 
