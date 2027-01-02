@@ -146,15 +146,15 @@ Two workflows start by themselves on every pull request. Each ends with links to
 | Workflow | Does | Videos |
 | --- | --- | --- |
 | `mobile-android-apk.yml` | Puts together the real Android app, signs it with the release key and runs the smoke test | `android-smoke-test.mp4` |
-| `mobile-tests.yml` | Runs the demo app on both phones, as below | `android-tests.mp4`, `ios-tests.mp4` |
+| `mobile-tests.yml` | Tests the demo app, as below | `android-tests.mp4`, and `ios-tests.mp4` when the iPhone is tested |
 
 | Test | Android | iPhone |
 | --- | --- | --- |
-| All journeys except `two-phones` | Every time | `group-join` on pull requests. All of them when `mobile-tests.yml` runs by hand, and on `main` before anything is deployed or released |
-| Accessibility audit | Every time, light and dark mode | Every time, light mode |
+| All journeys except `two-phones` | Every time | Before a deployment or release |
+| Accessibility audit | Every time, light and dark mode | Before a deployment or release, light mode |
 | Stress test | Every time | Not available |
 
-GitHub's Macs need five to ten minutes for one journey, so a pull request cannot run them all on an iPhone. To do that before merging, run **Mobile app tests** by hand on your branch. `two-phones` runs only on your computer, because one GitHub runner cannot hold both phones.
+GitHub's Macs need five to ten minutes for one journey, so a pull request only checks that the iPhone app builds. The iPhone tests run on `main`, and nothing is deployed or released unless they pass. To run them before merging, start **Mobile app tests** by hand on your branch. `two-phones` runs only on your computer, because one GitHub runner cannot hold both phones.
 
 - **Retries:** a journey that fails, or an audit that gets stuck, is tried once more. The summary says so when it passed only then. An accessibility finding is never retried.
 - **Native code** is built only when it may have changed, which takes about 20 minutes. Otherwise this commit's JavaScript goes into the cached native app. `scripts/native-key.sh` lists what counts as native: packages, app configuration, plugins, modules, images, fonts and the build scripts. To force a new build, raise the number at the top of `scripts/build-native.sh`. The cache never holds the release key or a signed app, and `main` cannot use a build from a pull request.

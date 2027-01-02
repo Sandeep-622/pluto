@@ -7,7 +7,8 @@ name: Mobile app tests
 on:
   pull_request:
   workflow_dispatch:
-  # deploy-production.yml runs these tests on main before it deploys or releases anything.
+  # deploy-production.yml runs these tests on main before it deploys or releases anything. There, and when started by hand,
+  # the iPhone is tested too.
   workflow_call:
     outputs:
       passed:
@@ -158,7 +159,8 @@ jobs:
 
   ios-bundle:
     name: Bundle the iPhone JavaScript
-    needs: plan
+    needs: [plan, native-ios]
+    if: ${{ !cancelled() && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     steps:
@@ -271,29 +273,23 @@ jobs:
   ios:
     name: iPhone ${{ matrix.name }}
     needs: [plan, native-ios]
-    if: ${{ !cancelled() && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
+    # GitHub's Macs need five to ten minutes for one journey, and at most 5 run at a time. That does not fit into the 10
+    # minutes of a pull request, so there only Android runs the tests. Before a deployment or a release the iPhone must pass.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && (needs.plan.outputs.ios == 'true' || needs.native-ios.result == 'success') }}
     runs-on: macos-26
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 30 }}
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
     strategy:
       fail-fast: false
       matrix:
-        # GitHub's Macs are slow, and at most 5 run at a time. A pull request gets what fits into 10 minutes: the audit, which
-        # also signs in and opens every main screen, and an invite link. Android runs every journey there. Everywhere else,
-        # and so before each deployment and release, the iPhone runs every journey too.
-        include: >-
-          ${{ fromJSON(github.event_name == 'pull_request' && '[
-            { "name": "accessibility", "audit": true },
-            { "name": "group-join", "journeys": "group-join" }
-          ]' || '[
-            { "name": "accessibility and journeys", "audit": true, "journeys": "old-chats" },
-            { "name": "journeys 1", "journeys": "group-join drawer" },
-            { "name": "journeys 2", "journeys": "offline group-chat" },
-            { "name": "journeys 3", "journeys": "new-case clear-history" },
-            { "name": "journeys 4", "journeys": "sign-in group-create" }
-          ]') }}
+        include:
+          - { name: accessibility and journeys, audit: true, journeys: old-chats }
+          - { name: journeys 1, journeys: group-join drawer }
+          - { name: journeys 2, journeys: offline group-chat }
+          - { name: journeys 3, journeys: new-case clear-history }
+          - { name: journeys 4, journeys: sign-in group-create }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -439,4 +435,4 @@ jobs:
         id: check
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: node scripts/require-passed.mjs plan android-app ios-bundle android ios
+        run: node scripts/require-passed.mjs plan android-app ios-bundle android ${{ github.event_name == 'pull_request' && '--skipped ios' || 'ios' }}

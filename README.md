@@ -148,7 +148,7 @@ Web research uses a separate bounded Responses call only when requested. It requ
 | --- | --- |
 | **CI** | `ci.yml`: lint, typecheck, unit, build, host, conformance, browser and performance tests |
 | **APK** | `mobile-android-apk.yml`: the signed Android build and its smoke test |
-| **Mobile app tests** | `mobile-tests.yml`: journeys, accessibility and stress tests on Android and iPhone. Here the iPhone runs every journey, and on pull requests only a few |
+| **Mobile app tests** | `mobile-tests.yml`: journeys, accessibility and stress tests on Android and iPhone. A pull request runs them on Android only |
 
 The **Everything passed** job then checks the three results with `scripts/require-passed.mjs`. Failed, cancelled, skipped, missing or unfinished all count as not passed, and publishing needs this job. Running the workflow by hand or for a tag, or repeating only the publishing job, goes through the same check. After a random failure use **Re-run all jobs**.
 
