@@ -1,0 +1,9 @@
+# Pastes the clipboard into the empty composer.
+appId: com.medeula.app.demo
+---
+- tapOn:
+    id: composer-input
+    waitToSettleTimeoutMs: 500
+- longPressOn:
+    id: composer-input
+- tapOn: "Paste"

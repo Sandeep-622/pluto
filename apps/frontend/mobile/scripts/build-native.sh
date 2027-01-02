@@ -26,7 +26,7 @@ if [[ "$name" == android-* ]]; then
     keytool -genkeypair -storetype PKCS12 -keystore "$ANDROID_KEYSTORE_PATH" -storepass throwaway -alias throwaway \
       -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway
   fi
-  (cd android && ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$abi")
+  (cd android && ./gradlew assembleRelease --no-daemon "-PreactNativeArchitectures=$abi" -PreactNativeDevServerIp=localhost)
   cp android/app/build/outputs/apk/release/app-release.apk "$out/app.apk"
   zip -q -d "$out/app.apk" assets/index.android.bundle
   # Images that the JavaScript uses are compiled into the app. Repacking checks that it still uses the same ones.

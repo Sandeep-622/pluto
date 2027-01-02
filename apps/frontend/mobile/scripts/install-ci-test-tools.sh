@@ -4,7 +4,8 @@
 set -euo pipefail
 
 npm install --global bun@1.4.0
-bun install --frozen-lockfile --cwd apps/api
+# Without the install scripts, which only fetch the 1.5 GB Functions host. The demo server does not use it.
+bun install --frozen-lockfile --ignore-scripts --cwd apps/api
 
 zip="$RUNNER_TEMP/maestro.zip"
 curl --fail --silent --show-error --location --retry 3 --output "$zip" \

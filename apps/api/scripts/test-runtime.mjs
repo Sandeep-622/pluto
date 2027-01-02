@@ -8,7 +8,10 @@ import net from "node:net";
 import { stopChild } from "./process.mjs";
 import { startLocalStorage } from "./storage.mjs";
 
-/** demoRealtime turns on the seeded demo mode and is the connection string of its local realtime server. */
+/**
+ * demoRealtime turns on the seeded demo mode and is the connection string of its local realtime server. The demo runs in
+ * the small host from tests/fixtures/demo/host.ts instead of the Functions host.
+ */
 export async function startTestHost({ demoRealtime, port = 7071, storagePort = 10010, webPort = 3201 } = {}) {
   if (Number(process.versions.node.split(".")[0]) !== 24) throw new Error("Test the Functions host with Node.js 24.");
   await new Promise((resolve, reject) => {
@@ -22,7 +25,7 @@ export async function startTestHost({ demoRealtime, port = 7071, storagePort = 1
   await writeFile(join(folder, "package.json"), JSON.stringify({ type: "module", main: "index.js" }));
   await writeFile(join(folder, "events.jsonl"), "");
   await copyFile(join(api, "host.json"), join(folder, "host.json"));
-  await build({ entryPoints: { index: join(api, "..", "..", "tests", "fixtures", "functions.ts"), "case-file-worker": join(api, "src", "case-file-worker.ts"), ...(demoRealtime ? { "demo-seed": join(api, "..", "..", "tests", "fixtures", "demo", "seed.ts") } : {}) }, outdir: folder, bundle: true, packages: "external", platform: "node", target: "node24", format: "esm" });
+  await build({ entryPoints: { index: join(api, "..", "..", "tests", "fixtures", "functions.ts"), "case-file-worker": join(api, "src", "case-file-worker.ts"), ...(demoRealtime ? { "demo-seed": join(api, "..", "..", "tests", "fixtures", "demo", "seed.ts") } : {}) }, outdir: folder, bundle: true, packages: "external", ...(demoRealtime ? { alias: { "@azure/functions": join(api, "..", "..", "tests", "fixtures", "demo", "host.ts") } } : {}), platform: "node", target: "node24", format: "esm" });
   const env = Object.fromEntries(["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "COMSPEC", "PROCESSOR_ARCHITECTURE"].filter((key) => process.env[key]).map((key) => [key, process.env[key]]));
   const storageFolder = await mkdtemp(join(folder, "storage-"));
   const storage = await startLocalStorage(storageFolder, storagePort);
@@ -32,7 +35,10 @@ export async function startTestHost({ demoRealtime, port = 7071, storagePort = 1
     try { await runDemoSeed(folder, env); }
     catch (error) { await storage.stop(); await rm(storageFolder, { recursive: true, force: true }); throw error; }
   }
-  const child = spawn(join(api, "node_modules", "azure-functions-core-tools", "bin", `func${process.platform === "win32" ? ".exe" : ""}`), ["start", "--port", String(port)], { cwd: folder, env, stdio: ["ignore", "pipe", "pipe"] });
+  const [command, args] = demoRealtime
+    ? [process.execPath, [join(folder, "index.js")]]
+    : [join(api, "node_modules", "azure-functions-core-tools", "bin", `func${process.platform === "win32" ? ".exe" : ""}`), ["start", "--port", String(port)]];
+  const child = spawn(command, args, { cwd: folder, env: { ...env, PORT: String(port) }, stdio: ["ignore", "pipe", "pipe"] });
   let logs = "";
   child.stdout.on("data", (value) => { logs = (logs + value).slice(-12000); });
   child.stderr.on("data", (value) => { logs = (logs + value).slice(-12000); });
